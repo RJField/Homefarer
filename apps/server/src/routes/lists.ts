@@ -5,12 +5,25 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
+import { AiUnavailable } from "../ai";
+import { currentAi } from "../ai/current";
+import { applyReply, otherItems, ownItems, type OwnItem } from "../checkin/apply";
+import { converseWithAi, type Reply } from "../checkin/converse";
+import { extractWithRules } from "../checkin/extract";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
 import { tripItemTicked } from "./trips";
 
 const ITEM_TYPE = "shopping_list";
+
+/** How far back the Home assistant remembers what it put on a list, so "make that 3" still works. */
+const HOME_MEMORY_MS = 12 * 60 * 60 * 1000;
+const assistantSchema = z.object({
+  message: z.string().trim().min(1).max(1000),
+  /** The conversation so far, kept by the app; only this person's own words and the replies. */
+  history: z.array(z.object({ from: z.enum(["person", "homefarer"]), text: z.string().max(1000) })).max(20).default([]),
+});
 
 type ListRow = typeof shoppingList.$inferSelect;
 
@@ -22,7 +35,11 @@ async function announce(db: Parameters<typeof viewersOf>[0], list: ListRow, extr
 
 export interface ItemSource {
   source: (typeof listItemContribution.$inferSelect)["source"];
-  /** Recipe or meal title, or null when the person can't see that recipe or meal. */
+  /**
+   * Recipe or meal title, or null when the person can't see that recipe or
+   * meal. For things asked for in a chat: "Home" when asked on the Home
+   * screen, null for the weekly check-in.
+   */
   label: string | null;
   recipeId: string | null;
   day: string | null;
@@ -73,7 +90,7 @@ async function itemSources(
     // Meals added to the list together share a time: then in the order of the plan.
     .orderBy(asc(listItemContribution.createdAt), sql`${mealPlanEntry.day} asc nulls first`, asc(mealPlanEntry.slot), asc(listItemContribution.id));
   for (const r of rows) {
-    const seen = r.recipeId !== null || r.mealId !== null;
+    const seen = r.recipeId !== null || r.mealId !== null || r.source === "chat";
     const list = byItem.get(r.itemId) ?? [];
     list.push({
       source: r.source, label: seen ? r.label : null, recipeId: r.recipeId, day: r.day, slot: r.slot,
@@ -231,6 +248,49 @@ export const lists = new Hono<AppEnv>()
     await db.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, list.id));
     await announce(db, list);
     return c.json(row, 201);
+  })
+
+  /**
+   * The Home screen's "add to list" box, as a chat with the assistant. With AI
+   * on it reads what the person means, fixes typos, spots what's already on
+   * the list, and can change or take off what it added earlier. If the AI
+   * fails, it adds what it can read with the rules.
+   */
+  .post("/:id/assistant", async (c) => {
+    const { db, viewer } = c.var;
+    const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
+    const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
+    if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
+    const input = assistantSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Write a message first" }, 400);
+    const ai = currentAi();
+    if (!ai) return c.json({ error: "AI is off on this server" }, 409);
+
+    let reply: Reply | null = null;
+    let mine: OwnItem[] = [];
+    try {
+      mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: new Date(Date.now() - HOME_MEMORY_MS), label: "Home" });
+      const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
+      reply = await converseWithAi(ai, { history: input.data.history.slice(-12), mine, others, message: input.data.message, place: "home" });
+    } catch (e) {
+      if (!(e instanceof AiUnavailable)) console.error(`AI (${ai.name}) failed in the Home assistant:`, e);
+    }
+    const fallback = reply === null;
+    if (!reply) {
+      const extracted = extractWithRules(input.data.message);
+      reply = { say: "", add: extracted.items, change: [], remove: [], nothingNeeded: false };
+    }
+    const r = reply;
+    const done = await db.transaction((tx) =>
+      applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: "Home" }),
+    );
+    const changed = done.put.length > 0 || done.removed.length > 0;
+    const parts = done.summary ? [done.summary] : [];
+    if (fallback) parts.push(changed ? "(The AI isn't answering right now, so I added it as typed.)" : "The AI isn't answering right now. Try a plain item, like \"2 lemons\".");
+    else if (r.say) parts.push(r.say);
+    else if (!changed) parts.push("Got it.");
+    if (changed) await announce(db, list);
+    return c.json({ reply: parts.join(" "), changed });
   })
 
   .patch("/:id/items/:itemId", async (c) => {

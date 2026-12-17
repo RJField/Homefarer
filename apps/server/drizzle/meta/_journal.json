@@ -169,6 +169,20 @@
       "when": 1797545074911,
       "tag": "0023_dietary_needs_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797547142625,
+      "tag": "0024_household_words",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797547143257,
+      "tag": "0025_household_words_rls",
+      "breakpoints": true
     }
   ]
 }

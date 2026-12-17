@@ -73,6 +73,8 @@ The recipe check screen suggests tags as you type, from simple rules, with AI on
 
 The weekly check-in works either way, but it's much better with AI. With AI on, it's a real conversation: it understands what people mean ("some cold cuts, ham or salami maybe?" is one item), asks a follow-up when that helps the shopper, changes or takes off what it added when someone says "make that 3" or "skip the salami", and answers questions and chit-chat without putting them on the list. For that, it sends the person's own messages and its replies in this week's check-in, and the item names on the week's list, never names or other members' messages. Without AI, it only picks up plain lists like "oat milk, 2 lemons", and leaves out anything that reads like a sentence or a question.
 
+The add box on the Home screen works the same way. With AI on, it's a short chat with the same assistant: it fixes typos, spots what's already on the list, and can change or take off what it just added ("make that 6"). It sends the person's messages and replies from that chat and the item names on the list. Without AI, or offline, the add box on Home and on each list checks spelling and duplicates by itself. It asks "Did you mean …?" against a word list built from the [Open Food Facts](https://world.openfoodfacts.org) category taxonomies (ODbL), plus the household's own words. People can add those words on the Household tab, or by tapping "Keep" on a suggestion.
+
 | Setting | Use |
 | --- | --- |
 | `AI_PROVIDER=openai-compatible` | Your own model server (Ollama, llama.cpp, vLLM, LM Studio). Set `AI_BASE_URL` (such as `http://host.docker.internal:11434/v1`) and `AI_MODEL`. Recipe text stays on your hardware. |

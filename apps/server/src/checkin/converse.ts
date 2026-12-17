@@ -48,7 +48,17 @@ const schema = z.object({
   nothingNeeded: z.boolean(),
 });
 
-const SYSTEM = `You are Homefarer, the friendly assistant in a family's weekly grocery check-in chat. Each family member tells you what they need this week, and you keep the shared grocery list up to date for them.
+/** Where the conversation happens: the family's weekly check-in, or the quick add box on the Home screen. */
+export type Place = "checkin" | "home";
+
+const INTRO: Record<Place, string> = {
+  checkin:
+    "You are Homefarer, the friendly assistant in a family's weekly grocery check-in chat. Each family member tells you what they need this week, and you keep the shared grocery list up to date for them.",
+  home:
+    "You are Homefarer, the friendly assistant behind the \"add to list\" box on a family app's Home screen. A family member types what they want on their shopping list, often just a word or two, and you keep the list up to date for them. Be brief: most messages only need the item added and no words at all.",
+};
+
+const system = (place: Place) => `${INTRO[place]}
 
 You get your conversation so far with one family member, the things they already put on the list this week (each with a ref), the other things already on the list, and their new message. Decide what to do with the list, and what to say back.
 
@@ -57,10 +67,10 @@ Understand what they mean, the way a person would:
 - A request phrased as a question ("can we get 2 IPAs?") is still a request.
 - Questions, remarks and chit-chat ("don't you care how much?", "thanks!", "what's for dinner?") are not things to buy. Answer them briefly and kindly in "say".
 - When they refine something they already added ("salami, about 200 g", "make that 3", "actually no lemons"), use "change" or "remove" with that item's ref, instead of adding it again.
-- If they want something that is already on the list from someone else, you may add it anyway when they give an amount (amounts are added together); otherwise tell them it's already on there.
+- If what they want is already on the list (in their items or the rest of the list, even spelt differently), don't add it again unless they give an amount (amounts are added together). Tell them briefly it's already on there.
 
 Items:
-- name: the plain item, as a shopper would write it ("oat milk", "lemons", "AA batteries"). No brand unless they name one.
+- name: the plain item, as a shopper would write it ("oat milk", "lemons", "AA batteries"). No brand unless they name one. Fix obvious typos and stray characters ("Banananas\\" is "bananas"); if you're not sure what they meant, ask instead of guessing.
 - note: choices or details that help the shopper ("ham or salami", "the crunchy kind"), or null.
 - quantity and unit: only when they give an amount. unit is one of g, kg, oz, lb, ml, l, tsp, tbsp, cup, floz, piece, or null.
 - change: the whole item as it should be now, with its ref. remove: refs of items to take off.
@@ -95,7 +105,7 @@ function toWanted(i: z.infer<typeof itemSchema>): WantedItem | null {
  */
 export async function converseWithAi(
   ai: Ai,
-  opts: { history: Turn[]; mine: MyItem[]; others: string[]; message: string },
+  opts: { history: Turn[]; mine: MyItem[]; others: string[]; message: string; place?: Place },
 ): Promise<Reply> {
   const text = [
     "<conversation>",
@@ -114,7 +124,7 @@ export async function converseWithAi(
     "</message>",
   ].join("\n");
 
-  const answer = await ai.structured({ system: SYSTEM, text, schema });
+  const answer = await ai.structured({ system: system(opts.place ?? "checkin"), text, schema });
   const refs = new Set(opts.mine.map((i) => i.ref));
   const removed = new Set(answer.remove.map((r) => r.trim()).filter((r) => refs.has(r)));
   const change: Change[] = [];

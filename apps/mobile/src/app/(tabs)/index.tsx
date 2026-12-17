@@ -1,11 +1,12 @@
-import { MEAL_SLOTS, parseQuickEntry, type MealSlot } from '@homefarer/shared';
-import { useQuery } from '@tanstack/react-query';
+import { MEAL_SLOTS, type MealSlot } from '@homefarer/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvatarView, personKind } from '@/components/avatar';
+import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
 import { MealProposalCard } from '@/components/meal-proposal-card';
 import { ShoppingCard } from '@/components/shopping-card';
 import { ThemedText } from '@/components/themed-text';
@@ -14,12 +15,13 @@ import { Button, Card, ErrorText, Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ConflictNotes } from '@/components/dietary';
-import { api, type Household, type Meal, type ShoppingList, type ShoppingListSummary } from '@/lib/api';
+import { api, type AssistantTurn, type Household, type Meal, type ShoppingList, type ShoppingListSummary } from '@/lib/api';
 import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, toDay, today, weekDays, weekStart } from '@/lib/dates';
 import {
   keys,
-  useAddItem,
   useChats,
+  useIsOnline,
+  useList,
   useEvents,
   useLists,
   useMe,
@@ -187,18 +189,49 @@ function Family({ household }: { household: Household }) {
   );
 }
 
+/**
+ * The add box on Home. With AI on, it's a short chat with the assistant, which
+ * reads what you mean, fixes typos, spots what's already on the list and can
+ * change what it just added ("make that 6"). Without AI, or offline, it adds
+ * straight away after a quick spelling and duplicate check.
+ */
 function QuickAdd({ list }: { list: ShoppingListSummary }) {
   const theme = useTheme();
-  const add = useAddItem(list.id);
+  const me = useMe();
+  const online = useIsOnline();
+  const items = useList(list.id);
+  const check = useCheckedAdd(list.id, items.data?.items);
+  const qc = useQueryClient();
   const [text, setText] = useState('');
   const [added, setAdded] = useState<string | null>(null);
+  const [turns, setTurns] = useState<AssistantTurn[]>([]);
+  const chat = !!me.data?.ai && online;
+  const ask = useMutation({
+    mutationFn: (message: string) => api.askAssistant(list.id, message, turns.slice(-12)),
+    onMutate: (message) => setTurns((t) => [...t, { from: 'person', text: message }]),
+    onSuccess: (answer) => {
+      setTurns((t) => [...t, { from: 'homefarer', text: answer.reply }]);
+      if (answer.changed) {
+        qc.invalidateQueries({ queryKey: keys.list(list.id) });
+        qc.invalidateQueries({ queryKey: keys.lists });
+      }
+    },
+    // Not lost: put back in the box to send again.
+    onError: (_e, message) => {
+      setTurns((t) => t.slice(0, -1));
+      setText((now) => now || message);
+    },
+  });
+
   const submit = () => {
     const entry = text.trim();
-    if (!entry) return;
-    add.add(parseQuickEntry(entry));
-    setAdded(entry);
+    if (!entry || ask.isPending) return;
     setText('');
+    setAdded(null);
+    if (chat) ask.mutate(entry);
+    else setAdded(check.submit(entry));
   };
+  const shown = turns.slice(-6);
   return (
     <View style={styles.quickAddWrap}>
       <View style={[styles.quickAdd, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
@@ -207,25 +240,57 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
           onChangeText={(t) => {
             setText(t);
             setAdded(null);
+            if (check.prompt) check.dismiss();
           }}
           onSubmitEditing={submit}
-          placeholder={`Add to ${list.name}…`}
+          placeholder={chat ? `Add to ${list.name}, or ask me…` : `Add to ${list.name}…`}
           placeholderTextColor={theme.textSecondary}
-          accessibilityLabel={`Add an item to ${list.name}`}
-          returnKeyType="done"
+          accessibilityLabel={chat ? `Tell the assistant what to add to ${list.name}` : `Add an item to ${list.name}`}
+          returnKeyType={chat ? 'send' : 'done'}
           style={[styles.quickAddInput, { color: theme.text }]}
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Add"
+          accessibilityLabel={chat ? 'Send' : 'Add'}
           onPress={submit}
-          disabled={!text.trim()}
-          style={[styles.quickAddButton, { backgroundColor: theme.tint, opacity: text.trim() ? 1 : 0.5 }]}>
+          disabled={!text.trim() || ask.isPending}
+          style={[styles.quickAddButton, { backgroundColor: theme.tint, opacity: text.trim() && !ask.isPending ? 1 : 0.5 }]}>
           <ThemedText type="smallBold" style={{ color: theme.onTint }}>
-            Add
+            {chat ? 'Send' : 'Add'}
           </ThemedText>
         </Pressable>
       </View>
+      {chat && shown.length > 0 ? (
+        <View style={styles.quickChat} accessibilityLiveRegion="polite">
+          {shown.map((t, i) => (
+            <View key={turns.length - shown.length + i} style={[styles.quickTurn, t.from === 'person' && styles.quickTurnMine]}>
+              <ThemedText
+                type="small"
+                themeColor={t.from === 'person' ? 'textSecondary' : 'text'}
+                style={[styles.quickBubble, t.from === 'homefarer' && { backgroundColor: theme.backgroundElement }]}>
+                {t.text}
+              </ThemedText>
+            </View>
+          ))}
+          {ask.isPending ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.quickBubble}>
+              Thinking…
+            </ThemedText>
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => setTurns([])} hitSlop={8} style={styles.quickClear}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Clear
+              </ThemedText>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
+      {ask.error ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Couldn&apos;t reach the assistant. Try again.
+        </ThemedText>
+      ) : null}
+      <EntryPrompt check={check} onAdded={setAdded} />
       {added ? (
         <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
           Added {added} to {list.name}.
@@ -681,6 +746,11 @@ const styles = StyleSheet.create({
   personAvatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
   meButton: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   quickAddWrap: { gap: Spacing.one },
+  quickChat: { gap: 4 },
+  quickTurn: { flexDirection: 'row' },
+  quickTurnMine: { justifyContent: 'flex-end' },
+  quickBubble: { borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '90%' },
+  quickClear: { alignSelf: 'flex-start' },
   quickAdd: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingLeft: Spacing.three, paddingRight: 6, minHeight: 52 },
   quickAddInput: { flex: 1, fontSize: 16, minHeight: 44, minWidth: 0 },
   quickAddButton: { minHeight: 40, minWidth: 56, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

@@ -109,7 +109,8 @@ export function parseIngredientLine(raw: string): ParsedIngredient {
 /** Words that describe the size or state of what to buy, not what it is: "2 large onions" is onions. */
 const DESCRIBING_WORDS = new Set(["large", "medium", "small", "big", "extra-large", "fresh", "ripe", "whole", "of"]);
 
-function singular(word: string): string {
+/** "Tomatoes" to "tomato", "berries" to "berry": good enough for matching. */
+export function singular(word: string): string {
   if (word.length <= 3) return word;
   if (word.endsWith("oes")) return word.slice(0, -2);
   if (word.endsWith("ies")) return `${word.slice(0, -3)}y`;

@@ -10,4 +10,5 @@ export * from "./aisles";
 export * from "./recipe-art";
 export * from "./stencil-motifs";
 export * from "./dietary";
+export * from "./entry-check";
 export * from "./chat-requests";

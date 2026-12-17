@@ -308,9 +308,17 @@ export interface ListItem {
   sources?: ItemSource[];
 }
 
+export interface AssistantTurn {
+  from: 'person' | 'homefarer';
+  text: string;
+}
+
 export interface ItemSource {
   source: 'manual' | 'recipe' | 'meal_plan' | 'chat';
-  /** Recipe or meal title; null when it's someone's recipe you can't open. */
+  /**
+   * Recipe or meal title; null when it's someone's recipe you can't open.
+   * For chat: "Home" when asked on the Home screen, null for the weekly check-in.
+   */
   label: string | null;
   recipeId: string | null;
   day: string | null;
@@ -364,6 +372,13 @@ export interface PushDevice {
 
 export const api = {
   me: () => request<Me>('/api/me'),
+  /** The household's own words, which the spelling check on lists accepts. */
+  words: () => request<string[]>('/api/words'),
+  addWords: (words: string[]) => request<void>('/api/words', { method: 'POST', body: { words } }),
+  removeWord: (word: string) => request<void>(`/api/words/${encodeURIComponent(word)}`, { method: 'DELETE' }),
+  /** The Home screen's add box, as a chat with the assistant. Needs AI on. */
+  askAssistant: (listId: string, message: string, history: AssistantTurn[]) =>
+    request<{ reply: string; changed: boolean }>(`/api/lists/${listId}/assistant`, { method: 'POST', body: { message, history } }),
   addPet: (householdId: string, name: string) =>
     request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
   removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),

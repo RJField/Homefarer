@@ -52,6 +52,7 @@ export const keys = {
   recipes: ['recipes'] as const,
   recipe: (id: string) => ['recipes', id] as const,
   lists: ['lists'] as const,
+  words: ['words'] as const,
   list: (id: string) => ['lists', id] as const,
   plan: ['plan'] as const,
   events: ['events'] as const,
@@ -71,6 +72,7 @@ export const keys = {
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
+export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn: api.words, staleTime: 5 * 60_000 });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
 /** Shopping trips going on in the household. */
 export const useTrips = () => useQuery({ queryKey: keys.trips, queryFn: api.trips });
