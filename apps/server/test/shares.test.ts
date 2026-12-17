@@ -84,4 +84,55 @@ describe("share links", () => {
     expect(body.list.name).toBe("Party shopping");
     expect(Object.keys(body.list.items[0]!).sort()).toEqual(["checked", "quantity", "text", "unit"]);
   });
+
+  describe("the page a link opens", () => {
+    const page = async (url: string) => app.request(`/s/${url.split("/s/")[1]}`);
+    const meta = (html: string, prop: string) => html.match(new RegExp(`<meta (?:property|name)="${prop}" content="([^"]*)"`))?.[1];
+
+    it("gives link previews (iOS share sheet, Messages) the title, icon and picture, and nothing more", async () => {
+      const id = (
+        await json<{ id: string }>(
+          alice.request("/api/recipes", {
+            method: "POST",
+            body: { title: `Mum's "best" <pie>`, description: "Secret family notes", servings: 4, ingredients: [{ quantity: 1, unit: "kg", name: "apples" }], steps: ["Bake."], householdId: home, visibility: "household" },
+          }),
+        )
+      ).id;
+      const made = await json<{ url: string }>(alice.request("/api/shares", { method: "POST", body: { type: "recipe", id } }));
+      const res = await page(made.url);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("text/html");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("x-robots-tag")).toContain("noindex");
+      const html = await res.text();
+      expect(meta(html, "og:title")).toBe("Mum&#39;s &quot;best&quot; &lt;pie&gt;");
+      expect(html).toContain("<title>Mum&#39;s &quot;best&quot; &lt;pie&gt;</title>");
+      expect(meta(html, "og:site_name")).toBe("Homefarer");
+      expect(meta(html, "og:url")).toBe(made.url);
+      expect(meta(html, "og:image")).toBe("http://localhost:3000/share-preview.png");
+      expect(meta(html, "robots")).toContain("noindex");
+      expect(html).toContain('<link rel="apple-touch-icon" href="http://localhost:3000/apple-touch-icon.png" />');
+      expect(html).not.toMatch(/apples|Secret family notes|alice/);
+    });
+
+    it("names a list by its name", async () => {
+      const list = await json<{ id: string }>(alice.request("/api/lists", { method: "POST", body: { name: "Camping trip" } }));
+      const made = await json<{ url: string }>(alice.request("/api/shares", { method: "POST", body: { type: "list", id: list.id } }));
+      const html = await (await page(made.url)).text();
+      expect(meta(html, "og:title")).toBe("Camping trip");
+      expect(meta(html, "og:description")).toContain("shopping list");
+    });
+
+    it("gives away nothing for a link that doesn't work", async () => {
+      const list = await json<{ id: string }>(alice.request("/api/lists", { method: "POST", body: { name: "Turned off soon" } }));
+      const made = await json<{ id: string; url: string }>(alice.request("/api/shares", { method: "POST", body: { type: "list", id: list.id } }));
+      await alice.request(`/api/shares/${made.id}`, { method: "DELETE" });
+      const res = await page(made.url);
+      expect(res.status).toBe(404);
+      const html = await res.text();
+      expect(meta(html, "og:title")).toBe("Homefarer");
+      expect(html).not.toContain("Turned off soon");
+      expect((await app.request("/s/<script>")).status).toBe(404);
+    });
+  });
 });
