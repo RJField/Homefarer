@@ -2,7 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification, type PushSubscription, type RequestOptions } from "web-push";
 
 import { afterCommit, systemDb } from "./db/request";
-import { pushSubscription, serverKey } from "./db/schema";
+import { notificationSetting, pushSubscription, serverKey } from "./db/schema";
 import { env } from "./env";
 
 /**
@@ -73,11 +73,17 @@ export async function pushSettled() {
   while (pending.size) await Promise.all([...pending]);
 }
 
+/** Notifications a person can turn off on their own, by name in notification_setting. */
+export type PushSetting = "shoppingTrips";
+
+type Outgoing = { userId: string; message: PushMessage; setting?: PushSetting };
+
 /**
  * Sends each person their notification on every device they turned it on for,
- * once the request's changes are saved. Never fails the request.
+ * once the request's changes are saved. With `setting`, only to people who
+ * haven't turned that kind off. Never fails the request.
  */
-export function pushTo(messages: { userId: string; message: PushMessage }[]) {
+export function pushTo(messages: Outgoing[]) {
   if (messages.length === 0) return;
   afterCommit(() => {
     const work = deliver(messages)
@@ -87,8 +93,23 @@ export function pushTo(messages: { userId: string; message: PushMessage }[]) {
   });
 }
 
-async function deliver(messages: { userId: string; message: PushMessage }[]) {
-  const byUser = new Map(messages.map((m) => [m.userId, m.message]));
+/** People who turned off the kind of notification they'd get. */
+async function notWantedBy(messages: Outgoing[]): Promise<Set<string>> {
+  const asked = messages.filter((m) => m.setting).map((m) => m.userId);
+  if (asked.length === 0) return new Set();
+  const rows = await systemDb.select().from(notificationSetting).where(inArray(notificationSetting.userId, asked));
+  const off = new Set<string>();
+  for (const m of messages) {
+    const row = rows.find((r) => r.userId === m.userId);
+    if (m.setting && row && !row[m.setting]) off.add(m.userId);
+  }
+  return off;
+}
+
+async function deliver(messages: Outgoing[]) {
+  const off = await notWantedBy(messages);
+  const byUser = new Map(messages.filter((m) => !off.has(m.userId)).map((m) => [m.userId, m.message]));
+  if (byUser.size === 0) return;
   const subs = await systemDb.select().from(pushSubscription).where(inArray(pushSubscription.userId, [...byUser.keys()]));
   if (subs.length === 0) return;
   const { publicKey, privateKey } = await vapidKeys();

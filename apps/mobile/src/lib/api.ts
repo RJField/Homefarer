@@ -15,6 +15,7 @@ import type {
   RecipeIngredient,
   RecipeInput,
   Role,
+  StartShoppingTrip,
   UpdateListItem,
   Visibility,
 } from '@homefarer/shared';
@@ -49,6 +50,9 @@ export interface ChatMessage {
   attachment:
     | { type: 'recipe' | 'list'; id: string; title: string | null; visible: boolean }
     | { type: 'meal_proposal'; id: string; title: string | null; visible: boolean; proposal?: MealProposal }
+    | { type: 'shopping_trip'; id: string; title: string | null; visible: boolean; trip?: ShoppingTrip }
+    /** One item ticked off on a shopping trip; the message text says which. */
+    | { type: 'shopping_tick'; id: string; title: null; visible: boolean }
     | null;
   createdAt: string;
 }
@@ -68,6 +72,27 @@ export interface MealProposal {
   mine: boolean;
   votes: { userId: string; name: string; choice: MealVote }[];
   myVote: MealVote | null;
+}
+
+/** Someone out shopping, as this person sees it: only the lists they can open are named. */
+export interface ShoppingTrip {
+  id: string;
+  householdId: string;
+  shopper: { userId: string; name: string };
+  chatId: string;
+  /** The shopper let the household know. */
+  announce: boolean;
+  lists: { id: string; name: string; visibility: Visibility; total: number; done: number }[];
+  /** Lists on the trip this person can't open, such as the shopper's own. */
+  otherLists: number;
+  total: number;
+  done: number;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface NotificationSettings {
+  shoppingTrips: boolean;
 }
 
 export interface ChatThread extends ChatSummary {
@@ -260,6 +285,9 @@ export interface ListItem {
   unit: string | null;
   checked: boolean;
   addedBy: string | null;
+  /** Who ticked it and when; missing on edits still waiting to be sent. */
+  checkedBy?: string | null;
+  checkedAt?: string | null;
 }
 
 export interface ShoppingList extends Omit<ShoppingListSummary, 'openItems'> {
@@ -363,6 +391,13 @@ export const api = {
   removeThisPushDevice: (endpoint: string) => request<void>('/api/push/subscriptions/remove', { method: 'POST', body: { endpoint } }),
   removePushDevice: (id: string) => request<void>(`/api/push/subscriptions/${id}`, { method: 'DELETE' }),
   testPush: () => request<void>('/api/push/test', { method: 'POST' }),
+  notificationSettings: () => request<NotificationSettings>('/api/push/settings'),
+  setNotificationSettings: (body: NotificationSettings) =>
+    request<NotificationSettings>('/api/push/settings', { method: 'PUT', body }),
+  trips: () => request<ShoppingTrip[]>('/api/trips'),
+  trip: (id: string) => request<ShoppingTrip>(`/api/trips/${id}`),
+  startTrip: (body: StartShoppingTrip) => request<ShoppingTrip>('/api/trips', { method: 'POST', body }),
+  finishTrip: (id: string) => request<ShoppingTrip>(`/api/trips/${id}/finish`, { method: 'POST' }),
   chats: () => request<ChatSummary[]>('/api/chats'),
   chat: (id: string) => request<ChatThread>(`/api/chats/${id}`),
   startChat: (body: CreateChat) => request<ChatSummary>('/api/chats', { method: 'POST', body }),

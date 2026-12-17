@@ -8,6 +8,7 @@ import { loadAccess, viewersOf, visibleTo } from "../access";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, shoppingList } from "../db/schema";
+import { tripItemTicked } from "./trips";
 
 const ITEM_TYPE = "shopping_list";
 
@@ -159,12 +160,17 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = await parse(updateListItemSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
+    const where = and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id));
+    const before = await db.query.listItem.findFirst({ where });
+    if (!before) return c.json({ error: "Not found" }, 404);
+    const ticked = input.checked !== undefined && input.checked !== before.checked;
     const [row] = await db
       .update(listItem)
-      .set(input)
-      .where(and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id)))
+      .set(ticked ? { ...input, checkedBy: input.checked ? viewer.userId : null, checkedAt: input.checked ? new Date() : null } : input)
+      .where(where)
       .returning();
     if (!row) return c.json({ error: "Not found" }, 404);
+    if (ticked) await tripItemTicked(db, viewer, list, row);
     await announce(db, list);
     return c.json(row);
   })

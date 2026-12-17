@@ -62,6 +62,8 @@ export const keys = {
   ownEvent: (id: string) => ['events', 'own', 'one', id] as const,
   checkins: ['checkin'] as const,
   chats: ['chats'] as const,
+  trips: ['trips'] as const,
+  trip: (id: string) => ['trips', id] as const,
   chat: (id: string) => ['chats', id] as const,
   checkin: (week: string) => ['checkin', week] as const,
   planRange: (from: string, to: string) => ['plan', from, to] as const,
@@ -69,6 +71,9 @@ export const keys = {
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+/** Shopping trips going on in the household. */
+export const useTrips = () => useQuery({ queryKey: keys.trips, queryFn: api.trips });
+export const useTrip = (id: string) => useQuery({ queryKey: keys.trip(id), queryFn: () => api.trip(id) });
 export const useChats = () => useQuery({ queryKey: keys.chats, queryFn: api.chats });
 export const useChat = (id: string) => useQuery({ queryKey: keys.chat(id), queryFn: () => api.chat(id) });
 export const useCheckin = (week: string) => useQuery({ queryKey: keys.checkin(week), queryFn: () => api.checkin(week) });
@@ -162,6 +167,7 @@ async function settle(listId: string) {
   if (pending <= 1) {
     await queryClient.invalidateQueries({ queryKey: keys.list(listId) });
     await queryClient.invalidateQueries({ queryKey: keys.lists, exact: true });
+    await queryClient.invalidateQueries({ queryKey: keys.trips });
   }
 }
 
@@ -179,7 +185,10 @@ queryClient.setMutationDefaults(['item', 'tick'], {
   mutationFn: ({ listId, itemId, checked }: TickVars) => api.updateItem(listId, itemId, { checked }),
   onMutate: async ({ listId, itemId, checked }: TickVars) => {
     await queryClient.cancelQueries({ queryKey: keys.list(listId) });
-    updateList(listId, (l) => ({ ...l, items: l.items.map((i) => (i.id === itemId ? { ...i, checked } : i)) }));
+    updateList(listId, (l) => ({
+      ...l,
+      items: l.items.map((i) => (i.id === itemId ? { ...i, checked, checkedBy: undefined, checkedAt: checked ? new Date().toISOString() : null } : i)),
+    }));
     adjustOpenCount(listId, checked ? -1 : 1);
   },
   onSettled: (_d, _e, { listId }: TickVars) => settle(listId),
