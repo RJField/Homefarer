@@ -29,8 +29,9 @@ beforeAll(async () => {
   await plan("2027-03-02", pie);
   await plan("2027-03-03", secret);
   await plan("2027-03-04", null, "Pizza night");
-  // Outside the 7 days.
+  // Outside the 7 days, after and before.
   await plan("2027-03-08", pie);
+  await plan("2027-02-28", null, "Sunday roast");
 });
 
 afterEach(() => {
@@ -67,7 +68,13 @@ describe("diet nuggets on Home", () => {
     // Alice's private recipe: Bob sees the meal's title on the plan, but not its ingredients or tags.
     expect(sent[0]).not.toContain("saffron");
     expect(sent[0]).not.toContain("secret-tag");
-    expect(sent[0]).not.toContain("2027-03-08");
+    // Only the 7 days from today, each with its weekday written out.
+    expect(sent[0]).toContain("Today is Monday 1 March. The notes are about Monday 1 March to Sunday 7 March.");
+    expect(sent[0]).toContain("Monday 1 March (today):\n  - breakfast: nothing planned");
+    expect(sent[0]).toContain("Tuesday 2 March (tomorrow):");
+    expect(sent[0]).toContain("  - dinner: Pizza night (no recipe)");
+    expect(sent[0]).not.toContain("8 March");
+    expect(sent[0]).not.toContain("Sunday roast");
     // Nobody's name or email.
     expect(sent[0]).not.toMatch(/alice|bob|example\.test/i);
 
@@ -101,6 +108,25 @@ describe("diet nuggets on Home", () => {
     await alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-03-05", slot: "lunch", title: "Soup", servings: 2, shared: true } });
     await nuggets(alice);
     expect(sent).toHaveLength(2);
+  });
+
+  it("drops notes that put a meal on the wrong day or invent who cooks", async () => {
+    setAi(fakeAi(async () => ({
+      nuggets: [
+        { emoji: "🐟", text: "Fish pie on Monday, lovely!" },
+        { emoji: "🥞", text: "Pancakes made by the kids? Sounds tasty." },
+        { emoji: "🍕", text: "Pizza night on Thursday. The weekend starts early!" },
+        { emoji: "🥔", text: "Potato gratin today and fish pie tomorrow." },
+        { emoji: "🌮", text: "Tacos on Saturday!" },
+      ],
+    })));
+    const { body } = await nuggets(alice);
+    expect(body.source).toBe("ai");
+    expect(body.nuggets.map((n) => n.text).slice(0, 2)).toEqual([
+      "Pizza night on Thursday. The weekend starts early!",
+      "Potato gratin today and fish pie tomorrow.",
+    ]);
+    expect(body.nuggets).toHaveLength(3);
   });
 
   it("falls back to the facts when the AI fails, without asking on every load", async () => {
