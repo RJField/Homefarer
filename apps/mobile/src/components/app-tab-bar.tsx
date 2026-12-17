@@ -14,7 +14,7 @@ type Tab = {
   owns: (path: string) => boolean;
 };
 
-const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+export const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
 
 const TABS: Tab[] = [
   {
@@ -56,7 +56,7 @@ const TABS: Tab[] = [
 ];
 
 /** Screens for people outside the app, or not signed in yet: no menu there. */
-const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
+export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
 
 const TAB_PATHS = new Set(['/', '/lists', '/plan', '/recipes', '/chats', '/household']);
 
@@ -112,7 +112,7 @@ function open(href: Href, path: string) {
 }
 
 /** On phones the keyboard covers the bottom of the screen: give the space to what's being typed. */
-function useKeyboardShown() {
+export function useKeyboardShown() {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (Platform.OS === 'web') return;
