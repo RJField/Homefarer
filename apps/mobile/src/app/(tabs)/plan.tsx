@@ -21,7 +21,23 @@ export default function PlanScreen() {
   );
 }
 
+type PlanView = 'both' | 'meals' | 'events';
+const VIEWS: { key: PlanView; label: string }[] = [
+  { key: 'both', label: 'Both' },
+  { key: 'meals', label: 'Meal plan' },
+  { key: 'events', label: 'Events' },
+];
+/** Remembers the chosen view while the app is open. */
+let lastView: PlanView = 'both';
+
 function Plan() {
+  const [view, setViewState] = useState<PlanView>(lastView);
+  const setView = (v: PlanView) => {
+    lastView = v;
+    setViewState(v);
+  };
+  const showMeals = view !== 'events';
+  const showEvents = view !== 'meals';
   const [start, setStart] = useState(() => weekStart(today()));
   const end = addDays(start, 6);
   const plan = useMealPlan(start, end);
@@ -47,19 +63,26 @@ function Plan() {
         </ThemedText>
         <Button kind="secondary" title="›" onPress={() => setStart(addDays(start, 7))} style={styles.arrow} />
       </View>
-      <Button
-        kind="secondary"
-        title="Add to the family calendar"
-        onPress={() => router.push({ pathname: '/events/edit', params: { day: start <= today() && today() <= end ? today() : start } })}
-      />
+      <View style={styles.views} accessibilityRole="tablist">
+        {VIEWS.map((v) => (
+          <Chip key={v.key} label={v.label} selected={view === v.key} onPress={() => setView(v.key)} />
+        ))}
+      </View>
+      {showEvents ? (
+        <Button
+          kind="secondary"
+          title="Add to the family calendar"
+          onPress={() => router.push({ pathname: '/events/edit', params: { day: start <= today() && today() <= end ? today() : start } })}
+        />
+      ) : null}
 
       {plan.isPending ? <Loading /> : <ErrorText error={plan.error ?? events.error} />}
       {plan.data
         ? days.map((day) => {
-            const meals = plan.data.filter((m) => m.day === day);
+            const meals = showMeals ? plan.data.filter((m) => m.day === day) : [];
             const touches = (e: { day: string; endDay: string | null }) => e.day <= day && day <= (e.endDay ?? e.day);
-            const happening = (events.data ?? []).filter(touches);
-            const mine = (own.data ?? []).filter(touches);
+            const happening = showEvents ? (events.data ?? []).filter(touches) : [];
+            const mine = showEvents ? (own.data ?? []).filter(touches) : [];
             const heading = day === today() ? `Today, ${longDay(day)}` : longDay(day);
             if (meals.length === 0 && happening.length === 0 && mine.length === 0) {
               return (
@@ -93,14 +116,16 @@ function Plan() {
         : null}
 
       {own.error ? <ErrorText error={own.error} /> : null}
-      {plan.data ? <ToGroceries meals={plan.data} from={start} to={end} /> : null}
+      {plan.data && showMeals ? <ToGroceries meals={plan.data} from={start} to={end} /> : null}
 
-      <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-        Add meals from any recipe&apos;s page.{' '}
-        <ThemedText type="small" style={styles.link} onPress={() => router.navigate('/recipes')}>
-          Go to recipes ›
+      {showMeals ? (
+        <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
+          Add meals from any recipe&apos;s page.{' '}
+          <ThemedText type="small" style={styles.link} onPress={() => router.navigate('/recipes')}>
+            Go to recipes ›
+          </ThemedText>
         </ThemedText>
-      </ThemedText>
+      ) : null}
     </Screen>
   );
 }
@@ -272,6 +297,7 @@ function ToGroceries({ meals, from, to }: { meals: Meal[]; from: string; to: str
 }
 
 const styles = StyleSheet.create({
+  views: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
   emptyDay: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
   weekBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   weekLabel: { flex: 1, textAlign: 'center' },
