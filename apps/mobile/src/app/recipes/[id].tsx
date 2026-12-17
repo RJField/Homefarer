@@ -5,6 +5,7 @@ import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -112,6 +113,7 @@ function RecipeDetail() {
         <Button kind="secondary" title="Download PDF" onPress={() => downloadCookbook([r.id])} style={styles.flex} />
       </View>
       {household ? <ShareInChat recipeId={r.id} /> : null}
+      {canManage ? <ShareLinkCard type="recipe" id={r.id} /> : null}
       {canManage ? <DeleteRecipe id={r.id} /> : null}
     </Screen>
   );

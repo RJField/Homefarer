@@ -20,7 +20,12 @@ export default function RootLayout() {
   return (
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister, maxAge: 7 * 24 * 60 * 60 * 1000 }}
+      persistOptions={{
+        persister,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        // Shared links are opened by people outside the household, often on someone else's device: keep nothing.
+        dehydrateOptions: { shouldDehydrateQuery: (q) => q.queryKey[0] !== 'public-share' && q.state.status === 'success' },
+      }}
       // Edits queued before the app was closed are sent once the cache is back.
       onSuccess={() => queryClient.resumePausedMutations()}>
       <Live />
@@ -34,6 +39,7 @@ export default function RootLayout() {
           <Stack.Screen name="chats/[id]" options={{ title: 'Chat' }} />
           <Stack.Screen name="chats/new" options={{ title: 'New chat' }} />
           <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
+          <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
           <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
           <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
         </Stack>

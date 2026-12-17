@@ -14,6 +14,7 @@ import { lists } from "./routes/lists";
 import { me } from "./routes/me";
 import { mealPlan } from "./routes/meal-plan";
 import { recipes } from "./routes/recipes";
+import { publicShares, shares } from "./routes/shares";
 
 export type AppEnv = {
   Variables: {
@@ -37,6 +38,9 @@ app.use(
 app.get("/api/health", (c) => c.json({ ok: true }));
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+// Read-only share links work without signing in (see routes/shares.ts).
+app.route("/api/public/shares", publicShares);
 
 // Everything below needs a signed-in user.
 app.use("/api/*", async (c, next) => {
@@ -68,3 +72,4 @@ app.route("/api/meal-plan", mealPlan);
 app.route("/api/checkins", checkins);
 app.route("/api/calendar", calendar);
 app.route("/api/chats", chats);
+app.route("/api/shares", shares);

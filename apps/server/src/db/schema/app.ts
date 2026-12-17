@@ -255,3 +255,25 @@ export const chatMessage = pgTable(
   },
   (t) => [index("chat_message_chat_idx").on(t.chatId, t.createdAt)],
 );
+
+export const shareLinkType = pgEnum("share_link_type", ["recipe", "list"]);
+
+/**
+ * A read-only link to one recipe or list, for people outside the household.
+ * Only a hash of the link's secret is stored, so a database leak gives no
+ * working links. Links can expire and can be revoked.
+ */
+export const shareLink = pgTable(
+  "share_link",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull(),
+    itemType: shareLinkType("item_type").notNull(),
+    itemId: uuid("item_id").notNull(),
+    createdBy: text("created_by").notNull().references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("share_link_token_idx").on(t.tokenHash), index("share_link_item_idx").on(t.itemType, t.itemId)],
+);

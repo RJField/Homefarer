@@ -6,6 +6,7 @@ import type {
   MealSlot,
   UpdateMeal,
   CreateShoppingList,
+  CreateShareLink,
   RecipeDraft,
   RecipeIngredient,
   RecipeInput,
@@ -90,6 +91,36 @@ export interface Meal {
   listId: string | null;
   ownerId: string;
 }
+
+export interface ShareLink {
+  id: string;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+/** What someone outside the household sees when they open a link. No names, no ids. */
+export type PublicShare =
+  | {
+      type: 'recipe';
+      expiresAt: string | null;
+      recipe: {
+        title: string;
+        description: string | null;
+        servings: number;
+        prepMinutes: number | null;
+        cookMinutes: number | null;
+        tags: string[];
+        sourceUrl: string | null;
+        ingredients: RecipeIngredient[];
+        prepSteps: string[];
+        steps: string[];
+      };
+    }
+  | {
+      type: 'list';
+      expiresAt: string | null;
+      list: { name: string; items: { text: string; quantity: number | null; unit: string | null; checked: boolean }[] };
+    };
 
 export class ApiError extends Error {
   constructor(
@@ -262,4 +293,16 @@ export const api = {
   /** Address of the cookbook zip: all recipes, or the ones picked. */
   cookbookPath: (ids?: string[]) => `/api/recipes/export${ids?.length ? `?ids=${ids.join(',')}` : ''}`,
   cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
+  shareLinks: (type: 'recipe' | 'list', id: string) =>
+    request<ShareLink[]>(`/api/shares?type=${type}&id=${encodeURIComponent(id)}`),
+  createShareLink: (body: CreateShareLink) =>
+    request<{ id: string; expiresAt: string | null; url: string }>('/api/shares', { method: 'POST', body }),
+  revokeShareLink: (id: string) => request<void>(`/api/shares/${id}`, { method: 'DELETE' }),
+  /** Opened without the session cookie: a link works the same signed in or out. */
+  openShareLink: async (token: string): Promise<PublicShare> => {
+    const res = await fetch(`${serverUrl()}/api/public/shares/${encodeURIComponent(token)}`, { credentials: 'omit' });
+    const body = (await res.json().catch(() => ({}))) as PublicShare & { error?: unknown };
+    if (!res.ok) throw new ApiError(res.status, typeof body.error === 'string' ? body.error : "This link doesn't work");
+    return body;
+  },
 };

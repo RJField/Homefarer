@@ -137,3 +137,11 @@ export const sendChatMessageSchema = z
   })
   .refine((m) => m.body.length > 0 || m.attachment !== null, { message: "A message needs text or an attachment" });
 export type SendChatMessage = z.input<typeof sendChatMessageSchema>;
+
+export const createShareLinkSchema = z.object({
+  type: z.enum(["recipe", "list"]),
+  id: z.uuid(),
+  /** Days until the link stops working, or null for a link that lasts until revoked. */
+  expiresInDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).nullable().default(7),
+});
+export type CreateShareLink = z.input<typeof createShareLinkSchema>;
