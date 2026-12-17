@@ -1,6 +1,8 @@
 import type {
   CreateListItem,
+  CreateChat,
   CreateMeal,
+  SendChatMessage,
   MealSlot,
   UpdateMeal,
   CreateShoppingList,
@@ -22,6 +24,30 @@ export interface PickedFile {
   uri: string;
   name: string;
   file?: File;
+}
+
+export interface ChatSummary {
+  id: string;
+  kind: 'household' | 'group' | 'direct';
+  title: string;
+  members: { userId: string; name: string }[];
+  lastMessage: { body: string; authorName: string | null; hasAttachment: boolean; createdAt: string } | null;
+  unread: number;
+  lastMessageAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  authorId: string | null;
+  authorName: string | null;
+  body: string;
+  attachment: { type: 'recipe' | 'list'; id: string; title: string | null; visible: boolean } | null;
+  createdAt: string;
+}
+
+export interface ChatThread extends ChatSummary {
+  messages: ChatMessage[];
+  hasMore: boolean;
 }
 
 export interface CalendarStatus {
@@ -208,6 +234,12 @@ export const api = {
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+  chats: () => request<ChatSummary[]>('/api/chats'),
+  chat: (id: string) => request<ChatThread>(`/api/chats/${id}`),
+  startChat: (body: CreateChat) => request<ChatSummary>('/api/chats', { method: 'POST', body }),
+  sendChatMessage: (chatId: string, body: SendChatMessage) =>
+    request<{ id: string }>(`/api/chats/${chatId}/messages`, { method: 'POST', body }),
+  markChatRead: (id: string) => request<void>(`/api/chats/${id}/read`, { method: 'POST' }),
   calendarStatus: () => request<CalendarStatus>('/api/calendar'),
   enableCalendar: (timeZone: string, today: string) =>
     request<{ connected: boolean; meals?: number }>('/api/calendar/enable', { method: 'POST', body: { timeZone, today } }),

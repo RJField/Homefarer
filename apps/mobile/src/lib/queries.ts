@@ -55,12 +55,16 @@ export const keys = {
   list: (id: string) => ['lists', id] as const,
   plan: ['plan'] as const,
   checkins: ['checkin'] as const,
+  chats: ['chats'] as const,
+  chat: (id: string) => ['chats', id] as const,
   checkin: (week: string) => ['checkin', week] as const,
   planRange: (from: string, to: string) => ['plan', from, to] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+export const useChats = () => useQuery({ queryKey: keys.chats, queryFn: api.chats });
+export const useChat = (id: string) => useQuery({ queryKey: keys.chat(id), queryFn: () => api.chat(id) });
 export const useCheckin = (week: string) => useQuery({ queryKey: keys.checkin(week), queryFn: () => api.checkin(week) });
 export const usePeekCheckin = (week: string) =>
   useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
@@ -200,6 +204,6 @@ export function useDeleteItem(listId: string) {
   return (itemId: string) => m.mutate({ listId, itemId });
 }
 
-function newId(): string {
+export function newId(): string {
   return Crypto.randomUUID();
 }

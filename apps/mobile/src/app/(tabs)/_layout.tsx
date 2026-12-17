@@ -30,6 +30,10 @@ export default function TabsLayout() {
         options={{ title: 'Recipes', tabBarIcon: icon({ ios: 'book', android: 'menu_book', web: 'menu_book' }) }}
       />
       <Tabs.Screen
+        name="chats"
+        options={{ title: 'Chats', tabBarIcon: icon({ ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' }) }}
+      />
+      <Tabs.Screen
         name="household"
         options={{ title: 'Household', tabBarIcon: icon({ ios: 'house', android: 'home', web: 'home' }) }}
       />

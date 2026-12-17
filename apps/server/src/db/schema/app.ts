@@ -193,3 +193,65 @@ export const calendarLink = pgTable("calendar_link", {
   lastError: text("last_error"),
   ...timestamps,
 });
+
+export const chatKind = pgEnum("chat_kind", ["household", "group", "direct"]);
+
+/**
+ * Conversations between members of one household. Every household has one
+ * "household" chat with everyone in it; people can also start direct and
+ * group chats. Only the chat's members can read it.
+ */
+export const chat = pgTable(
+  "chat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    kind: chatKind("kind").notNull(),
+    title: text("title"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    /** Time of the latest message, for sorting. */
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("chat_household_idx").on(t.householdId),
+    // One household chat per household.
+    uniqueIndex("chat_one_household_chat_idx").on(t.householdId).where(sql`kind = 'household'`),
+  ],
+);
+
+/** Who is in a group or direct chat. The household chat uses household membership instead. */
+export const chatMember = pgTable(
+  "chat_member",
+  {
+    chatId: uuid("chat_id").notNull().references(() => chat.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.userId] }), index("chat_member_user_idx").on(t.userId)],
+);
+
+/** How far each person has read in each chat, for unread counts. */
+export const chatRead = pgTable(
+  "chat_read",
+  {
+    chatId: uuid("chat_id").notNull().references(() => chat.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.userId] })],
+);
+
+export const chatMessage = pgTable(
+  "chat_message",
+  {
+    /** Chosen by the app, so a message sent twice from an offline queue is stored once. */
+    id: uuid("id").primaryKey(),
+    chatId: uuid("chat_id").notNull().references(() => chat.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    /** A recipe or list shared into the chat. Shown only to people who can open it. */
+    attachment: jsonb("attachment").$type<{ type: "recipe" | "list"; id: string } | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chat_message_chat_idx").on(t.chatId, t.createdAt)],
+);

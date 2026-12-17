@@ -119,3 +119,21 @@ export const mealPlanToListSchema = z.object({
   to: daySchema,
   listId: z.uuid(),
 });
+
+export const chatAttachmentSchema = z.object({ type: z.enum(["recipe", "list"]), id: z.uuid() });
+
+export const createChatSchema = z.object({
+  /** Other household members to chat with. One person makes a direct chat. */
+  memberIds: z.array(z.string().min(1)).min(1).max(20),
+  title: z.string().trim().min(1).max(100).nullable().default(null),
+});
+export type CreateChat = z.input<typeof createChatSchema>;
+
+export const sendChatMessageSchema = z
+  .object({
+    id: z.uuid(),
+    body: z.string().trim().max(4000).default(""),
+    attachment: chatAttachmentSchema.nullable().default(null),
+  })
+  .refine((m) => m.body.length > 0 || m.attachment !== null, { message: "A message needs text or an attachment" });
+export type SendChatMessage = z.input<typeof sendChatMessageSchema>;

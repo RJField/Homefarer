@@ -13,7 +13,7 @@ import { api, type Recipe } from '@/lib/api';
 import { downloadCookbook } from '@/lib/cookbook';
 import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
-import { keys, useIsOnline, useMe, useRecipe } from '@/lib/queries';
+import { keys, newId, useIsOnline, useMe, useRecipe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function RecipeScreen() {
@@ -111,6 +111,7 @@ function RecipeDetail() {
         ) : null}
         <Button kind="secondary" title="Download PDF" onPress={() => downloadCookbook([r.id])} style={styles.flex} />
       </View>
+      {household ? <ShareInChat recipeId={r.id} /> : null}
       {canManage ? <DeleteRecipe id={r.id} /> : null}
     </Screen>
   );
@@ -260,6 +261,25 @@ function Sharing({ recipe, householdId, householdName }: { recipe: Recipe; house
       </View>
       <ErrorText error={set.error} />
     </Card>
+  );
+}
+
+/** Shares the recipe in the household chat. People who can't open it only see that something was shared. */
+function ShareInChat({ recipeId }: { recipeId: string }) {
+  const share = useMutation({
+    mutationFn: async () => {
+      const chat = (await api.chats()).find((c) => c.kind === 'household');
+      if (!chat) throw new Error('No household chat');
+      await api.sendChatMessage(chat.id, { id: newId(), body: '', attachment: { type: 'recipe', id: recipeId } });
+      return chat.id;
+    },
+    onSuccess: (chatId) => router.push({ pathname: '/chats/[id]', params: { id: chatId } }),
+  });
+  return (
+    <>
+      <Button kind="secondary" title="Share in the household chat" onPress={() => share.mutate()} busy={share.isPending} />
+      <ErrorText error={share.error} />
+    </>
   );
 }
 
