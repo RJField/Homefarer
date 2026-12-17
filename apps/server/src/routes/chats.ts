@@ -8,6 +8,7 @@ import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { chat, chatMember, chatMessage, chatRead, member, organization, recipe, shoppingList, user } from "../db/schema";
 import { notify } from "../live";
+import { pushTo } from "../push";
 
 type Chat = typeof chat.$inferSelect;
 type Viewer = AppEnv["Variables"]["viewer"];
@@ -102,6 +103,26 @@ async function summary(db: Db, viewer: Viewer, c: Chat) {
 
 async function tell(db: Db, c: Chat) {
   notify((await membersOf(db, c)).map((m) => m.userId), { type: "chat", id: c.id });
+}
+
+/** Lets everyone else in the chat know, on devices where they turned notifications on. No message text. */
+async function pushNewMessage(db: Db, authorId: string, c: Chat) {
+  const members = await membersOf(db, c);
+  const household = await db.query.organization.findFirst({ where: eq(organization.id, c.householdId) });
+  const author = members.find((m) => m.userId === authorId)?.name ?? "Someone";
+  pushTo(
+    members
+      .filter((m) => m.userId !== authorId)
+      .map((m) => ({
+        userId: m.userId,
+        message: {
+          title: title(c, members, m.userId, household?.name ?? "Household"),
+          body: `New message from ${author}`,
+          url: `/chats/${c.id}`,
+          tag: `chat-${c.id}`,
+        },
+      })),
+  );
 }
 
 export const chats = new Hono<AppEnv>()
@@ -206,6 +227,7 @@ export const chats = new Hono<AppEnv>()
       .values({ chatId: ch.id, userId: viewer.userId, readAt: row.createdAt })
       .onConflictDoUpdate({ target: [chatRead.chatId, chatRead.userId], set: { readAt: row.createdAt } });
     await tell(db, ch);
+    await pushNewMessage(db, viewer.userId, ch);
     return c.json({ id }, 201);
   })
 

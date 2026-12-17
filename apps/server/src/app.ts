@@ -15,6 +15,7 @@ import { lists } from "./routes/lists";
 import { me } from "./routes/me";
 import { events } from "./routes/events";
 import { mealPlan } from "./routes/meal-plan";
+import { push } from "./routes/push";
 import { recipes } from "./routes/recipes";
 import { publicShares, shares } from "./routes/shares";
 
@@ -89,3 +90,4 @@ app.route("/api/checkins", checkins);
 app.route("/api/calendar", calendar);
 app.route("/api/chats", chats);
 app.route("/api/shares", shares);
+app.route("/api/push", push);

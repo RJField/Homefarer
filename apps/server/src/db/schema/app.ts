@@ -305,3 +305,30 @@ export const householdEvent = pgTable(
   },
   (t) => [index("household_event_household_day_idx").on(t.householdId, t.day), index("household_event_owner_day_idx").on(t.ownerId, t.day)],
 );
+
+/**
+ * One row per device that turned on notifications. The endpoint is the push
+ * service's address for that browser; the keys encrypt what we send, so the
+ * push service can't read it.
+ */
+export const pushSubscription = pgTable(
+  "push_subscription",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** A label for the settings list, such as "Chrome on Mac". */
+    device: text("device"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("push_subscription_user_idx").on(t.userId)],
+);
+
+/** The server's own generated secrets, such as its Web Push keys. Never readable by requests. */
+export const serverKey = pgTable("server_key", {
+  name: text("name").primaryKey(),
+  value: text("value").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

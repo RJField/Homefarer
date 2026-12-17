@@ -262,6 +262,12 @@ export interface Recipe extends RecipeSummary {
   sharedWith: string[];
 }
 
+export interface PushDevice {
+  id: string;
+  device: string | null;
+  createdAt: string;
+}
+
 export const api = {
   me: () => request<Me>('/api/me'),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
@@ -301,6 +307,13 @@ export const api = {
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+  pushKey: () => request<{ publicKey: string }>('/api/push/key'),
+  pushDevices: () => request<PushDevice[]>('/api/push/subscriptions'),
+  addPushDevice: (body: { endpoint: string; keys: { p256dh: string; auth: string }; device: string }) =>
+    request<{ id: string }>('/api/push/subscriptions', { method: 'POST', body }),
+  removeThisPushDevice: (endpoint: string) => request<void>('/api/push/subscriptions/remove', { method: 'POST', body: { endpoint } }),
+  removePushDevice: (id: string) => request<void>(`/api/push/subscriptions/${id}`, { method: 'DELETE' }),
+  testPush: () => request<void>('/api/push/test', { method: 'POST' }),
   chats: () => request<ChatSummary[]>('/api/chats'),
   chat: (id: string) => request<ChatThread>(`/api/chats/${id}`),
   startChat: (body: CreateChat) => request<ChatSummary>('/api/chats', { method: 'POST', body }),

@@ -43,6 +43,12 @@ Google tokens are stored encrypted with `BETTER_AUTH_SECRET`.
 
 Set `SMTP_URL` (for example `smtps://user:password@mail.example.com:465`) and `MAIL_FROM` to have Homefarer email household invitations and "forgot password" links. Emails are plain text, with no tracking or remote images. Without email, invites still work: the app shows a link to pass on, and "Forgot password?" is hidden.
 
+### Notifications
+
+The web app can show notifications for new chat messages, on any device where someone turns them on (Household tab). They work without setup: the server makes its Web Push key pair the first time and keeps it in the database. Set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`) to manage the keys yourself, and `VAPID_SUBJECT` (a `mailto:` or `https:` address) so push services can contact you.
+
+Notifications go through the browser's push service (Google, Mozilla, Apple or Microsoft). What Homefarer sends is encrypted for the device, so the push service can't read it, and it only says who wrote in which chat, never the message. The server only delivers to the push services in `PUSH_SERVICE_HOSTS`. On iPhone and iPad, notifications need Homefarer added to the Home Screen. The phone apps will get notifications in a later update.
+
 ### Passkeys
 
 Passkeys work in the web app with no setup. They are tied to the host name in `PUBLIC_URL`, so pick that before people add passkeys: moving to another domain means everyone adds a new one. Homefarer keeps only the public half of each passkey. The phone apps will get passkeys in a later update.
