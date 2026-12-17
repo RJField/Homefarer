@@ -366,10 +366,12 @@ export interface RecipeSummary {
   ownerId: string;
   householdId: string | null;
   visibility: Visibility;
+  description: string | null;
+  /** Ingredient names, in order, for search. The full recipe has the amounts. */
+  ingredients: string[];
 }
 
-export interface Recipe extends RecipeSummary {
-  description: string | null;
+export interface Recipe extends Omit<RecipeSummary, 'ingredients'> {
   sourceUrl: string | null;
   ingredients: RecipeIngredient[];
   prepSteps: string[];

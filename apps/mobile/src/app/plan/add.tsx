@@ -1,4 +1,4 @@
-import { MEAL_SLOTS, type CreateMeal, type MealSlot } from '@homefarer/shared';
+import { MEAL_SLOTS, searchRecipes, type CreateMeal, type MealSlot } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -61,8 +61,7 @@ function AddMeal() {
     onSuccess: ({ chatId }) => router.replace({ pathname: '/chats/[id]', params: { id: chatId } }),
   });
 
-  const q = search.trim().toLowerCase();
-  const matches = (recipes.data ?? []).filter((r) => !q || r.title.toLowerCase().includes(q) || r.tags.some((t) => t.toLowerCase().includes(q)));
+  const matches = searchRecipes(recipes.data ?? [], search).map((m) => m.recipe);
 
   return (
     <Screen>
@@ -85,7 +84,7 @@ function AddMeal() {
 
       <Card>
         <ThemedText type="smallBold">A recipe</ThemedText>
-        <TextField placeholder="Search recipes or tags" value={search} onChangeText={setSearch} />
+        <TextField placeholder="Search by name, ingredient or tag" value={search} onChangeText={setSearch} />
         {recipes.isPending ? <Loading /> : null}
         {matches.length === 0 && !recipes.isPending ? (
           <ThemedText type="small" themeColor="textSecondary">
