@@ -2,21 +2,22 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { anthropicRecipeAi } from "../src/ai/anthropic";
-import { setRecipeAi } from "../src/ai/current";
-import { openAiCompatibleRecipeAi } from "../src/ai/openai-compatible";
-import { AiUnavailable, type RecipeAi } from "../src/ai/provider";
-import { toDraft, type AiRecipe } from "../src/ai/recipe-format";
+import { anthropicAi } from "../src/ai/anthropic";
+import { setAi } from "../src/ai/current";
+import { openAiCompatibleAi } from "../src/ai/openai-compatible";
+import { AiUnavailable, type Ai } from "../src/ai/provider";
+import { structureRecipe, toDraft, type AiRecipe } from "../src/ai/recipe-format";
 import { app } from "../src/app";
 import { recipePdf } from "../src/recipes/cookbook";
 import { recipeFromText } from "../src/recipes/from-text";
-import { signUp, type TestUser } from "./helpers";
+import { fakeAi, signUp, type TestUser } from "./helpers";
 
 let alice: TestUser;
 beforeAll(async () => {
   alice = await signUp("alice");
 });
-afterEach(() => setRecipeAi(null));
+afterEach(() => setAi(null));
+
 
 const stew = {
   title: "Lentil stew",
@@ -83,7 +84,7 @@ describe("PDF import", () => {
 
   it("hands only the recipe text to the AI and uses its mise en place", async () => {
     const seen: string[] = [];
-    setRecipeAi({ name: "fake", structureRecipe: async (text) => (seen.push(text), aiAnswer) });
+    setAi(fakeAi(async (text) => (seen.push(text), aiAnswer)));
     const res = await uploadPdf(alice, await recipePdf(stew));
     const draft = (await res.json()) as { importedWith: string; prepSteps: string[]; ingredients: { unit: string | null }[]; tags: string[] };
     expect(draft.importedWith).toBe("ai");
@@ -96,7 +97,7 @@ describe("PDF import", () => {
   });
 
   it("falls back to the rules, with a notice, when the AI fails", async () => {
-    setRecipeAi({ name: "broken", structureRecipe: async () => Promise.reject(new AiUnavailable("down")) });
+    setAi(fakeAi(async () => Promise.reject(new AiUnavailable("down"))));
     const draft = (await (await uploadPdf(alice, await recipePdf(stew))).json()) as { importedWith: string; notice: string };
     expect(draft.importedWith).toBe("rules");
     expect(draft.notice).toMatch(/simple rules/);
@@ -169,8 +170,8 @@ describe("AI providers", () => {
   it("asks an OpenAI-compatible server for schema-shaped JSON", async () => {
     const srv = await fakeServer(() => ({ choices: [{ message: { content: "```json\n" + JSON.stringify(aiAnswer) + "\n```" } }] }));
     try {
-      const ai: RecipeAi = openAiCompatibleRecipeAi({ baseUrl: `${srv.url}/v1/`, model: "llama3.2", apiKey: "k" });
-      expect(await ai.structureRecipe("Lentil stew ...")).toEqual(aiAnswer);
+      const ai: Ai = openAiCompatibleAi({ baseUrl: `${srv.url}/v1/`, model: "llama3.2", apiKey: "k" });
+      expect(await structureRecipe(ai, "Lentil stew ...")).toEqual(aiAnswer);
       const [req] = srv.requests;
       expect(req!.url).toBe("/v1/chat/completions");
       expect(req!.headers.authorization).toBe("Bearer k");
@@ -184,7 +185,7 @@ describe("AI providers", () => {
   it("rejects an OpenAI-compatible answer that doesn't fit", async () => {
     const srv = await fakeServer(() => ({ choices: [{ message: { content: '{"title": 3}' } }] }));
     try {
-      await expect(openAiCompatibleRecipeAi({ baseUrl: srv.url, model: "m" }).structureRecipe("x")).rejects.toBeInstanceOf(AiUnavailable);
+      await expect(structureRecipe(openAiCompatibleAi({ baseUrl: srv.url, model: "m" }), "x")).rejects.toBeInstanceOf(AiUnavailable);
     } finally {
       await srv.close();
     }
@@ -202,8 +203,8 @@ describe("AI providers", () => {
       usage: { input_tokens: 10, output_tokens: 10 },
     }));
     try {
-      const ai = anthropicRecipeAi({ model: "claude-opus-5-5", apiKey: "test-key", baseURL: srv.url });
-      expect(await ai.structureRecipe("Lentil stew ...")).toEqual(aiAnswer);
+      const ai = anthropicAi({ model: "claude-opus-5-5", apiKey: "test-key", baseURL: srv.url });
+      expect(await structureRecipe(ai, "Lentil stew ...")).toEqual(aiAnswer);
       const [req] = srv.requests;
       expect(req!.url).toMatch(/^\/v1\/messages/);
       expect(req!.body.model).toBe("claude-opus-5-5");
@@ -223,8 +224,8 @@ describe("AI providers", () => {
       stop_reason: "refusal", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 0 },
     }));
     try {
-      const ai = anthropicRecipeAi({ model: "claude-opus-5-5", apiKey: "test-key", baseURL: srv.url });
-      await expect(ai.structureRecipe("x")).rejects.toBeInstanceOf(AiUnavailable);
+      const ai = anthropicAi({ model: "claude-opus-5-5", apiKey: "test-key", baseURL: srv.url });
+      await expect(structureRecipe(ai, "x")).rejects.toBeInstanceOf(AiUnavailable);
     } finally {
       await srv.close();
     }

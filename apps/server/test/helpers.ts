@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Role } from "@homefarer/shared";
+import type { Ai } from "../src/ai/provider";
 import { app } from "../src/app";
 import { db } from "../src/db";
 import { member, organization } from "../src/db/schema";
@@ -41,4 +42,9 @@ export async function household(members: [TestUser, Role][]): Promise<string> {
     members.map(([u, role]) => ({ id: randomUUID(), organizationId: id, userId: u.id, role, createdAt: new Date() })),
   );
   return id;
+}
+
+/** An AI that answers every request with `answer(text)`, checked against the request's schema. */
+export function fakeAi(answer: (text: string) => Promise<unknown>): Ai {
+  return { name: "fake", structured: async ({ text, schema }) => schema.parse(await answer(text)) };
 }

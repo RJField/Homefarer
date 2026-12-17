@@ -1,6 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
-  boolean, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
+  boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import { organization, user } from "./auth";
 
@@ -143,4 +143,37 @@ export const mealPlanEntry = pgTable(
     ...timestamps,
   },
   (t) => [index("meal_plan_household_day_idx").on(t.householdId, t.day), index("meal_plan_owner_day_idx").on(t.ownerId, t.day)],
+);
+
+/**
+ * The weekly check-in: one chat per household per week where everyone says
+ * what they need. What people mention goes onto the week's grocery list.
+ * Visible to every member of the household.
+ */
+export const checkin = pgTable(
+  "checkin",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** Monday of the week. */
+    weekStart: date("week_start", { mode: "string" }).notNull(),
+    listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("checkin_household_week_idx").on(t.householdId, t.weekStart)],
+);
+
+export const checkinMessage = pgTable(
+  "checkin_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    checkinId: uuid("checkin_id").notNull().references(() => checkin.id, { onDelete: "cascade" }),
+    /** Null for the app's own replies. */
+    authorId: text("author_id").references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    /** What this message put on the list, for the app to show. */
+    added: jsonb("added").$type<{ text: string; quantity: number | null; unit: string | null }[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("checkin_message_checkin_idx").on(t.checkinId, t.createdAt)],
 );

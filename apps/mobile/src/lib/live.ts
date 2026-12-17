@@ -6,7 +6,7 @@ import { sessionCookie } from './auth';
 import { keys } from './queries';
 import { serverUrl } from './server';
 
-type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' };
+type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'checkin'; id: string };
 
 /**
  * Keeps a live connection to the server while signed in and the app is in
@@ -42,6 +42,10 @@ export function useLiveUpdates(enabled: boolean) {
       };
       socket.onmessage = (event) => {
         const message = JSON.parse(String(event.data)) as LiveMessage;
+        if (message.type === 'checkin') {
+          qc.invalidateQueries({ queryKey: keys.checkins });
+          return;
+        }
         if (message.type === 'plan') {
           qc.invalidateQueries({ queryKey: keys.plan });
           return;

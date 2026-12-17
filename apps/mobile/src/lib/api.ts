@@ -24,6 +24,24 @@ export interface PickedFile {
   file?: File;
 }
 
+export interface CheckinMessage {
+  id: string;
+  /** Null for the app's own replies. */
+  authorId: string | null;
+  authorName: string | null;
+  body: string;
+  added: { text: string; quantity: number | null; unit: string | null }[];
+  createdAt: string;
+}
+
+export interface Checkin {
+  id: string;
+  weekStart: string;
+  list: { id: string; name: string } | null;
+  members: { userId: string; name: string; answered: boolean }[];
+  messages: CheckinMessage[];
+}
+
 export interface Meal {
   id: string;
   day: string;
@@ -181,6 +199,10 @@ export const api = {
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+  checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}`),
+  /** This week's check-in if it has started, without starting it. */
+  peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),
+  sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
   planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
   updateMeal: (id: string, body: UpdateMeal) => request<Meal>(`/api/meal-plan/${id}`, { method: 'PATCH', body }),

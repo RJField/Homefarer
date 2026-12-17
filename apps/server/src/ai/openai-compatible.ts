@@ -1,20 +1,18 @@
 import { z } from "zod";
 
-import { AiUnavailable, type RecipeAi } from "./provider";
-import { aiRecipeSchema, RECIPE_SYSTEM_PROMPT, type AiRecipe } from "./recipe-format";
+import { AiUnavailable, type Ai } from "./provider";
 
 /**
  * Any server with an OpenAI-style chat completions endpoint: Ollama,
  * llama.cpp, vLLM, LM Studio, or a hosted service. This is how a household
- * keeps recipe text on its own hardware.
+ * keeps its text on its own hardware.
  */
-export function openAiCompatibleRecipeAi(options: { baseUrl: string; model: string; apiKey?: string }): RecipeAi {
+export function openAiCompatibleAi(options: { baseUrl: string; model: string; apiKey?: string }): Ai {
   const endpoint = `${options.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-  const schema = z.toJSONSchema(aiRecipeSchema, { target: "draft-7" });
 
   return {
     name: `openai-compatible:${options.model}`,
-    async structureRecipe(text: string): Promise<AiRecipe> {
+    async structured({ system, text, schema }) {
       const res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -24,10 +22,13 @@ export function openAiCompatibleRecipeAi(options: { baseUrl: string; model: stri
         body: JSON.stringify({
           model: options.model,
           temperature: 0,
-          response_format: { type: "json_schema", json_schema: { name: "recipe", strict: true, schema } },
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: "answer", strict: true, schema: z.toJSONSchema(schema, { target: "draft-7" }) },
+          },
           messages: [
-            { role: "system", content: RECIPE_SYSTEM_PROMPT },
-            { role: "user", content: `<recipe>\n${text}\n</recipe>` },
+            { role: "system", content: system },
+            { role: "user", content: text },
           ],
         }),
         signal: AbortSignal.timeout(180_000),
@@ -43,8 +44,8 @@ export function openAiCompatibleRecipeAi(options: { baseUrl: string; model: stri
       } catch {
         throw new AiUnavailable("The AI server's answer wasn't JSON");
       }
-      const parsed = aiRecipeSchema.safeParse(data);
-      if (!parsed.success) throw new AiUnavailable("The AI server's answer didn't fit the recipe format");
+      const parsed = schema.safeParse(data);
+      if (!parsed.success) throw new AiUnavailable("The AI server's answer didn't fit the format");
       return parsed.data;
     },
   };

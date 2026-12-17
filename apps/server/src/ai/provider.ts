@@ -1,14 +1,18 @@
-import type { AiRecipe } from "./recipe-format";
+import type { z } from "zod";
 
-/** Something that can read recipe text into the house format. */
-export interface RecipeAi {
-  /** Shown in logs and in the import response, never secret. */
+/**
+ * A model that answers in a given JSON shape. Each feature (recipe import,
+ * the weekly check-in) brings its own instructions and schema; providers
+ * only know how to ask for structured output.
+ */
+export interface Ai {
+  /** Shown in logs, never secret. */
   readonly name: string;
   /**
-   * Structures one recipe. Only the recipe text is sent: no names, ids or
-   * anything else about the household.
+   * Sends `text` with the `system` instructions and returns the answer,
+   * checked against `schema`. Only what the caller puts in `text` is sent.
    */
-  structureRecipe(text: string): Promise<AiRecipe>;
+  structured<S extends z.ZodType>(opts: { system: string; text: string; schema: S }): Promise<z.infer<S>>;
 }
 
 export class AiUnavailable extends Error {}

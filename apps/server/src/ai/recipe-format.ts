@@ -1,6 +1,8 @@
 import { buildMiseEnPlace, parseUnit, type RecipeDraft } from "@homefarer/shared";
 import { z } from "zod";
 
+import type { Ai } from "./provider";
+
 /**
  * What the model is asked to return. Kept to plain types so that every
  * provider's structured output mode can follow it; the values are checked
@@ -82,4 +84,9 @@ export function toDraft(ai: AiRecipe, sourceUrl: string | null, imageUrl: string
     sourceUrl,
     imageUrl,
   };
+}
+
+/** Reads one recipe's text into the house format. Only the recipe text is sent. */
+export function structureRecipe(ai: Ai, text: string): Promise<AiRecipe> {
+  return ai.structured({ system: RECIPE_SYSTEM_PROMPT, text: `<recipe>\n${text}\n</recipe>`, schema: aiRecipeSchema });
 }

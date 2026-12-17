@@ -31,6 +31,7 @@ export default function RootLayout() {
           <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
           <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
           <Stack.Screen name="recipes/edit" options={{ title: 'Check the recipe' }} />
+          <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
           <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
           <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
         </Stack>

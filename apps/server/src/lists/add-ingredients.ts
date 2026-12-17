@@ -24,7 +24,7 @@ export async function addIngredientsToList(
   opts: {
     listId: string;
     userId: string;
-    source: "recipe" | "meal_plan";
+    source: "recipe" | "meal_plan" | "chat";
     ingredients: IngredientToAdd[];
     fromServings: number;
     toServings: number;

@@ -13,10 +13,10 @@ import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
 import { recipeFromHtml } from "../recipes/schema-org";
 import { AiUnavailable, MAX_RECIPE_TEXT } from "../ai";
-import { recipeAi } from "../ai/current";
+import { currentAi } from "../ai/current";
 import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
-import { toDraft } from "../ai/recipe-format";
+import { structureRecipe, toDraft } from "../ai/recipe-format";
 import { addIngredientsToList } from "../lists/add-ingredients";
 
 const ITEM_TYPE = "recipe";
@@ -278,13 +278,13 @@ type ImportResult = RecipeDraft & { importedWith: "ai" | "rules"; notice: string
  * read when there is no AI or it fails.
  */
 async function withAi(ruled: RecipeDraft | null, text: string, sourceUrl: string | null, imageUrl: string | null): Promise<ImportResult | null> {
-  const ai = recipeAi();
+  const ai = currentAi();
   if (ai && text.length <= MAX_RECIPE_TEXT) {
     try {
-      const draft = toDraft(await ai.structureRecipe(text), sourceUrl, imageUrl);
+      const draft = toDraft(await structureRecipe(ai, text), sourceUrl, imageUrl);
       if (draft) return { ...draft, importedWith: "ai", notice: null };
     } catch (e) {
-      if (!(e instanceof AiUnavailable)) console.error(`Recipe AI (${ai.name}) failed:`, e);
+      if (!(e instanceof AiUnavailable)) console.error(`AI (${ai.name}) failed reading a recipe:`, e);
       const notice = "The AI couldn't read this recipe, so it was read with simple rules. Check the steps.";
       return ruled ? { ...ruled, importedWith: "rules", notice } : null;
     }
