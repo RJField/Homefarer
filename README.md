@@ -69,6 +69,8 @@ AI is off by default. Recipe import then reads web pages that publish recipe dat
 
 With AI on, imports also work for pages and PDFs without that structure, and the AI rewrites each recipe so that all chopping, measuring and other prep comes first and the cooking steps use prepared ingredients. Only the recipe's text is sent, never names or anything else about the household. If the AI fails, the import falls back to the rules.
 
+The recipe check screen suggests tags as you type, from simple rules, with AI on or off. With AI on, it also asks the AI for ideas and shows those first. For that, the recipe's text and the tag names already used on recipes you can see are sent, so the AI reuses the family's words.
+
 | Setting | Use |
 | --- | --- |
 | `AI_PROVIDER=openai-compatible` | Your own model server (Ollama, llama.cpp, vLLM, LM Studio). Set `AI_BASE_URL` (such as `http://host.docker.internal:11434/v1`) and `AI_MODEL`. Recipe text stays on your hardware. |

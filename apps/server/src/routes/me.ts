@@ -1,9 +1,13 @@
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
+import { currentAi } from "../ai/current";
 import type { AppEnv } from "../app";
 import { householdPet, member, organization, user } from "../db/schema";
 
-/** The signed-in user, their households and who else is in them (for sharing), pets included. */
+/**
+ * The signed-in user, their households and who else is in them (for sharing),
+ * pets included, and whether this server has an AI set up.
+ */
 export const me = new Hono<AppEnv>().get("/", async (c) => {
   const { db, viewer } = c.var;
   const [self] = await db
@@ -12,7 +16,8 @@ export const me = new Hono<AppEnv>().get("/", async (c) => {
     .where(eq(user.id, viewer.userId));
 
   const householdIds = [...viewer.memberships.keys()];
-  if (householdIds.length === 0) return c.json({ user: self, households: [] });
+  const ai = currentAi() !== null;
+  if (householdIds.length === 0) return c.json({ user: self, households: [], ai });
 
   const [households, members, pets] = await Promise.all([
     db
@@ -33,6 +38,7 @@ export const me = new Hono<AppEnv>().get("/", async (c) => {
 
   return c.json({
     user: self,
+    ai,
     households: households.map((h) => ({
       ...h,
       role: viewer.memberships.get(h.id),

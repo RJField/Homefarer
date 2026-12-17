@@ -122,12 +122,26 @@ export function Loading() {
 }
 
 /** A pill-shaped choice in a row of options. */
-export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+export function Chip({
+  label,
+  selected,
+  onPress,
+  role = 'radio',
+  accessibilityLabel,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  /** "button" for a chip that does something, such as adding a suggested tag. */
+  role?: 'radio' | 'button';
+  accessibilityLabel?: string;
+}) {
   const theme = useTheme();
   return (
     <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityRole={role}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={role === 'radio' ? { selected } : undefined}
       onPress={onPress}
       style={[
         styles.chip,
