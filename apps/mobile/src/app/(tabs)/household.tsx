@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { AppearanceCard } from '@/components/appearance-card';
 import { AvatarView, personKind } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
 import { NotificationsCard } from '@/components/notifications-card';
@@ -41,6 +42,7 @@ function HouseholdDetail() {
       {me.data ? <CalendarCard /> : null}
       {me.data ? <NotificationsCard /> : null}
       {me.data ? <PasskeysCard /> : null}
+      <AppearanceCard />
       {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
     </Screen>
   );
