@@ -10,7 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type FamilyEvent, type Meal, type OwnEvent } from '@/lib/api';
 import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { keys, useCalendarStatus, useEvents, useIsOnline, useLists, useMealPlan, useOwnEvents } from '@/lib/queries';
+import { keys, useCalendarStatus, useEvents, useIsOnline, useMealPlan, useOwnEvents } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function PlanScreen() {
@@ -115,7 +115,6 @@ function Plan() {
         : null}
 
       {own.error ? <ErrorText error={own.error} /> : null}
-      {plan.data && showMeals ? <ToGroceries meals={plan.data} from={start} to={end} /> : null}
 
       {showMeals ? (
         <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
@@ -185,7 +184,8 @@ function OwnRow({ event }: { event: OwnEvent }) {
 function MealRow({ meal, days, open, onToggle }: { meal: Meal; days: string[]; open: boolean; onToggle: () => void }) {
   const qc = useQueryClient();
   const online = useIsOnline();
-  const done = () => qc.invalidateQueries({ queryKey: keys.plan });
+  // Removing a meal also takes its ingredients off the grocery list.
+  const done = () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]);
   const move = useMutation({
     mutationFn: (body: { day?: string; slot?: MealSlot }) => api.updateMeal(meal.id, body),
     onSuccess: done,
@@ -232,66 +232,6 @@ function MealRow({ meal, days, open, onToggle }: { meal: Meal; days: string[]; o
         </View>
       ) : null}
     </View>
-  );
-}
-
-/** Puts every planned meal of the week that isn't on a list yet onto a grocery list. */
-function ToGroceries({ meals, from, to }: { meals: Meal[]; from: string; to: string }) {
-  const lists = useLists();
-  const qc = useQueryClient();
-  const online = useIsOnline();
-  const [listId, setListId] = useState<string | null>(null);
-  const chosen = listId ?? lists.data?.find((l) => l.visibility === 'household')?.id ?? lists.data?.[0]?.id ?? null;
-  const waiting = meals.filter((m) => m.recipeId && !m.listedAt).length;
-  const add = useMutation({
-    mutationFn: () => api.mealPlanToList({ from, to, listId: chosen! }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: keys.plan });
-      qc.invalidateQueries({ queryKey: keys.lists });
-    },
-  });
-
-  if (meals.length === 0) return null;
-  if (!lists.data?.length) {
-    return (
-      <Card>
-        <ThemedText type="small" themeColor="textSecondary">
-          Create a shopping list to put this week&apos;s ingredients on it.
-        </ThemedText>
-      </Card>
-    );
-  }
-  return (
-    <Card>
-      <ThemedText type="smallBold">Groceries for this week</ThemedText>
-      {lists.data.length > 1 ? (
-        <View style={styles.chips}>
-          {lists.data.map((l) => (
-            <Chip key={l.id} label={l.name} selected={l.id === chosen} onPress={() => setListId(l.id)} />
-          ))}
-        </View>
-      ) : null}
-      {waiting > 0 ? (
-        <Button
-          title={`Add ${waiting} ${waiting === 1 ? 'meal' : 'meals'} to ${lists.data.find((l) => l.id === chosen)?.name ?? 'the list'}`}
-          onPress={() => add.mutate()}
-          busy={add.isPending}
-          disabled={!chosen || !online}
-        />
-      ) : (
-        <ThemedText type="small" themeColor="textSecondary">
-          Every planned recipe this week is on a grocery list.
-        </ThemedText>
-      )}
-      {add.data ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Added {add.data.added} {add.data.added === 1 ? 'item' : 'items'}
-          {add.data.merged ? `, and topped up ${add.data.merged} already on the list` : ''}.
-          {add.data.notShared ? ` ${add.data.notShared} meal's recipe isn't shared with you, so it was left out.` : ''}
-        </ThemedText>
-      ) : null}
-      <ErrorText error={add.error} />
-    </Card>
   );
 }
 

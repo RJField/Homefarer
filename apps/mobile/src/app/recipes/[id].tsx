@@ -201,7 +201,7 @@ function MiseEnPlace({ steps, scaledFrom }: { steps: string[]; scaledFrom: numbe
 /**
  * Puts the recipe on the meal plan for a day and slot. In a household it's
  * suggested in the household chat first: everyone votes, and the person who
- * suggested it decides. Its ingredients go on the grocery list from the plan.
+ * suggested it decides. Once it's on the plan, its ingredients go on the grocery list.
  */
 function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; servings: number; skip: number[]; householdName: string | null }) {
   const qc = useQueryClient();
@@ -217,7 +217,7 @@ function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; 
   // Without a household, or to keep it to yourself, the meal goes straight on your own plan.
   const plan = useMutation({
     mutationFn: () => api.planMeal({ ...meal, shared: !householdName }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.plan }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]),
   });
   const when = `${shortDay(day)} · ${SLOT_LABEL[slot]} · serves ${servings}`;
 
@@ -255,7 +255,7 @@ function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; 
         </Link>
       ) : !householdName ? (
         <ThemedText type="small" themeColor="textSecondary">
-          The ingredients go on your grocery list from the meal plan, for the whole week at once.
+          The ingredients go on your grocery list as soon as it's planned.
         </ThemedText>
       ) : null}
       <ErrorText error={suggest.error ?? plan.error} />

@@ -172,10 +172,9 @@ async function main() {
     [2, "dinner", { title: "Leftovers" }],
     [4, "dinner", { title: "Pizza night" }],
   ];
-  for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, ...what });
-
+  // Planned meals put their ingredients on the household's grocery list by themselves.
   const groceries = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Weekly groceries", kind: "household", householdId, visibility: "household" });
-  await call("robin", "POST", "/api/meal-plan/to-list", { from: day(0), to: day(6), listId: groceries.id });
+  for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, ...what });
   for (const text of ["Coffee", "Dish soap"]) await call("sam", "POST", `/api/lists/${groceries.id}/items`, { text });
   await call("alex", "POST", `/api/lists/${groceries.id}/items`, { text: "Strawberries" });
   const hardware = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Hardware store", kind: "store" });

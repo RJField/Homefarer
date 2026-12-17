@@ -1,0 +1,115 @@
+import { ingredientKey } from "@homefarer/shared";
+import { and, asc, eq, inArray } from "drizzle-orm";
+
+import { loadAccess, viewersOf, visibleTo } from "../access";
+import type { AppEnv } from "../app";
+import type { Db } from "../db";
+import { listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
+import { notify } from "../live";
+import { addIngredientsToList, recomputeItems } from "./add-ingredients";
+
+type Viewer = AppEnv["Variables"]["viewer"];
+type Entry = typeof mealPlanEntry.$inferSelect;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * The grocery list a planned meal's ingredients go on. A meal shared with the
+ * household goes on the household's grocery list (the oldest one, so it's the
+ * same list every time); a meal someone keeps to themselves goes on their own
+ * list, so its ingredients don't show to the rest of the family. If there's no
+ * such list yet, one is made.
+ */
+async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
+  const shared = entry.householdId !== null && entry.visibility !== "private";
+  const lists = await db
+    .select()
+    .from(shoppingList)
+    .where(visibleTo(db, viewer, "shopping_list", shoppingList))
+    .orderBy(asc(shoppingList.createdAt));
+  const fits = shared
+    ? lists.filter((l) => l.householdId === entry.householdId && l.visibility === "household" && l.kind !== "store")
+    : lists.filter((l) => l.ownerId === viewer.userId && l.visibility === "private" && l.kind !== "store");
+  const best = fits.find((l) => l.kind === (shared ? "household" : "personal")) ?? fits[0];
+  if (best) return (await loadAccess(db, viewer, "shopping_list", best)).edit ? best : null;
+  const [made] = await db
+    .insert(shoppingList)
+    .values(
+      shared
+        ? { name: "Weekly groceries", kind: "household", householdId: entry.householdId, visibility: "household", ownerId: viewer.userId }
+        : { name: "My groceries", kind: "personal", householdId: null, visibility: "private", ownerId: viewer.userId },
+    )
+    .returning();
+  return made!;
+}
+
+/** Tells everyone who sees the list that it changed. */
+async function announceList(db: Db, listId: string) {
+  const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, listId) });
+  if (list) notify(await viewersOf(db, "shopping_list", list), { type: "list", id: list.id });
+}
+
+/**
+ * Puts a planned meal's ingredients on its grocery list, scaled to the meal's
+ * servings and minus what's already at home. Whoever planned the meal is
+ * named as having asked for them. Returns the meal as saved.
+ */
+export async function addMealToList(db: Db, viewer: Viewer, entry: Entry): Promise<Entry> {
+  if (!entry.recipeId || entry.listedAt) return entry;
+  const r = await db.query.recipe.findFirst({ where: eq(recipe.id, entry.recipeId) });
+  // Someone else's private recipe stays private, ingredients included.
+  if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return entry;
+  const list = await groceryListFor(db, viewer, entry);
+  if (!list) return entry;
+  const ings = await db
+    .select()
+    .from(recipeIngredient)
+    .where(eq(recipeIngredient.recipeId, r.id))
+    .orderBy(asc(recipeIngredient.position));
+  const skip = new Set(entry.skipKeys.map(ingredientKey));
+  const saved = await db.transaction(async (tx) => {
+    await addIngredientsToList(tx, {
+      listId: list.id, userId: viewer.userId, source: "meal_plan",
+      batches: [{
+        ingredients: ings.filter((i) => !skip.has(ingredientKey(i.name))),
+        fromServings: r.servings, toServings: entry.servings,
+        origin: { recipeId: r.id, mealPlanEntryId: entry.id, label: entry.title, addedBy: entry.ownerId },
+      }],
+    });
+    const [row] = await tx
+      .update(mealPlanEntry)
+      .set({ listedAt: new Date(), listId: list.id })
+      .where(eq(mealPlanEntry.id, entry.id))
+      .returning();
+    return row!;
+  });
+  await announceList(db, list.id);
+  return saved;
+}
+
+/**
+ * Takes a meal's amounts back off the grocery list: each line goes down by
+ * what the meal added, and a line only this meal needed is removed. Lines
+ * already ticked off stay, since they're bought.
+ */
+export async function removeMealFromList(db: Db, entry: Entry): Promise<Entry> {
+  if (!entry.listedAt) return entry;
+  const saved = await db.transaction(async (tx: Tx) => {
+    const parts = await tx
+      .select({ id: listItemContribution.id, itemId: listItemContribution.listItemId })
+      .from(listItemContribution)
+      .innerJoin(listItem, eq(listItem.id, listItemContribution.listItemId))
+      .where(and(eq(listItemContribution.mealPlanEntryId, entry.id), eq(listItem.checked, false)));
+    if (parts.length > 0) {
+      await tx.delete(listItemContribution).where(inArray(listItemContribution.id, parts.map((p) => p.id)));
+      await recomputeItems(tx, [...new Set(parts.map((p) => p.itemId))]);
+    }
+    const [row] = await tx
+      .update(mealPlanEntry)
+      .set({ listedAt: null, listId: null })
+      .where(eq(mealPlanEntry.id, entry.id))
+      .returning();
+    return row ?? { ...entry, listedAt: null, listId: null };
+  });
+  if (entry.listId) await announceList(db, entry.listId);
+  return saved;
+}
