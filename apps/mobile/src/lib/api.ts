@@ -217,11 +217,18 @@ export interface HouseholdMember {
   role: Role;
 }
 
+/** A pet: just a name, no account. */
+export interface HouseholdPet {
+  id: string;
+  name: string;
+}
+
 export interface Household {
   id: string;
   name: string;
   role: Role;
   members: HouseholdMember[];
+  pets: HouseholdPet[];
 }
 
 export interface Me {
@@ -290,6 +297,9 @@ export interface PushDevice {
 
 export const api = {
   me: () => request<Me>('/api/me'),
+  addPet: (householdId: string, name: string) =>
+    request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
+  removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
   list: (id: string) => request<ShoppingList>(`/api/lists/${id}`),
   createList: (body: Partial<CreateShoppingList> & { name: string }) =>

@@ -1,6 +1,6 @@
 {
-  "id": "e9321bf0-3f25-4df9-a533-2a31cc26fcdd",
-  "prevId": "b89e3b03-eb5e-4656-b8f4-6af5e213c34e",
+  "id": "f6e909d8-93ff-4a9b-88a8-f2c19af13f08",
+  "prevId": "59753867-2dff-4fd6-b641-78070b6baffd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1579,6 +1579,94 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.household_pet": {
+      "name": "household_pet",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "household_pet_household_idx": {
+          "name": "household_pet_household_idx",
+          "columns": [
+            {
+              "expression": "household_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "household_pet_household_id_organization_id_fk": {
+          "name": "household_pet_household_id_organization_id_fk",
+          "tableFrom": "household_pet",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "tableTo": "organization",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "household_pet_added_by_user_id_fk": {
+          "name": "household_pet_added_by_user_id_fk",
+          "tableFrom": "household_pet",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "tableTo": "user",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.item_share": {
       "name": "item_share",
       "schema": "",
@@ -1967,207 +2055,6 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.meal_proposal": {
-      "name": "meal_proposal",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "proposed_by": {
-          "name": "proposed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meal": {
-          "name": "meal",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "meal_proposal_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "meal_id": {
-          "name": "meal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "meal_proposal_household_idx": {
-          "name": "meal_proposal_household_idx",
-          "columns": [
-            {
-              "expression": "household_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "meal_proposal_household_id_organization_id_fk": {
-          "name": "meal_proposal_household_id_organization_id_fk",
-          "tableFrom": "meal_proposal",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "tableTo": "organization",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "meal_proposal_proposed_by_user_id_fk": {
-          "name": "meal_proposal_proposed_by_user_id_fk",
-          "tableFrom": "meal_proposal",
-          "columnsFrom": [
-            "proposed_by"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "meal_proposal_meal_id_meal_plan_entry_id_fk": {
-          "name": "meal_proposal_meal_id_meal_plan_entry_id_fk",
-          "tableFrom": "meal_proposal",
-          "columnsFrom": [
-            "meal_id"
-          ],
-          "tableTo": "meal_plan_entry",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.meal_vote": {
-      "name": "meal_vote",
-      "schema": "",
-      "columns": {
-        "proposal_id": {
-          "name": "proposal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "choice": {
-          "name": "choice",
-          "type": "meal_vote_choice",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "meal_vote_proposal_id_meal_proposal_id_fk": {
-          "name": "meal_vote_proposal_id_meal_proposal_id_fk",
-          "tableFrom": "meal_vote",
-          "columnsFrom": [
-            "proposal_id"
-          ],
-          "tableTo": "meal_proposal",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        },
-        "meal_vote_user_id_user_id_fk": {
-          "name": "meal_vote_user_id_user_id_fk",
-          "tableFrom": "meal_vote",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "tableTo": "user",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
-        }
-      },
-      "compositePrimaryKeys": {
-        "meal_vote_proposal_id_user_id_pk": {
-          "name": "meal_vote_proposal_id_user_id_pk",
-          "columns": [
-            "proposal_id",
-            "user_id"
-          ]
-        }
-      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -2836,15 +2723,6 @@
         "chat"
       ]
     },
-    "public.meal_proposal_status": {
-      "name": "meal_proposal_status",
-      "schema": "public",
-      "values": [
-        "open",
-        "accepted",
-        "cancelled"
-      ]
-    },
     "public.meal_slot": {
       "name": "meal_slot",
       "schema": "public",
@@ -2852,15 +2730,6 @@
         "breakfast",
         "lunch",
         "dinner"
-      ]
-    },
-    "public.meal_vote_choice": {
-      "name": "meal_vote_choice",
-      "schema": "public",
-      "values": [
-        "yes",
-        "meh",
-        "no"
       ]
     },
     "public.share_link_type": {
