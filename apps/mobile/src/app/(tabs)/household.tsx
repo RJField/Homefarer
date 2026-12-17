@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { CalendarCard } from '@/components/calendar-card';
+import { NotificationsCard } from '@/components/notifications-card';
 import { PasskeysCard } from '@/components/passkeys-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
@@ -12,6 +13,7 @@ import { Spacing } from '@/constants/theme';
 import type { Household } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
 import { keys, persister, useMe } from '@/lib/queries';
+import { turnOffPush } from '@/lib/push';
 import { serverUrl } from '@/lib/server';
 import { RequireSession } from '@/lib/session';
 
@@ -36,6 +38,7 @@ function HouseholdDetail() {
       {household ? <Members household={household} /> : <CreateHousehold />}
       {household && household.role !== 'child' ? <Invite household={household} /> : null}
       {me.data ? <CalendarCard /> : null}
+      {me.data ? <NotificationsCard /> : null}
       {me.data ? <PasskeysCard /> : null}
       {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
     </Screen>
@@ -163,6 +166,8 @@ function Account({ name, email }: { name: string; email: string }) {
         kind="secondary"
         title="Sign out"
         onPress={async () => {
+          // This device stops getting the account's notifications.
+          await turnOffPush().catch(() => undefined);
           await authClient.signOut();
           // Nothing of this account stays on the device after signing out.
           qc.clear();

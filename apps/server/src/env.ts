@@ -37,6 +37,23 @@ const envSchema = z.object({
   /** Who the emails come from, for example "Homefarer <homefarer@example.com>". */
   MAIL_FROM: blankIsUnset(z.string().optional()),
   /**
+   * Web Push keys, optional: without them the server makes a pair once and
+   * keeps it in the database. Set them to move between databases.
+   */
+  VAPID_PUBLIC_KEY: blankIsUnset(z.string().optional()),
+  VAPID_PRIVATE_KEY: blankIsUnset(z.string().optional()),
+  /** A contact the push services can reach about this server: a mailto: or https: address. */
+  VAPID_SUBJECT: blankIsUnset(z.string().regex(/^(mailto:|https:)/).optional()),
+  /**
+   * Push services the server will deliver to, comma-separated host suffixes.
+   * Browsers pick the service, so this lists the big ones; the server never
+   * sends to any other address someone registers.
+   */
+  PUSH_SERVICE_HOSTS: z
+    .string()
+    .default("fcm.googleapis.com,push.services.mozilla.com,push.apple.com,notify.windows.com")
+    .transform((s) => s.split(",").map((h) => h.trim().toLowerCase()).filter(Boolean)),
+  /**
    * AI for reading recipes. Off by default; without it imports use rules only.
    * "anthropic" uses Claude (key in AI_API_KEY or ANTHROPIC_API_KEY).
    * "openai-compatible" uses any chat completions server, such as a local Ollama.
