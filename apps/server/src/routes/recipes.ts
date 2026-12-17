@@ -8,7 +8,8 @@ import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
-import { itemShare, recipe, recipeIngredient, shoppingList } from "../db/schema";
+import { itemShare, member, recipe, recipeIngredient, shoppingList } from "../db/schema";
+import { conflictsAmong, loadNeeds } from "../dietary";
 import { notify } from "../live";
 import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
@@ -216,7 +217,14 @@ export const recipes = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const r = await loadRecipe(db, c.req.param("id"));
     if (!r || !(await loadAccess(db, viewer, ITEM_TYPE, r)).view) return c.json({ error: "Not found" }, 404);
-    return c.json(await withIngredients(db, r));
+    const full = await withIngredients(db, r);
+    // Who in the family it would clash with, for when it's picked for the plan.
+    const household = (r.householdId && viewer.memberships.has(r.householdId) ? r.householdId : null) ?? [...viewer.memberships.keys()][0];
+    const people = household
+      ? (await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, household))).map((m) => m.userId)
+      : [viewer.userId];
+    const conflicts = conflictsAmong(people, await loadNeeds(db, people), full.ingredients.map((i) => i.name));
+    return c.json({ ...full, conflicts });
   })
 
   /** Replaces the recipe's content. Anyone who can manage it may edit it. */
