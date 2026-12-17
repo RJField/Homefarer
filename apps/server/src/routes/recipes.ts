@@ -306,7 +306,10 @@ export const recipes = new Hono<AppEnv>()
     const { added, merged } = await db.transaction((tx) =>
       addIngredientsToList(tx, {
         listId: list.id, userId: viewer.userId, source: "recipe",
-        batches: [{ ingredients: wanted, fromServings: r.servings, toServings: input.servings }],
+        batches: [{
+          ingredients: wanted, fromServings: r.servings, toServings: input.servings,
+          origin: { recipeId: r.id, label: r.title, addedBy: viewer.userId },
+        }],
       }),
     );
 

@@ -1,13 +1,13 @@
 import {
   createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema,
 } from "@homefarer/shared";
-import { and, asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
-import { itemShare, listItem, shoppingList } from "../db/schema";
+import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
 import { tripItemTicked } from "./trips";
 
 const ITEM_TYPE = "shopping_list";
@@ -18,6 +18,81 @@ type ListRow = typeof shoppingList.$inferSelect;
 async function announce(db: Parameters<typeof viewersOf>[0], list: ListRow, extra: string[] = []) {
   const viewers = await viewersOf(db, ITEM_TYPE, list);
   notify([...viewers, ...extra], { type: "list", id: list.id });
+}
+
+export interface ItemSource {
+  source: (typeof listItemContribution.$inferSelect)["source"];
+  /** Recipe or meal title, or null when the person can't see that recipe or meal. */
+  label: string | null;
+  recipeId: string | null;
+  day: string | null;
+  slot: string | null;
+  quantity: number | null;
+  unit: string | null;
+  addedBy: string | null;
+  addedByName: string | null;
+  at: Date;
+}
+
+/**
+ * Where each grocery line came from: the recipes and planned meals that put
+ * an amount on it, and who asked. A recipe or meal the viewer can't open shows
+ * without its title, so a private recipe stays private on a shared list.
+ */
+async function itemSources(
+  db: Parameters<typeof viewersOf>[0],
+  viewer: AppEnv["Variables"]["viewer"],
+  items: (typeof listItem.$inferSelect)[],
+) {
+  const byItem = new Map<string, ItemSource[]>();
+  if (items.length === 0) return byItem;
+  const itemIds = items.map((i) => i.id);
+  const rows = await db
+    .select({
+      itemId: listItemContribution.listItemId,
+      source: listItemContribution.source,
+      label: listItemContribution.label,
+      quantity: listItemContribution.quantity,
+      unit: listItemContribution.unit,
+      addedBy: listItemContribution.addedBy,
+      addedByName: user.name,
+      at: listItemContribution.createdAt,
+      recipeId: recipe.id,
+      mealId: mealPlanEntry.id,
+      day: mealPlanEntry.day,
+      slot: mealPlanEntry.slot,
+    })
+    .from(listItemContribution)
+    .leftJoin(recipe, and(eq(recipe.id, listItemContribution.recipeId), visibleTo(db, viewer, "recipe", recipe)))
+    .leftJoin(
+      mealPlanEntry,
+      and(eq(mealPlanEntry.id, listItemContribution.mealPlanEntryId), visibleTo(db, viewer, "meal_plan", mealPlanEntry)),
+    )
+    .leftJoin(user, eq(user.id, listItemContribution.addedBy))
+    .where(inArray(listItemContribution.listItemId, itemIds))
+    // Meals added to the list together share a time: then in the order of the plan.
+    .orderBy(asc(listItemContribution.createdAt), sql`${mealPlanEntry.day} asc nulls first`, asc(mealPlanEntry.slot), asc(listItemContribution.id));
+  for (const r of rows) {
+    const seen = r.recipeId !== null || r.mealId !== null;
+    const list = byItem.get(r.itemId) ?? [];
+    list.push({
+      source: r.source, label: seen ? r.label : null, recipeId: r.recipeId, day: r.day, slot: r.slot,
+      quantity: r.quantity, unit: r.unit, addedBy: r.addedBy, addedByName: r.addedByName, at: r.at,
+    });
+    byItem.set(r.itemId, list);
+  }
+  // A line typed in by hand, or added before this was kept: it came from whoever added it.
+  const untracked = items.filter((i) => !byItem.has(i.id) && i.addedBy);
+  const people = untracked.length === 0
+    ? []
+    : await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, [...new Set(untracked.map((i) => i.addedBy!))]));
+  for (const i of untracked) {
+    byItem.set(i.id, [{
+      source: i.source, label: null, recipeId: null, day: null, slot: null, quantity: i.quantity, unit: i.unit,
+      addedBy: i.addedBy, addedByName: people.find((p) => p.id === i.addedBy)?.name ?? null, at: i.createdAt,
+    }]);
+  }
+  return byItem;
 }
 
 const shareSchema = z
@@ -83,7 +158,12 @@ export const lists = new Hono<AppEnv>()
       .select({ userId: itemShare.userId })
       .from(itemShare)
       .where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, list.id)));
-    return c.json({ ...list, sharedWith: shares.map((s) => s.userId), items });
+    const sources = await itemSources(db, viewer, items);
+    return c.json({
+      ...list,
+      sharedWith: shares.map((s) => s.userId),
+      items: items.map((i) => ({ ...i, sources: sources.get(i.id) ?? [] })),
+    });
   })
 
   .put("/:id/sharing", async (c) => {

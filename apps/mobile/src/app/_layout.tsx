@@ -1,9 +1,11 @@
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo } from 'react';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useScheme, useTheme } from '@/hooks/use-theme';
+import { AppearanceProvider, useAppearance } from '@/lib/appearance';
 import { authClient } from '@/lib/auth';
 import { useLiveUpdates } from '@/lib/live';
 import { persister, queryClient } from '@/lib/queries';
@@ -11,11 +13,39 @@ import { persister, queryClient } from '@/lib/queries';
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  return (
+    <AppearanceProvider>
+      <Root />
+    </AppearanceProvider>
+  );
+}
 
+function Root() {
+  const scheme = useScheme();
+  const theme = useTheme();
+  const { ready } = useAppearance();
+
+  // Wait for the saved theme, so the app doesn't open in the default colours and then change.
   useEffect(() => {
-    SplashScreen.hideAsync();
-  }, []);
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
+
+  // Headers, the tab bar and screen backgrounds come from the navigation theme.
+  const navigationTheme = useMemo(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: theme.tint,
+        background: theme.background,
+        card: theme.backgroundElement,
+        text: theme.text,
+        border: theme.border,
+        notification: theme.accent,
+      },
+    };
+  }, [scheme, theme]);
 
   return (
     <PersistQueryClientProvider
@@ -33,7 +63,8 @@ export default function RootLayout() {
       // Edits queued before the app was closed are sent once the cache is back.
       onSuccess={() => queryClient.resumePausedMutations()}>
       <Live />
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <ThemeProvider value={navigationTheme}>
         <Stack screenOptions={{ headerShadowVisible: false }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
           <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />

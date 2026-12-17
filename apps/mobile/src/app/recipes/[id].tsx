@@ -5,7 +5,7 @@ import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { ShareLinkCard } from '@/components/share-link-card';
+import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -102,8 +102,6 @@ function RecipeDetail() {
         </Pressable>
       ) : null}
 
-      {isOwner && household ? <Sharing recipe={r} householdId={household.id} householdName={household.name} /> : null}
-
       <View style={styles.row}>
         {canManage ? (
           <Link href={{ pathname: '/recipes/edit', params: { id: r.id } }} asChild>
@@ -112,8 +110,13 @@ function RecipeDetail() {
         ) : null}
         <Button kind="secondary" title="Download PDF" onPress={() => downloadCookbook([r.id])} style={styles.flex} />
       </View>
-      {canManage ? <ShareLinkCard type="recipe" id={r.id} /> : null}
-      {canManage ? <DeleteRecipe id={r.id} /> : null}
+      {canManage ? (
+        <SettingsSection title="Recipe settings" type="recipe" id={r.id}>
+          {isOwner && household ? <Sharing recipe={r} householdId={household.id} householdName={household.name} /> : null}
+          <ShareLinkCard type="recipe" id={r.id} />
+          <DeleteRecipe id={r.id} />
+        </SettingsSection>
+      ) : null}
     </Screen>
   );
 }

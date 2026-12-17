@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -106,6 +106,52 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   );
 }
 
+/**
+ * A titled row that folds a group of cards away beneath it, closed unless
+ * told otherwise. `summary` is shown beside the title, open or closed, for
+ * something worth knowing without opening it.
+ */
+export function CollapsibleSection({
+  title,
+  summary,
+  initiallyOpen = false,
+  children,
+}: {
+  title: string;
+  summary?: string;
+  initiallyOpen?: boolean;
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={summary ? `${title}, ${summary}` : title}
+        onPress={() => setOpen((o) => !o)}>
+        <Card style={styles.collapsibleHeader}>
+          <ThemedText type="smallBold" style={styles.fill}>
+            {title}
+          </ThemedText>
+          {summary ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {summary}
+            </ThemedText>
+          ) : null}
+          <ThemedText
+            type="smallBold"
+            style={[styles.chevron, { color: theme.textSecondary, transform: [{ rotate: open ? '90deg' : '0deg' }] }]}>
+            ›
+          </ThemedText>
+        </Card>
+      </Pressable>
+      {open ? children : null}
+    </>
+  );
+}
+
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null;
   const message = error instanceof Error ? error.message : String(error);
@@ -156,6 +202,8 @@ export function Chip({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  collapsibleHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  chevron: { width: 16, textAlign: 'center', fontSize: 20 },
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: {
     width: '100%',

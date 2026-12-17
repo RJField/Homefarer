@@ -138,15 +138,22 @@
     {
       "idx": 19,
       "version": "7",
-      "when": 1797542355172,
-      "tag": "0019_shopping_trips",
+      "when": 1797541973708,
+      "tag": "0019_list_item_contributions",
       "breakpoints": true
     },
     {
       "idx": 20,
       "version": "7",
-      "when": 1797542356029,
-      "tag": "0020_shopping_trips_rls",
+      "when": 1797542914090,
+      "tag": "0020_shopping_trips",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797542914952,
+      "tag": "0021_shopping_trips_rls",
       "breakpoints": true
     }
   ]

@@ -198,6 +198,8 @@ export const mealPlan = new Hono<AppEnv>()
         batches.push({
           ingredients: ings.filter((i) => !skip.has(ingredientKey(i.name))),
           fromServings: r.servings, toServings: e.servings,
+          // Whoever put the meal on the plan asked for these.
+          origin: { recipeId: r.id, mealPlanEntryId: e.id, label: e.title, addedBy: e.ownerId },
         });
         meals++;
         const [row] = await tx

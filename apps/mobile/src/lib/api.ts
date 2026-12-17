@@ -288,6 +288,21 @@ export interface ListItem {
   /** Who ticked it and when; missing on edits still waiting to be sent. */
   checkedBy?: string | null;
   checkedAt?: string | null;
+  /** Where the line came from: each recipe, meal or check-in that added to it. Missing on lines not yet synced. */
+  sources?: ItemSource[];
+}
+
+export interface ItemSource {
+  source: 'manual' | 'recipe' | 'meal_plan' | 'chat';
+  /** Recipe or meal title; null when it's someone's recipe you can't open. */
+  label: string | null;
+  recipeId: string | null;
+  day: string | null;
+  slot: 'breakfast' | 'lunch' | 'dinner' | null;
+  quantity: number | null;
+  unit: string | null;
+  addedBy: string | null;
+  addedByName: string | null;
 }
 
 export interface ShoppingList extends Omit<ShoppingListSummary, 'openItems'> {
