@@ -1,7 +1,8 @@
+import { type Avatar, type AvatarKind } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AvatarView } from '@/components/avatar';
+import { AvatarView, personKind } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -12,9 +13,10 @@ import { keys, useDietNuggets } from '@/lib/queries';
 
 /**
  * "Food for thought" on Home: three short notes about the next 7 days of
- * meals, read out by the family's pet (or a Bean dog when there's none). With
- * AI on they're written by the AI and cached on the server per plan; without
- * it they're simple facts. Hidden when it can't be loaded.
+ * meals, read out by one member of the family: a pet sniffs through them, a
+ * person strikes a pose and peeks into the pots. Who it is changes once a day.
+ * With AI on the notes are written by the AI and cached on the server per
+ * plan; without it they're simple facts. Hidden when it can't be loaded.
  */
 export function DietNuggetsCard({ household, wide }: { household?: Household; wide: boolean }) {
   const theme = useTheme();
@@ -25,7 +27,7 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
     mutationFn: () => api.dietNuggets(from, true),
     onSuccess: (data) => qc.setQueryData(keys.nuggets(from), data),
   });
-  const pet = household?.pets[0];
+  const host = pickHost(household, from);
   const data = nuggets.data;
   if (!data && !nuggets.isPending) return null;
 
@@ -35,16 +37,33 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
     <Card style={styles.card}>
       <View style={styles.head}>
         <View style={[styles.mascot, { backgroundColor: `${theme.accent}55` }]}>
-          <AvatarView avatar={pet?.avatar} fallbackKind="dog" seed={pet?.id ?? 'homefarer-nuggets'} size={56} mood={busy ? 'sleepy' : 'joy'} />
+          {host.pet ? (
+            <AvatarView avatar={host.avatar} fallbackKind="dog" seed={host.id} size={56} mood={busy ? 'sleepy' : 'joy'} />
+          ) : (
+            <AvatarView
+              avatar={host.avatar}
+              fallbackKind={host.kind}
+              seed={host.id}
+              size={88}
+              // Zoomed in on the upper body, so the pose reads at this size.
+              style={{ marginBottom: host.kind === 'kid' ? -14 : -30 }}
+              mood={busy ? 'wow' : 'wink'}
+              pose={busy ? 'hold' : 'point'}
+            />
+          )}
         </View>
         <View style={styles.flex}>
           <ThemedText style={styles.title} accessibilityRole="header">
             Food for thought
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {busy
-              ? 'Sniffing through the menu…'
-              : `${pet ? `${pet.name.split(' ')[0]} sniffed` : 'Sniffed'} through the next 7 days`}
+            {host.pet
+              ? busy
+                ? 'Sniffing through the menu…'
+                : `${host.name ? `${host.name} sniffed` : 'Sniffed'} through the next 7 days`
+              : busy
+                ? 'Lifting the lids…'
+                : `${host.name} peeked into the pots for the next 7 days`}
           </ThemedText>
         </View>
         {data?.nuggets.length ? (
@@ -64,7 +83,8 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
 
       {empty ? (
         <ThemedText type="small" themeColor="textSecondary">
-          Nothing planned for the next 7 days yet. Plan a few meals and there&apos;ll be something to sniff out.
+          Nothing planned for the next 7 days yet. Plan a few meals and there&apos;ll be something to{' '}
+          {host.pet ? 'sniff out' : 'taste'}.
         </ThemedText>
       ) : (
         <View style={[styles.nuggets, wide && styles.nuggetsWide]} accessibilityLiveRegion="polite">
@@ -99,6 +119,34 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
       ) : null}
     </Card>
   );
+}
+
+type Host =
+  | { pet: true; id: string; name: string; avatar: Avatar | null }
+  | { pet: false; id: string; name: string; avatar: Avatar | null; kind: AvatarKind };
+
+/**
+ * One member of the family to read the notes out: people and pets take turns,
+ * one a day, so it stays the same all day. Without a household it's a Bean dog.
+ */
+function pickHost(household: Household | undefined, day: string): Host {
+  const pets: Host[] = (household?.pets ?? []).map((p) => ({ pet: true, id: p.id, name: firstName(p.name), avatar: p.avatar }));
+  const people: Host[] = (household?.members ?? []).map((m) => ({
+    pet: false,
+    id: m.userId,
+    name: firstName(m.name),
+    avatar: m.avatar,
+    kind: personKind(m.role),
+  }));
+  const everyone = [...people, ...pets].sort((a, b) => a.id.localeCompare(b.id));
+  if (!everyone.length) return { pet: true, id: 'homefarer-nuggets', name: '', avatar: null };
+  let hash = 0;
+  for (const c of day) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  return everyone[hash % everyone.length];
+}
+
+function firstName(name: string) {
+  return name.trim().split(/\s+/)[0] ?? '';
 }
 
 const PLACEHOLDER = [
