@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Share, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText } from '@/components/ui';
+import { Button, Card, Chip, CollapsibleSection, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 
@@ -19,6 +19,30 @@ const EXPIRY = [
  * friend. Anyone with the link can see it, so links expire unless the
  * person says otherwise, and each can be turned off.
  */
+/**
+ * A list's or recipe's settings (who sees it, links, delete), folded away
+ * by default. Closed, it still says when links are on, so none is forgotten.
+ */
+export function SettingsSection({
+  title,
+  type,
+  id,
+  children,
+}: {
+  title: string;
+  type: 'recipe' | 'list';
+  id: string;
+  children: ReactNode;
+}) {
+  const links = useQuery({ queryKey: ['shares', type, id], queryFn: () => api.shareLinks(type, id) });
+  const n = links.data?.length ?? 0;
+  return (
+    <CollapsibleSection title={title} summary={n ? `${n} ${n === 1 ? 'link' : 'links'} on` : undefined}>
+      {children}
+    </CollapsibleSection>
+  );
+}
+
 export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: string }) {
   const qc = useQueryClient();
   const key = ['shares', type, id];
