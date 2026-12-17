@@ -74,7 +74,8 @@ export function readingOrder(items: readonly TextItem[]): string[] {
     current.items.push(it);
     if (it.str.trim()) grow(current, it);
   }
-  return order(blocks.filter((b) => b.x0 !== Infinity)).flatMap(blockLines);
+  // A blank line between blocks keeps paragraphs apart.
+  return order(blocks.filter((b) => b.x0 !== Infinity)).flatMap((b, i) => (i === 0 ? blockLines(b) : ["", ...blockLines(b)]));
 }
 
 function grow(b: Block, it: TextItem): void {
@@ -89,7 +90,8 @@ function continues(b: Block, it: TextItem): boolean {
   const last = b.items[b.items.length - 1]!;
   const size = Math.max(last.size, it.size);
   const dy = last.y - it.y;
-  if (Math.abs(dy) < size * 0.5) return it.x >= b.x0 - size * 3 && it.x <= b.x1 + size * 3;
+  // On the same line, a run further along (the value beside a label) joins; one before it only if close (a bullet).
+  if (Math.abs(dy) < size * 0.5) return it.x >= b.x0 - size * 3 && it.x <= b.x1 + size * 6;
   const nextLine = dy > 0 && dy <= size * 2.1;
   return nextLine && it.x >= b.x0 - size * 3 && it.x <= b.x1;
 }
@@ -114,9 +116,18 @@ function blockLines(b: Block): string[] {
         line += it.str;
         end = Math.max(end, it.x + it.width);
       }
-      return line.replace(/\s+/g, " ").trim();
+      return fixLigatures(line.replace(/\s+/g, " ").trim());
     })
     .filter(Boolean);
+}
+
+/**
+ * Some PDFs draw ligatures with no text behind them, which reads as "\uFFFD".
+ * Inside a word that is nearly always "ff" (Löffel, coffee); at the end of
+ * one, "ft" (Umluft, soft). A guess, but the person checks the import.
+ */
+function fixLigatures(line: string): string {
+  return line.replace(/\uFFFD(?=\p{L})/gu, "ff").replace(/(?<=\p{L})\uFFFD/gu, "ft");
 }
 
 const overlapsX = (a: { x0: number; x1: number }, b: { x0: number; x1: number }) => a.x0 < b.x1 - 1 && b.x0 < a.x1 - 1;
@@ -204,15 +215,16 @@ function nearest(ranges: Range[], b: Block): Range {
   return ranges.reduce((best, r) => (dist(r) < dist(best) ? r : best));
 }
 
-/** Whether a row's columns line up with a section's: one each, or a single block inside one column. */
+/** Whether a row's columns line up with a section's: each inside one column, or a single block inside one. */
 function fits(section: Range[], row: Range[]): boolean {
   if (section.length < 2) return false;
-  if (row.length !== section.length && row.length !== 1) return false;
+  // Fewer columns, but more than one, is a different layout. More columns can be a table inside a column.
+  if (row.length < section.length && row.length !== 1) return false;
   const used = new Set<Range>();
   for (const r of row) {
     const hits = section.filter((c) => overlapsX(c, r));
-    if (hits.length !== 1 || used.has(hits[0]!)) return false;
+    if (hits.length !== 1) return false;
     used.add(hits[0]!);
   }
-  return true;
+  return row.length === 1 || used.size === section.length;
 }

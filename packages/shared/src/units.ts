@@ -39,6 +39,8 @@ const ALIASES: Record<string, Unit> = {
   cups: "cup",
   "fl oz": "floz",
   pc: "piece", pcs: "piece", pieces: "piece", x: "piece",
+  // German recipes: Teelöffel, Esslöffel, Gramm, Stück.
+  tl: "tsp", el: "tbsp", gramm: "g", stk: "piece",
 };
 
 /** Normalises a written unit ("Tablespoons", "kg", "fl oz") to a known unit, or null. */
