@@ -4,6 +4,7 @@ import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ConflictNotes } from '@/components/dietary';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -205,6 +206,7 @@ function MealRow({ meal, days, open, onToggle }: { meal: Meal; days: string[]; o
             {meal.listedAt ? ' · on the grocery list' : ''}
             {meal.shared ? '' : ' · only you'}
           </ThemedText>
+          <ConflictNotes conflicts={meal.conflicts ?? []} />
         </View>
         <ThemedText themeColor="textSecondary">{open ? '⌃' : '⌄'}</ThemedText>
       </Pressable>

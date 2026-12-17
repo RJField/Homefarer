@@ -1,24 +1,28 @@
-import { avatarSchema, PERSON_KINDS, type Avatar } from "@homefarer/shared";
+import { avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentAi } from "../ai/current";
+import { notify } from "../live";
 import type { AppEnv } from "../app";
-import { householdPet, member, organization, user, userAvatar } from "../db/schema";
+import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
 
 /**
  * The signed-in user, their households and who else is in them (for sharing),
  * pets included, and whether this server has an AI set up. Everyone comes
  * with their avatar, or null if they haven't picked one (the app then draws a
- * default from their id).
+ * default from their id). Everyone also comes with their dietary needs, so
+ * the family can see who eats what.
  */
 export const me = new Hono<AppEnv>()
   .get("/", async (c) => {
     const { db, viewer } = c.var;
     const [self] = await db
-      .select({ id: user.id, name: user.name, email: user.email, avatar: userAvatar.avatar })
+      .select({ id: user.id, name: user.name, email: user.email, avatar: userAvatar.avatar, dietary: dietaryNeed.needs })
       .from(user)
       .leftJoin(userAvatar, eq(userAvatar.userId, user.id))
+      .leftJoin(dietaryNeed, eq(dietaryNeed.userId, user.id))
       .where(eq(user.id, viewer.userId));
+    self!.dietary ??= NO_DIETARY_NEEDS;
 
     const householdIds = [...viewer.memberships.keys()];
     const ai = currentAi() !== null;
@@ -30,10 +34,14 @@ export const me = new Hono<AppEnv>()
         .from(organization)
         .where(inArray(organization.id, householdIds)),
       db
-        .select({ householdId: member.organizationId, userId: user.id, name: user.name, role: member.role, avatar: userAvatar.avatar })
+        .select({
+          householdId: member.organizationId, userId: user.id, name: user.name, role: member.role, avatar: userAvatar.avatar,
+          dietary: dietaryNeed.needs,
+        })
         .from(member)
         .innerJoin(user, eq(user.id, member.userId))
         .leftJoin(userAvatar, eq(userAvatar.userId, user.id))
+        .leftJoin(dietaryNeed, eq(dietaryNeed.userId, user.id))
         .where(inArray(member.organizationId, householdIds)),
       db
         .select({ householdId: householdPet.householdId, id: householdPet.id, name: householdPet.name, avatar: householdPet.avatar })
@@ -50,7 +58,7 @@ export const me = new Hono<AppEnv>()
         role: viewer.memberships.get(h.id),
         members: members
           .filter((m) => m.householdId === h.id)
-          .map(({ userId, name, role, avatar }) => ({ userId, name, role, avatar })),
+          .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role, avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),
         // Pets have no account; they're listed after the people.
         pets: pets.filter((p) => p.householdId === h.id).map(({ id, name, avatar }) => ({ id, name, avatar })),
       })),
@@ -70,4 +78,26 @@ export const me = new Hono<AppEnv>()
       .values({ userId: viewer.userId, avatar })
       .onConflictDoUpdate({ target: userAvatar.userId, set: { avatar, updatedAt: new Date() } });
     return c.json({ avatar });
+  })
+
+  /**
+   * Set your own dietary needs: diets, allergies and faith rules, and single
+   * ingredients you avoid, each a must or a preference. Replaces what was there.
+   */
+  .put("/dietary", async (c) => {
+    const { db, viewer } = c.var;
+    const input = dietaryNeedsSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Those dietary needs aren't ones we know" }, 400);
+    const needs = input.data;
+    await db
+      .insert(dietaryNeed)
+      .values({ userId: viewer.userId, needs })
+      .onConflictDoUpdate({ target: dietaryNeed.userId, set: { needs, updatedAt: new Date() } });
+    // The plan's warnings change for everyone who plans with this person.
+    const households = [...viewer.memberships.keys()];
+    const people = households.length === 0
+      ? [viewer.userId]
+      : (await db.select({ userId: member.userId }).from(member).where(inArray(member.organizationId, households))).map((m) => m.userId);
+    notify(people, { type: "dietary" });
+    return c.json({ dietary: needs });
   });

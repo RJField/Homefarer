@@ -13,6 +13,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button, Card, ErrorText, Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { ConflictNotes } from '@/components/dietary';
 import { api, type Household, type Meal, type ShoppingList, type ShoppingListSummary } from '@/lib/api';
 import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, toDay, today, weekDays, weekStart } from '@/lib/dates';
 import {
@@ -339,6 +340,7 @@ function NextMeal() {
             {' · '}
             <ShoppingState meal={meal} />
           </ThemedText>
+          <ConflictNotes conflicts={meals.flatMap((m) => m.conflicts ?? [])} />
           <View style={styles.buttons}>
             {meal.recipeId ? (
               <Link href={{ pathname: '/recipes/[id]', params: { id: meal.recipeId } }} asChild>

@@ -92,6 +92,10 @@ async function main() {
     colors: { base: "#E9A15B", hair: "#FFFFFF", top: "#6DAA6B", bottom: "#2E3A59" },
   });
 
+  // Dietary needs, so the plan shows who a meal clashes with.
+  await call("sam", "PUT", "/api/me/dietary", { groups: [{ key: "gluten", strict: true }], ingredients: [{ name: "coriander", strict: false }] });
+  await call("alex", "PUT", "/api/me/dietary", { groups: [{ key: "vegetarian", strict: false }], ingredients: [{ name: "mushrooms", strict: false }] });
+
   // Recipes, with mise en place first.
   const shared = { householdId, visibility: "household" };
   const pasta = await call<{ id: string }>("robin", "POST", "/api/recipes", {
