@@ -69,7 +69,8 @@ async function itemSources(
     )
     .leftJoin(user, eq(user.id, listItemContribution.addedBy))
     .where(inArray(listItemContribution.listItemId, itemIds))
-    .orderBy(asc(listItemContribution.createdAt), asc(listItemContribution.id));
+    // Meals added to the list together share a time: show them by day, so the order is the same every time.
+    .orderBy(asc(listItemContribution.createdAt), asc(mealPlanEntry.day), asc(listItemContribution.id));
   for (const r of rows) {
     const seen = r.recipeId !== null || r.mealId !== null;
     const list = byItem.get(r.itemId) ?? [];
