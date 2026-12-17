@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import { loadViewer } from "./access";
 import { auth } from "./auth";
 import { db, type Db } from "./db";
+import { asUser } from "./db/request";
 import { env } from "./env";
 import { addSocket, removeSocket } from "./live";
 import { calendar } from "./routes/calendar";
@@ -47,9 +48,19 @@ app.route("/api/public/shares", publicShares);
 app.use("/api/*", async (c, next) => {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (!session) return c.json({ error: "Not signed in" }, 401);
-  c.set("db", db);
-  c.set("viewer", await loadViewer(db, session.user.id));
-  await next();
+  // The live socket stays open for hours and reads nothing, so it doesn't hold a transaction.
+  if (c.req.path === "/api/live") {
+    c.set("db", db);
+    c.set("viewer", await loadViewer(db, session.user.id));
+    return next();
+  }
+  await asUser(session.user.id, async (tx) => {
+    c.set("db", tx);
+    c.set("viewer", await loadViewer(tx, session.user.id));
+    await next();
+    // Hono turns a thrown error into a response; throw it again so the transaction rolls back.
+    if (c.error) throw c.error;
+  });
 });
 
 // One WebSocket per open app, for live updates (see src/live.ts). Sign-in is

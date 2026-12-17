@@ -25,6 +25,8 @@ docker compose up -d
 
 The app is then at http://localhost:3000. Database migrations run on start.
 
+Private data is guarded twice: every route checks access, and Postgres row-level security checks it again. Each signed-in request runs as a restricted database role (`homefarer_app`) that only sees the rows that person may see, and can't read passwords or sign-in tokens at all. The first migration that sets this up creates that role, so the database user in `DATABASE_URL` needs to be able to create roles (the Docker setup's user can). On a managed database, create the role once yourself with `CREATE ROLE homefarer_app NOLOGIN;` before upgrading.
+
 ### Google sign-in and Calendar (optional)
 
 Each person can put the meal plan and the family events they can see into their own Google Calendar. By default Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer" calendar it creates, never anyone's own calendars. Changes a person makes to family events in that calendar come back into Homefarer for everyone, when they next open the plan. Disconnecting removes that calendar.

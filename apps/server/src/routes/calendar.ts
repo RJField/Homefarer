@@ -19,7 +19,8 @@ function addDay(day: string, n: number): string {
 }
 
 async function grantedScopes(db: AppEnv["Variables"]["db"], link: Link): Promise<string[]> {
-  const row = await db.query.account.findFirst({ where: eq(account.id, link.accountId) });
+  // Only the scope column: the app's database role can't read tokens.
+  const [row] = await db.select({ scope: account.scope }).from(account).where(eq(account.id, link.accountId));
   return (row?.scope ?? "").split(/[\s,]+/).filter(Boolean);
 }
 
@@ -94,7 +95,7 @@ export const calendar = new Hono<AppEnv>()
     if (existing) return c.json({ connected: true });
 
     const accounts = await db
-      .select()
+      .select({ id: account.id, scope: account.scope })
       .from(account)
       .where(and(eq(account.userId, viewer.userId), eq(account.providerId, "google")));
     const granted = accounts.find((a) => (a.scope ?? "").split(/[\s,]+/).includes(CALENDAR_SCOPE));

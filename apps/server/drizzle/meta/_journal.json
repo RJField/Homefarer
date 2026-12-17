@@ -64,6 +64,13 @@
       "when": 1797532804521,
       "tag": "0008_calendar_two_way",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797533420312,
+      "tag": "0009_row_level_security",
+      "breakpoints": true
     }
   ]
 }
