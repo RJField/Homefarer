@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvatarView, personKind } from '@/components/avatar';
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
+import { DietNuggetsCard } from '@/components/diet-nuggets-card';
 import { MealProposalCard } from '@/components/meal-proposal-card';
 import { ShoppingCard } from '@/components/shopping-card';
 import { ThemedText } from '@/components/themed-text';
@@ -45,7 +46,8 @@ export default function HomeScreen() {
 
 /**
  * Each person's start page: what needs them, the next meal, chats, open
- * lists, the week's meals at a glance and what's coming up. Built from the
+ * lists, notes on the coming week's food, the week's meals at a glance and
+ * what's coming up. Built from the
  * same data as the other tabs, so it works offline from the cache too.
  */
 function Home() {
@@ -64,6 +66,7 @@ function Home() {
   const next = <NextMeal />;
   const chats = household ? <ChatsCard /> : null;
   const listsCard = <ListsCard lists={lists.data} error={lists.error} householdName={household?.name} />;
+  const nuggets = <DietNuggetsCard household={household} wide={wide} />;
   const week = <WeekCard />;
   const coming = <ComingUp />;
   const setup = household ? null : (
@@ -88,6 +91,7 @@ function Home() {
             {setup}
             {wide ? (
               <>
+                {nuggets}
                 {week}
                 <View style={styles.columns}>
                   <View style={styles.column}>
@@ -107,6 +111,7 @@ function Home() {
                 {next}
                 {chats}
                 {listsCard}
+                {nuggets}
                 {week}
                 {coming}
               </>
