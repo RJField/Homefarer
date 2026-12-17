@@ -21,14 +21,13 @@ export default function PlanScreen() {
   );
 }
 
-type PlanView = 'both' | 'meals' | 'events';
+type PlanView = 'meals' | 'events';
 const VIEWS: { key: PlanView; label: string }[] = [
-  { key: 'both', label: 'Both' },
   { key: 'meals', label: 'Meal plan' },
   { key: 'events', label: 'Events' },
 ];
 /** Remembers the chosen view while the app is open. */
-let lastView: PlanView = 'both';
+let lastView: PlanView = 'meals';
 
 function Plan() {
   const [view, setViewState] = useState<PlanView>(lastView);
@@ -36,8 +35,8 @@ function Plan() {
     lastView = v;
     setViewState(v);
   };
-  const showMeals = view !== 'events';
-  const showEvents = view !== 'meals';
+  const showMeals = view === 'meals';
+  const showEvents = view === 'events';
   const [start, setStart] = useState(() => weekStart(today()));
   const end = addDays(start, 6);
   const plan = useMealPlan(start, end);
