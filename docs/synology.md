@@ -17,6 +17,7 @@ It takes about 45 minutes the first time.
 - **Memory.** 2 GB works. 4 GB or more is more comfortable, especially if the NAS also runs other packages. The DS225+ comes with 2 GB and has a slot for one more module.
 - **An Anthropic API key** for the AI features (reading recipes from PDFs and web pages, and the weekly check-in chat). Create one at [console.anthropic.com](https://console.anthropic.com) under Settings > API keys, and set a monthly spend limit there. Homefarer uses Claude rather than a model on the NAS because a NAS processor would take minutes per recipe. Only recipe text and check-in messages are sent, never names. You can also leave AI off and add it later.
 - **A GitHub account with access to the Homefarer repository**, to let the NAS download the app (step 1).
+- **A backup of the NAS itself, if it holds files you can't lose.** Homefarer only reads and writes its own folder, `docker/homefarer`; its containers can't see your other shared folders. But a NAS with one drive is still a single copy of everything on it. Set up Hyper Backup of your important shared folders to a USB drive or a cloud (Synology C2 or similar) before you start, and keep it running.
 
 ## Step 1: Let the NAS download Homefarer
 
@@ -76,7 +77,7 @@ There are two ways. **We recommend option A**, the Synology address with a free 
 | Setup | All in DSM, about 15 minutes | DSM plus Tailscale's website, about 15 minutes |
 | Exposure | Homefarer is on the internet, behind its own sign-in | Only your devices can reach it |
 
-Option A is what a household app needs day to day: everyone just opens the address, guest links work, and Google sign-in and the future phone apps work with a normal web address. Homefarer itself is the only thing exposed, and it requires a sign-in for everything except links you share on purpose. Choose B if you'd rather open no port at all, or if your internet provider doesn't give you a reachable home address (some fibre and mobile providers don't; the test at the end of option A tells you).
+Option A is what a household app needs day to day: everyone just opens the address, guest links work, and Google sign-in and the future phone apps work with a normal web address. Homefarer itself is the only thing exposed, and it requires a sign-in for everything except links you share on purpose. **Choose B if the NAS holds your only copy of important files**: an open port means the NAS's web server faces the internet, and internet-facing NASes are a common ransomware target, so a DSM security bug would matter far more. Also choose B if you'd rather open no port at all, or if your internet provider doesn't give you a reachable home address (some fibre and mobile providers don't; the test at the end of option A tells you).
 
 ### Option A: Synology DDNS, Let's Encrypt and the reverse proxy
 
