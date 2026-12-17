@@ -47,7 +47,7 @@ Set `SMTP_URL` (for example `smtps://user:password@mail.example.com:465`) and `M
 
 ### Notifications
 
-The web app can show notifications for new chat messages, and when someone in the household starts or finishes a shopping trip ("I'm going shopping" on the Lists tab), on any device where someone turns them on (Household tab). Each person can turn the shopping ones off there. They work without setup: the server makes its Web Push key pair the first time and keeps it in the database. Set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`) to manage the keys yourself, and `VAPID_SUBJECT` (a `mailto:` or `https:` address) so push services can contact you.
+The web app can show notifications for new chat messages, and when someone in the household starts or finishes a shopping trip ("I'm going shopping" on the Lists tab), on any device where someone turns them on (Household page, from your avatar on Home). Each person can turn the shopping ones off there. They work without setup: the server makes its Web Push key pair the first time and keeps it in the database. Set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`) to manage the keys yourself, and `VAPID_SUBJECT` (a `mailto:` or `https:` address) so push services can contact you.
 
 Notifications go through the browser's push service (Google, Mozilla, Apple or Microsoft). What Homefarer sends is encrypted for the device, so the push service can't read it, and it only says who wrote in which chat, never the message. The server only delivers to the push services in `PUSH_SERVICE_HOSTS`. On iPhone and iPad, notifications need Homefarer added to the Home Screen. The phone apps will get notifications in a later update.
 
@@ -106,4 +106,4 @@ After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a m
 
 ## License
 
-Homefarer is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You can run, study, change and share it. If you run a changed version for other people over a network, you must offer them its source code too. The app links to the source from the Household tab; set `SOURCE_URL` to where your version's code lives.
+Homefarer is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You can run, study, change and share it. If you run a changed version for other people over a network, you must offer them its source code too. The app links to the source from the Household page; set `SOURCE_URL` to where your version's code lives.

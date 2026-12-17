@@ -77,9 +77,13 @@ function Chat() {
         <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} myId={me.data?.user.id} showName={chat.data.kind !== 'direct'} chatId={id} />
       ))}
       <Card>
-        <TextField placeholder="Message" value={text} onChangeText={setText} onSubmitEditing={submit} multiline />
+        <View style={styles.composer}>
+          <View style={styles.flex}>
+            <TextField placeholder="Message" value={text} onChangeText={setText} onSubmitEditing={submit} multiline />
+          </View>
+          <Button title="Send" onPress={submit} disabled={!text.trim() || !online} />
+        </View>
         <ErrorText error={send.error} />
-        <Button title="Send" onPress={submit} disabled={!text.trim() || !online} />
         <ThemedText type="small" themeColor="textSecondary">
           {chat.data.kind === 'household' ? 'Everyone in the household' : chat.data.members.map((m) => m.name).join(', ')} can read this.
         </ThemedText>
@@ -154,6 +158,8 @@ function Bubble({ message, mine, myId, showName, chatId }: { message: ChatMessag
 }
 
 const styles = StyleSheet.create({
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
+  flex: { flex: 1 },
   center: { textAlign: 'center' },
   row: { flexDirection: 'row' },
   mine: { justifyContent: 'flex-end' },

@@ -41,7 +41,7 @@ export function TripBar() {
       <View style={styles.row}>
         <Text style={[styles.text, color]} numberOfLines={1}>
           You&apos;re shopping · {trip.done} of {trip.total}
-          {unread ? ` · ${unread} new in the chat` : ''}
+          {unread ? ` · ${unread} new` : ''}
         </Text>
         <Text style={[styles.link, color]}>Back to my list ›</Text>
       </View>
