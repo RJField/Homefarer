@@ -133,4 +133,22 @@ describe("household hangout scene", () => {
     expect(art.names).toEqual(["robin", "biscuit"]);
     expect(art.tint).toEqual(RECIPE_TINTS[recipeTint("home-1")]);
   });
+
+  it("uses the colors it's given, so the band can follow the app's theme", () => {
+    const dark = { background: "#24251F", stencil: "#3A3A30", ink: "#A3A091", ground: "#30322A" };
+    const art = familySceneArt({ width: 360, height: 120, cast: [person("robin")], seed: "home-1", tint: dark });
+    expect(art.tint).toEqual(dark);
+    expect(art.nodes[0]).toMatchObject({ tag: "rect", fill: dark.background });
+    expect(art.nodes).toContainEqual(expect.objectContaining({ tag: "rect", fill: dark.ground }));
+  });
+
+  it("outlines each figure when the colors ask for it", () => {
+    const input = { width: 360, height: 120, cast: [person("robin"), pet("biscuit")], seed: "home-1" };
+    const plain = familySceneArt({ ...input, tint });
+    const outlined = familySceneArt({ ...input, tint: { ...tint, outline: "#445566" } });
+    expect(count(outlined.nodes)).toBeGreaterThan(count(plain.nodes));
+    const fills = (nodes: AvatarNode[]): string[] => nodes.flatMap((n) => (n.tag === "g" ? fills(n.children) : [n.fill]));
+    expect(fills(outlined.nodes)).toContain("#445566");
+    expect(fills(plain.nodes)).not.toContain("#445566");
+  });
 });
