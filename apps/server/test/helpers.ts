@@ -22,7 +22,7 @@ export async function signUp(name: string): Promise<TestUser> {
 
   return {
     id: body.user.id,
-    request: (path, init = {}) =>
+    request: async (path, init = {}) =>
       app.request(path, {
         method: init.method ?? "GET",
         headers: { Cookie: cookie, "Content-Type": "application/json", Origin: "http://localhost:3000" },
