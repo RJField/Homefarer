@@ -1,0 +1,148 @@
+import { router, usePathname, type Href } from 'expo-router';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { useEffect, useState } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useTheme } from '@/hooks/use-theme';
+
+type Tab = {
+  href: Href;
+  label: string;
+  icon: SymbolViewProps['name'];
+  /** Whether a path belongs to this tab, so it stays lit on that tab's own screens too. */
+  owns: (path: string) => boolean;
+};
+
+const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+
+const TABS: Tab[] = [
+  {
+    href: '/',
+    label: 'Lists',
+    icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
+    owns: (p) => p === '/' || under(p, '/lists', '/checkin', '/shop'),
+  },
+  {
+    href: '/plan',
+    label: 'Plan',
+    icon: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
+    owns: (p) => under(p, '/plan', '/events'),
+  },
+  {
+    href: '/recipes',
+    label: 'Recipes',
+    icon: { ios: 'book', android: 'menu_book', web: 'menu_book' },
+    owns: (p) => under(p, '/recipes'),
+  },
+  {
+    href: '/chats',
+    label: 'Chats',
+    icon: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
+    owns: (p) => under(p, '/chats'),
+  },
+  {
+    href: '/household',
+    label: 'Household',
+    icon: { ios: 'house', android: 'home', web: 'home' },
+    owns: (p) => under(p, '/household', '/avatar'),
+  },
+];
+
+/** Screens for people outside the app, or not signed in yet: no menu there. */
+const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
+
+const TAB_PATHS = new Set(['/', '/plan', '/recipes', '/chats', '/household']);
+
+/**
+ * The app's main menu. It sits under every screen, not only the five tab
+ * screens, so it stays in place when a list, recipe or chat is open.
+ */
+export function AppTabBar() {
+  const theme = useTheme();
+  const path = usePathname();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const keyboard = useKeyboardShown();
+
+  if (keyboard || under(path, ...WITHOUT_TAB_BAR)) return null;
+
+  // Beside the icon on wide screens, under it on phones, as the tab bar did before.
+  const wide = width >= 768;
+
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={[
+        styles.bar,
+        { backgroundColor: theme.backgroundElement, borderTopColor: theme.border, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+      ]}>
+      {TABS.map((tab) => {
+        const active = tab.owns(path);
+        const color = active ? theme.tint : theme.textSecondary;
+        return (
+          <Pressable
+            key={tab.label}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={tab.label}
+            onPress={() => open(tab.href, path)}
+            style={[styles.tab, wide && styles.tabWide]}>
+            <SymbolView name={tab.icon} tintColor={color} size={24} />
+            <Text numberOfLines={1} style={[styles.label, wide && styles.labelWide, { color }]}>
+              {tab.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function open(href: Href, path: string) {
+  // On a tab screen, just switch tabs. Further in, close what's open and land on the tab.
+  if (TAB_PATHS.has(path)) router.navigate(href);
+  else router.dismissTo(href);
+}
+
+/** On phones the keyboard covers the bottom of the screen: give the space to what's being typed. */
+function useKeyboardShown() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setShown(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setShown(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return shown;
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingTop: 6,
+    paddingBottom: 4,
+    minHeight: 49,
+  },
+  tabWide: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  label: {
+    fontSize: 10,
+    fontWeight: '500',
+  },
+  labelWide: {
+    fontSize: 13,
+  },
+});
