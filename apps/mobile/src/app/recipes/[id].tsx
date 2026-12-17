@@ -1,9 +1,9 @@
-import { formatIngredient, type Visibility } from '@homefarer/shared';
+import { formatIngredient, MEAL_SLOTS, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
@@ -11,8 +11,9 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type Recipe } from '@/lib/api';
 import { downloadCookbook } from '@/lib/cookbook';
+import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
-import { keys, useIsOnline, useLists, useMe, useRecipe } from '@/lib/queries';
+import { keys, useIsOnline, useMe, useRecipe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function RecipeScreen() {
@@ -69,12 +70,12 @@ function RecipeDetail() {
           <Stepper value={serves} onChange={setServings} />
         </View>
         <ThemedText type="small" themeColor="textSecondary">
-          Tap anything you already have, so it stays off the shopping list.
+          Tap anything you already have, so it stays off the grocery list.
         </ThemedText>
         <Ingredients recipe={r} factor={factor} have={have} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
       </Card>
 
-      <AddToList recipe={r} servings={serves} skip={have} />
+      <AddToPlan recipe={r} servings={serves} skip={have} />
 
       {r.prepSteps.length ? <MiseEnPlace steps={r.prepSteps} scaledFrom={serves === r.servings ? null : r.servings} /> : null}
 
@@ -192,40 +193,54 @@ function MiseEnPlace({ steps, scaledFrom }: { steps: string[]; scaledFrom: numbe
   );
 }
 
-function AddToList({ recipe, servings, skip }: { recipe: Recipe; servings: number; skip: number[] }) {
-  const lists = useLists();
+/**
+ * Puts the recipe on the meal plan for a day and slot. Its ingredients go on
+ * the grocery list from the plan, all the week's meals at once.
+ */
+function AddToPlan({ recipe, servings, skip }: { recipe: Recipe; servings: number; skip: number[] }) {
   const qc = useQueryClient();
   const online = useIsOnline();
-  const [listId, setListId] = useState<string | null>(null);
-  const chosen = listId ?? lists.data?.[0]?.id ?? null;
-  const count = recipe.ingredients.length - skip.length;
-  const add = useMutation({
-    mutationFn: () => api.recipeToList(recipe.id, { listId: chosen!, servings, skip }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.lists }),
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i));
+  const [day, setDay] = useState(days[0]!);
+  const [slot, setSlot] = useState<MealSlot>('dinner');
+  const plan = useMutation({
+    mutationFn: () => api.planMeal({ recipeId: recipe.id, day, slot, servings, skip }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.plan }),
   });
 
-  if (!lists.data?.length) return null;
   return (
     <Card>
-      <ThemedText type="smallBold">Add to a shopping list</ThemedText>
+      <ThemedText type="smallBold">Add to the meal plan</ThemedText>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChips}>
+        {days.map((d) => (
+          <Chip key={d} label={shortDay(d)} selected={d === day} onPress={() => setDay(d)} />
+        ))}
+      </ScrollView>
       <View style={styles.chips}>
-        {lists.data.map((l) => (
-          <Chip key={l.id} label={l.name} selected={l.id === chosen} onPress={() => setListId(l.id)} />
+        {MEAL_SLOTS.map((s) => (
+          <Chip key={s} label={SLOT_LABEL[s]} selected={s === slot} onPress={() => setSlot(s)} />
         ))}
       </View>
       <Button
-        title={`Add ${count} ${count === 1 ? 'ingredient' : 'ingredients'} for ${servings}`}
-        onPress={() => add.mutate()}
-        busy={add.isPending}
-        disabled={!chosen || count === 0 || !online}
+        title={`Add to ${shortDay(day)} · ${SLOT_LABEL[slot]} · serves ${servings}`}
+        onPress={() => plan.mutate()}
+        busy={plan.isPending}
+        disabled={!online}
       />
-      {add.data ? (
+      {plan.data ? (
+        <Link href="/plan" asChild>
+          <Pressable>
+            <ThemedText type="small" themeColor="textSecondary">
+              Planned for {longDay(plan.data.day)}.{skip.length ? ` ${skip.length} at home won't go on the list.` : ''} Open the meal plan ›
+            </ThemedText>
+          </Pressable>
+        </Link>
+      ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          Added {add.data.added}
-          {add.data.merged ? `, and added to ${add.data.merged} already on the list` : ''}.
+          The ingredients go on your grocery list from the meal plan, for the whole week at once.
         </ThemedText>
-      ) : null}
-      <ErrorText error={add.error} />
+      )}
+      <ErrorText error={plan.error} />
     </Card>
   );
 }
@@ -288,4 +303,5 @@ const styles = StyleSheet.create({
   miseRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three, paddingVertical: Spacing.one },
   box: { width: 20, height: 20, marginTop: 2, borderRadius: 5, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  dayChips: { flexDirection: 'row', gap: Spacing.two },
 });

@@ -9,6 +9,7 @@ import { env } from "./env";
 import { addSocket, removeSocket } from "./live";
 import { lists } from "./routes/lists";
 import { me } from "./routes/me";
+import { mealPlan } from "./routes/meal-plan";
 import { recipes } from "./routes/recipes";
 
 export type AppEnv = {
@@ -60,3 +61,4 @@ app.get(
 app.route("/api/me", me);
 app.route("/api/lists", lists);
 app.route("/api/recipes", recipes);
+app.route("/api/meal-plan", mealPlan);

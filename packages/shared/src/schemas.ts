@@ -78,3 +78,44 @@ export const addRecipeToListSchema = z.object({
   /** Indexes of ingredients to leave out, such as salt already in the cupboard. */
   skip: z.array(z.number().int().nonnegative()).default([]),
 });
+
+export const MEAL_SLOTS = ["breakfast", "lunch", "dinner"] as const;
+export type MealSlot = (typeof MEAL_SLOTS)[number];
+export const mealSlotSchema = z.enum(MEAL_SLOTS);
+
+/** A calendar day, "2026-12-17". */
+export const daySchema = z.iso.date();
+
+export const createMealSchema = z
+  .object({
+    day: daySchema,
+    slot: mealSlotSchema.default("dinner"),
+    recipeId: z.uuid().nullable().default(null),
+    /** For meals without a recipe, such as "Leftovers" or "Pizza night". */
+    title: z.string().trim().min(1).max(200).nullable().default(null),
+    servings: z.number().int().positive().max(100).default(4),
+    /** Indexes of the recipe's ingredients already at home. */
+    skip: z.array(z.number().int().nonnegative()).max(200).default([]),
+    /** Put it on the household's shared plan (the default when there is one), or keep it to yourself. */
+    shared: z.boolean().default(true),
+  })
+  .refine((m) => m.recipeId !== null || m.title !== null, { message: "A meal needs a recipe or a title" });
+export type CreateMeal = z.input<typeof createMealSchema>;
+
+export const updateMealSchema = z.object({
+  day: daySchema.optional(),
+  slot: mealSlotSchema.optional(),
+  servings: z.number().int().positive().max(100).optional(),
+});
+export type UpdateMeal = z.infer<typeof updateMealSchema>;
+
+export const mealPlanRangeSchema = z
+  .object({ from: daySchema, to: daySchema })
+  .refine((r) => r.from <= r.to, { message: "from must be before to" })
+  .refine((r) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 <= 62, { message: "At most 62 days at once" });
+
+export const mealPlanToListSchema = z.object({
+  from: daySchema,
+  to: daySchema,
+  listId: z.uuid(),
+});

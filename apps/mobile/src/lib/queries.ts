@@ -53,10 +53,14 @@ export const keys = {
   recipe: (id: string) => ['recipes', id] as const,
   lists: ['lists'] as const,
   list: (id: string) => ['lists', id] as const,
+  plan: ['plan'] as const,
+  planRange: (from: string, to: string) => ['plan', from, to] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+export const useMealPlan = (from: string, to: string) =>
+  useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
 export const useRecipe = (id: string | undefined) =>
   useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });

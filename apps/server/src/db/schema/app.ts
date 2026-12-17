@@ -1,6 +1,6 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
-  boolean, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
+  boolean, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import { organization, user } from "./auth";
 
@@ -117,3 +117,30 @@ export const recipeRelations = relations(recipe, ({ many }) => ({
 export const recipeIngredientRelations = relations(recipeIngredient, ({ one }) => ({
   recipe: one(recipe, { fields: [recipeIngredient.recipeId], references: [recipe.id] }),
 }));
+
+export const mealSlot = pgEnum("meal_slot", ["breakfast", "lunch", "dinner"]);
+
+/**
+ * One meal on the plan: a recipe (or just a title) on a day and in a slot.
+ * Shared with the household like any other item, so the whole family plans
+ * the same week.
+ */
+export const mealPlanEntry = pgTable(
+  "meal_plan_entry",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    day: date("day", { mode: "string" }).notNull(),
+    slot: mealSlot("slot").notNull().default("dinner"),
+    recipeId: uuid("recipe_id").references(() => recipe.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    servings: integer("servings").notNull(),
+    /** Ingredients already at home, by ingredient key, left off the grocery list. */
+    skipKeys: text("skip_keys").array().notNull().default(sql`'{}'::text[]`),
+    /** Set once the meal's ingredients went onto a grocery list. */
+    listedAt: timestamp("listed_at", { withTimezone: true }),
+    listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    ...shareable,
+    ...timestamps,
+  },
+  (t) => [index("meal_plan_household_day_idx").on(t.householdId, t.day), index("meal_plan_owner_day_idx").on(t.ownerId, t.day)],
+);

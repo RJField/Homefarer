@@ -15,6 +15,13 @@
       "when": 1797500957649,
       "tag": "0001_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797502270069,
+      "tag": "0002_meal_plan",
+      "breakpoints": true
     }
   ]
 }

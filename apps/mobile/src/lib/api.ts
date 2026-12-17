@@ -1,5 +1,8 @@
 import type {
   CreateListItem,
+  CreateMeal,
+  MealSlot,
+  UpdateMeal,
   CreateShoppingList,
   RecipeDraft,
   RecipeIngredient,
@@ -19,6 +22,20 @@ export interface PickedFile {
   uri: string;
   name: string;
   file?: File;
+}
+
+export interface Meal {
+  id: string;
+  day: string;
+  slot: MealSlot;
+  title: string;
+  servings: number;
+  /** Null when there is no recipe, or it isn't shared with you. */
+  recipeId: string | null;
+  shared: boolean;
+  listedAt: string | null;
+  listId: string | null;
+  ownerId: string;
 }
 
 export class ApiError extends Error {
@@ -164,6 +181,15 @@ export const api = {
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+  mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
+  planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
+  updateMeal: (id: string, body: UpdateMeal) => request<Meal>(`/api/meal-plan/${id}`, { method: 'PATCH', body }),
+  removeMeal: (id: string) => request<void>(`/api/meal-plan/${id}`, { method: 'DELETE' }),
+  mealPlanToList: (body: { from: string; to: string; listId: string }) =>
+    request<{ meals: number; added: number; merged: number; notShared: number; noRecipe: number }>('/api/meal-plan/to-list', {
+      method: 'POST',
+      body,
+    }),
   recipeToList: (id: string, body: { listId: string; servings: number; skip: number[] }) =>
     request<{ added: number; merged: number }>(`/api/recipes/${id}/to-list`, { method: 'POST', body }),
   /** Address of the cookbook zip: all recipes, or the ones picked. */

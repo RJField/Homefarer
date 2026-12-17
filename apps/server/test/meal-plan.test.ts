@@ -1,0 +1,120 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { household, signUp, type TestUser } from "./helpers";
+
+let alice: TestUser, bob: TestUser, outsider: TestUser;
+
+beforeAll(async () => {
+  [alice, bob, outsider] = await Promise.all([signUp("alice"), signUp("bob"), signUp("eve")]);
+  await household([[alice, "owner"], [bob, "adult"]]);
+});
+
+async function json<T>(res: Promise<Response>): Promise<T> {
+  return (await (await res).json()) as T;
+}
+
+interface Meal { id: string; day: string; slot: string; title: string; servings: number; recipeId: string | null; listedAt: string | null }
+interface Item { text: string; quantity: number | null; unit: string | null; source: string }
+
+async function makeRecipe(user: TestUser, title: string, visibility: "private" | "household", ingredients: object[]) {
+  const me = await json<{ households: { id: string }[] }>(user.request("/api/me"));
+  return json<{ id: string }>(
+    user.request("/api/recipes", {
+      method: "POST",
+      body: { title, servings: 2, ingredients, steps: ["Cook."], householdId: me.households[0]?.id ?? null, visibility },
+    }),
+  );
+}
+
+async function makeList(user: TestUser) {
+  const me = await json<{ households: { id: string }[] }>(user.request("/api/me"));
+  const body = { name: "Weekly groceries", kind: "household", householdId: me.households[0]!.id, visibility: "household" };
+  return json<{ id: string }>(user.request("/api/lists", { method: "POST", body }));
+}
+
+const week = "from=2027-01-04&to=2027-01-10";
+
+describe("meal plan", () => {
+  it("puts meals on the household's shared week, in day and slot order", async () => {
+    const soup = await makeRecipe(alice, "Soup", "household", [{ quantity: 1, unit: "l", name: "stock" }]);
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-01-05", slot: "dinner", recipeId: soup.id } });
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-01-05", slot: "lunch", title: "Leftovers" } });
+    await bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-01-04", title: "Pizza night" } });
+    const mine = await bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-01-06", title: "Bob's secret snack", slot: "lunch", shared: false } });
+    expect(mine.status).toBe(201);
+
+    const forAlice = await json<Meal[]>(alice.request(`/api/meal-plan?${week}`));
+    expect(forAlice.map((m) => `${m.day} ${m.slot} ${m.title}`)).toEqual([
+      "2027-01-04 dinner Pizza night",
+      "2027-01-05 lunch Leftovers",
+      "2027-01-05 dinner Soup",
+    ]);
+    expect((await json<Meal[]>(bob.request(`/api/meal-plan?${week}`))).map((m) => m.title)).toContain("Bob's secret snack");
+    expect(await json<Meal[]>(outsider.request(`/api/meal-plan?${week}`))).toEqual([]);
+  });
+
+  it("moves and removes meals, for household members only", async () => {
+    const m = await json<Meal>(alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-01-07", title: "Tacos" } }));
+    expect((await outsider.request(`/api/meal-plan/${m.id}`, { method: "PATCH", body: { day: "2027-01-08" } })).status).toBe(404);
+    const moved = await json<Meal>(bob.request(`/api/meal-plan/${m.id}`, { method: "PATCH", body: { day: "2027-01-08", slot: "lunch" } }));
+    expect([moved.day, moved.slot]).toEqual(["2027-01-08", "lunch"]);
+    expect((await bob.request(`/api/meal-plan/${m.id}`, { method: "DELETE" })).status).toBe(204);
+  });
+
+  it("won't plan a recipe the person can't see", async () => {
+    const secret = await makeRecipe(outsider, "Secret", "private", []);
+    const res = await alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-01-05", recipeId: secret.id } });
+    expect(res.status).toBe(404);
+  });
+
+  it("adds the week's meals to the grocery list once, scaled, merged and minus what's at home", async () => {
+    const list = await makeList(alice);
+    const pasta = await makeRecipe(alice, "Pasta", "household", [
+      { quantity: 200, unit: "g", name: "spaghetti" },
+      { quantity: 1, unit: null, name: "onion" },
+      { name: "salt" },
+    ]);
+    const bake = await makeRecipe(alice, "Pasta bake", "household", [
+      { quantity: 300, unit: "g", name: "spaghetti" },
+      { quantity: 100, unit: "g", name: "cheese" },
+    ]);
+    const days = "from=2027-02-01&to=2027-02-07";
+    // Pasta for 4 (twice the recipe), with the salt already at home.
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-02-01", recipeId: pasta.id, servings: 4, skip: [2] } });
+    await bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-02-03", recipeId: bake.id, servings: 2 } });
+    await bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-02-04", title: "Eat out" } });
+
+    const first = await json<Record<string, number>>(
+      bob.request("/api/meal-plan/to-list", { method: "POST", body: { from: "2027-02-01", to: "2027-02-07", listId: list.id } }),
+    );
+    expect(first).toMatchObject({ meals: 2, noRecipe: 1, notShared: 0 });
+
+    const items = (await json<{ items: Item[] }>(alice.request(`/api/lists/${list.id}`))).items;
+    const byName = Object.fromEntries(items.map((i) => [i.text, `${i.quantity} ${i.unit}`]));
+    expect(byName).toEqual({ spaghetti: "700 g", onion: "2 piece", cheese: "100 g" });
+    expect(items.every((i) => i.source === "meal_plan")).toBe(true);
+
+    const again = await json<Record<string, number>>(
+      bob.request("/api/meal-plan/to-list", { method: "POST", body: { from: "2027-02-01", to: "2027-02-07", listId: list.id } }),
+    );
+    expect(again.meals).toBe(0);
+    const planned = await json<Meal[]>(alice.request(`/api/meal-plan?${days}`));
+    expect(planned.filter((m) => m.listedAt).length).toBe(2);
+  });
+
+  it("keeps a private recipe's ingredients private, even on the shared plan", async () => {
+    const list = await makeList(bob);
+    const mine = await makeRecipe(alice, "Alice's curry", "private", [{ quantity: 1, unit: "tbsp", name: "secret spice" }]);
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-03-01", recipeId: mine.id } });
+    const seen = await json<Meal[]>(bob.request("/api/meal-plan?from=2027-03-01&to=2027-03-01"));
+    expect(seen[0]).toMatchObject({ title: "Alice's curry", recipeId: null });
+    const res = await json<Record<string, number>>(
+      bob.request("/api/meal-plan/to-list", { method: "POST", body: { from: "2027-03-01", to: "2027-03-01", listId: list.id } }),
+    );
+    expect(res).toMatchObject({ meals: 0, notShared: 1 });
+  });
+
+  it("checks the range", async () => {
+    expect((await alice.request("/api/meal-plan?from=2027-01-01&to=2027-06-01")).status).toBe(400);
+    expect((await alice.request("/api/meal-plan?from=yesterday&to=today")).status).toBe(400);
+  });
+});
