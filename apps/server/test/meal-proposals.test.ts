@@ -85,6 +85,20 @@ describe("meal suggestions", () => {
     await expect(json(robin.request("/api/meal-plan?from=2027-03-06&to=2027-03-06"))).resolves.toEqual([]);
   });
 
+  it("lists the open suggestions in the person's household, and no one else's", async () => {
+    const { id: open } = await json<{ id: string }>(suggest(sam, { day: "2027-03-08", recipeId: null, title: "Fish tacos" }));
+    const { id: decided } = await json<{ id: string }>(suggest(sam, { day: "2027-03-09", recipeId: null, title: "Green curry" }));
+    await sam.request(`/api/meal-proposals/${decided}/cancel`, { method: "POST" });
+    await robin.request(`/api/meal-proposals/${open}/vote`, { method: "POST", body: { choice: "yes" } });
+    const mine = await json<ProposalView[]>(robin.request("/api/meal-proposals"));
+    const ids = mine.map((p) => p.id);
+    expect(ids).toContain(open);
+    expect(ids).not.toContain(decided);
+    expect(mine.every((p) => p.status === "open")).toBe(true);
+    expect(mine.find((p) => p.id === open)).toMatchObject({ title: "Fish tacos", mine: false, myVote: "yes" });
+    await expect(json(eve.request("/api/meal-proposals"))).resolves.toEqual([]);
+  });
+
   it("stays inside the household", async () => {
     const { id } = await json<{ id: string }>(suggest(robin));
     expect((await eve.request(`/api/meal-proposals/${id}`)).status).toBe(404);

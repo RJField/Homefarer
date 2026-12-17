@@ -439,6 +439,8 @@ export const api = {
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
   planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
   suggestMeal: (body: CreateMeal) => request<{ id: string; chatId: string }>('/api/meal-proposals', { method: 'POST', body }),
+  /** Meal suggestions still waiting for a decision, in the person's households. */
+  openMealProposals: () => request<MealProposal[]>('/api/meal-proposals'),
   voteMeal: (id: string, choice: MealVote | null) => request<MealProposal>(`/api/meal-proposals/${id}/vote`, { method: 'POST', body: { choice } }),
   acceptMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/accept`, { method: 'POST' }),
   cancelMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/cancel`, { method: 'POST' }),

@@ -1,5 +1,5 @@
 import { createMealSchema } from "@homefarer/shared";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -83,6 +83,20 @@ export const mealProposals = new Hono<AppEnv>()
       attachment: { type: "meal_proposal", id: row!.id },
     });
     return c.json({ id: row!.id, chatId }, 201);
+  })
+
+  /** Suggestions still waiting for a decision, in the person's households, oldest first. For the home screen. */
+  .get("/", async (c) => {
+    const { db, viewer } = c.var;
+    const households = [...viewer.memberships.keys()];
+    if (!households.length) return c.json([]);
+    const rows = await db
+      .select({ id: mealProposal.id })
+      .from(mealProposal)
+      .where(and(eq(mealProposal.status, "open"), inArray(mealProposal.householdId, households)))
+      .orderBy(asc(mealProposal.createdAt));
+    const views = await Promise.all(rows.map((r) => proposalView(db, viewer, r.id)));
+    return c.json(views.filter((v) => v !== null));
   })
 
   .get("/:id", async (c) => {

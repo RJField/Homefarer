@@ -67,6 +67,7 @@ export const keys = {
   chat: (id: string) => ['chats', id] as const,
   checkin: (week: string) => ['checkin', week] as const,
   planRange: (from: string, to: string) => ['plan', from, to] as const,
+  proposals: ['mealProposals'] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
@@ -87,6 +88,8 @@ export const useCalendarStatus = () => useQuery({ queryKey: keys.calendar, query
 /** The person's own Google events for the days, when they turned that on. Not kept offline: Google is the source. */
 export const useOwnEvents = (from: string, to: string, enabled: boolean) =>
   useQuery({ queryKey: keys.ownRange(from, to), queryFn: () => api.ownEvents(from, to), enabled, gcTime: 60_000 });
+/** Meal suggestions waiting for a decision. They change with the household chat, which refreshes them. */
+export const useOpenProposals = () => useQuery({ queryKey: keys.proposals, queryFn: api.openMealProposals });
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
 export const useRecipe = (id: string | undefined) =>
   useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });

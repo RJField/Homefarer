@@ -19,9 +19,15 @@ const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path
 const TABS: Tab[] = [
   {
     href: '/',
+    label: 'Home',
+    icon: { ios: 'sun.max', android: 'today', web: 'today' },
+    owns: (p) => p === '/',
+  },
+  {
+    href: '/lists',
     label: 'Lists',
     icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
-    owns: (p) => p === '/' || under(p, '/lists', '/checkin', '/shop'),
+    owns: (p) => under(p, '/lists', '/checkin', '/shop'),
   },
   {
     href: '/plan',
@@ -52,10 +58,10 @@ const TABS: Tab[] = [
 /** Screens for people outside the app, or not signed in yet: no menu there. */
 const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
 
-const TAB_PATHS = new Set(['/', '/plan', '/recipes', '/chats', '/household']);
+const TAB_PATHS = new Set(['/', '/lists', '/plan', '/recipes', '/chats', '/household']);
 
 /**
- * The app's main menu. It sits under every screen, not only the five tab
+ * The app's main menu. It sits under every screen, not only the six tab
  * screens, so it stays in place when a list, recipe or chat is open.
  */
 export function AppTabBar() {

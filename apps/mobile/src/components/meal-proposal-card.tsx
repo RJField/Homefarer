@@ -19,7 +19,8 @@ const CHOICES: { key: MealVote; label: string }[] = [
 /** A meal suggestion in the household chat: vote on it, or, if it's yours, decide. */
 export function MealProposalCard({ proposal: p, chatId }: { proposal: MealProposal; chatId: string }) {
   const qc = useQueryClient();
-  const refresh = () => qc.invalidateQueries({ queryKey: keys.chat(chatId) });
+  const refresh = () =>
+    Promise.all([qc.invalidateQueries({ queryKey: keys.chat(chatId) }), qc.invalidateQueries({ queryKey: keys.proposals })]);
   const vote = useMutation({ mutationFn: (choice: MealVote | null) => api.voteMeal(p.id, choice), onSettled: refresh });
   const accept = useMutation({
     mutationFn: () => api.acceptMeal(p.id),
