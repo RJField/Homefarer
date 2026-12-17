@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import { aiFailure } from "../ai";
-import { currentAi } from "../ai/current";
+import { aiForHousehold, aiForViewer } from "../ai/household";
 import { alreadyListed, applyReply, leaveOffListed, otherItems, ownItems, type OwnItem } from "../checkin/apply";
 import { converseWithAi, type Reply } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
@@ -263,8 +263,9 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = assistantSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Write a message first" }, 400);
-    const ai = currentAi();
-    if (!ai) return c.json({ error: "AI is off on this server" }, 409);
+    // A shared list follows its household's choice; a private one, its owner's household.
+    const ai = list.householdId ? await aiForHousehold(db, list.householdId) : await aiForViewer(db, viewer);
+    if (!ai) return c.json({ error: "AI is off" }, 409);
 
     let reply: Reply | null = null;
     let mine: OwnItem[] = [];

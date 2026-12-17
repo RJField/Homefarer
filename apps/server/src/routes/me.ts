@@ -2,6 +2,7 @@ import { avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type 
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentAi } from "../ai/current";
+import { aiEnabledFor } from "../ai/household";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
@@ -25,8 +26,12 @@ export const me = new Hono<AppEnv>()
     self!.dietary ??= NO_DIETARY_NEEDS;
 
     const householdIds = [...viewer.memberships.keys()];
-    const ai = currentAi() !== null;
-    if (householdIds.length === 0) return c.json({ user: self, households: [], ai });
+    // aiAvailable: the server has an AI set up. ai: it's on for this person,
+    // which their household can turn off.
+    const aiAvailable = currentAi() !== null;
+    const aiSetting = await aiEnabledFor(db, householdIds);
+    const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
+    if (householdIds.length === 0) return c.json({ user: self, households: [], ai, aiAvailable });
 
     const [households, members, pets] = await Promise.all([
       db
@@ -53,9 +58,11 @@ export const me = new Hono<AppEnv>()
     return c.json({
       user: self,
       ai,
+      aiAvailable,
       households: households.map((h) => ({
         ...h,
         role: viewer.memberships.get(h.id),
+        aiEnabled: aiSetting.get(h.id) ?? true,
         members: members
           .filter((m) => m.householdId === h.id)
           .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role, avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),

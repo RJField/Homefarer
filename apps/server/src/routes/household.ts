@@ -1,12 +1,15 @@
 import { and, eq, gte, inArray, or } from "drizzle-orm";
 import { Hono } from "hono";
+import { z } from "zod";
+
+const settingsSchema = z.object({ aiEnabled: z.boolean() });
 
 import { viewersOf } from "../access";
 import type { AppEnv } from "../app";
 import { calendarAccessLost } from "../calendar/sync";
 import type { Db } from "../db";
 import { systemDb } from "../db/request";
-import { chat, chatMember, householdEvent, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
+import { chat, chatMember, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
 import { notify } from "../live";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -115,4 +118,24 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
   // Everyone's screens change: the member list, and what the removed person sees.
   notify([...result.remaining, userId], { type: "household" });
   return c.body(null, 204);
-});
+})
+  /** Household settings. The owner and adults change them; everyone sees them in /api/me. */
+  .put("/:householdId/settings", async (c) => {
+    const { db, viewer } = c.var;
+    const householdId = c.req.param("householdId");
+    const role = viewer.memberships.get(householdId);
+    if (!role) return c.json({ error: "Not found" }, 404);
+    if (role === "child") return c.json({ error: "Only adults can change household settings" }, 403);
+    const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Say whether AI is on" }, 400);
+    await db
+      .insert(householdSetting)
+      .values({ householdId, aiEnabled: input.data.aiEnabled, updatedBy: viewer.userId })
+      .onConflictDoUpdate({
+        target: householdSetting.householdId,
+        set: { aiEnabled: input.data.aiEnabled, updatedBy: viewer.userId, updatedAt: new Date() },
+      });
+    const people = await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
+    notify(people.map((p) => p.userId), { type: "household" });
+    return c.json({ aiEnabled: input.data.aiEnabled });
+  });

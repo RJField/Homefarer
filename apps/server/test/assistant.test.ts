@@ -103,3 +103,34 @@ describe("AI settings", () => {
     expect(env).toMatchObject({ AI_PROVIDER: "anthropic", AI_API_KEY: "sk-ant-abc", AI_MODEL: undefined, AI_BASE_URL: undefined });
   });
 });
+
+describe("household AI setting", () => {
+  it("lets adults turn AI off for the whole household, and back on", async () => {
+    const [owner, kid, other] = await Promise.all([signUp("owner"), signUp("kid"), signUp("neighbour")]);
+    const home = await household([[owner, "owner"], [kid, "child"]]);
+    await household([[other, "owner"]]);
+    const seen: string[] = [];
+    setAi(fakeAi(async (text) => (seen.push(text), { say: "", add: [{ name: "milk", quantity: null, unit: null, note: null }], change: [], remove: [], nothingNeeded: false })));
+    const me = async (u: TestUser) => (await (await u.request("/api/me")).json()) as { ai: boolean; aiAvailable: boolean; households: { aiEnabled: boolean }[] };
+
+    expect(await me(kid)).toMatchObject({ ai: true, aiAvailable: true, households: [{ aiEnabled: true }] });
+    expect((await kid.request(`/api/household/${home}/settings`, { method: "PUT", body: { aiEnabled: false } })).status).toBe(403);
+    expect((await other.request(`/api/household/${home}/settings`, { method: "PUT", body: { aiEnabled: false } })).status).toBe(404);
+    expect((await owner.request(`/api/household/${home}/settings`, { method: "PUT", body: { aiEnabled: false } })).status).toBe(200);
+
+    expect(await me(kid)).toMatchObject({ ai: false, aiAvailable: true, households: [{ aiEnabled: false }] });
+    // Another household is untouched.
+    expect(await me(other)).toMatchObject({ ai: true });
+
+    // The check-in goes by the rules and says AI is off; nothing reaches the AI.
+    const checkin = (await (await kid.request("/api/checkins/current?week=2027-04-05")).json()) as { id: string; ai: boolean; list: { id: string } };
+    expect(checkin.ai).toBe(false);
+    await kid.request(`/api/checkins/${checkin.id}/messages`, { method: "POST", body: { body: "bread" } });
+    const res = await kid.request(`/api/lists/${checkin.list.id}/assistant`, { method: "POST", body: { message: "milk" } });
+    expect(res.status).toBe(409);
+    expect(seen).toEqual([]);
+
+    await owner.request(`/api/household/${home}/settings`, { method: "PUT", body: { aiEnabled: true } });
+    expect(await me(kid)).toMatchObject({ ai: true });
+  });
+});
