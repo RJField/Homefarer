@@ -15,7 +15,7 @@ ALTER TABLE "list_item_contribution" ADD CONSTRAINT "list_item_contribution_list
 ALTER TABLE "list_item_contribution" ADD CONSTRAINT "list_item_contribution_recipe_id_recipe_id_fk" FOREIGN KEY ("recipe_id") REFERENCES "public"."recipe"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "list_item_contribution" ADD CONSTRAINT "list_item_contribution_meal_plan_entry_id_meal_plan_entry_id_fk" FOREIGN KEY ("meal_plan_entry_id") REFERENCES "public"."meal_plan_entry"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "list_item_contribution" ADD CONSTRAINT "list_item_contribution_added_by_user_id_fk" FOREIGN KEY ("added_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "list_item_contribution_item_idx" ON "list_item_contribution" USING btree ("list_item_id");CREATE INDEX "list_item_contribution_item_idx" ON "list_item_contribution" USING btree ("list_item_id");--> statement-breakpoint
+CREATE INDEX "list_item_contribution_item_idx" ON "list_item_contribution" USING btree ("list_item_id");--> statement-breakpoint
 -- Parts of an item follow the item: whoever sees the grocery line sees where it came from.
 GRANT SELECT, INSERT, UPDATE, DELETE ON list_item_contribution TO homefarer_app;--> statement-breakpoint
 ALTER TABLE list_item_contribution ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
