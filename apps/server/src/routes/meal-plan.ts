@@ -9,7 +9,7 @@ import { loadAccess, viewersOf, visibleTo } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
-import { addIngredientsToList } from "../lists/add-ingredients";
+import { addIngredientsToList, type IngredientBatch } from "../lists/add-ingredients";
 import { notify } from "../live";
 import { mealChanged } from "../calendar/sync";
 
@@ -175,7 +175,8 @@ export const mealPlan = new Hono<AppEnv>()
         .orderBy(asc(mealPlanEntry.day))
         .for("update");
 
-      let meals = 0, added = 0, merged = 0, notShared = 0, noRecipe = 0;
+      let meals = 0, notShared = 0, noRecipe = 0;
+      const batches: IngredientBatch[] = [];
       const done: Entry[] = [];
       for (const e of entries) {
         if (!e.recipeId) {
@@ -193,14 +194,11 @@ export const mealPlan = new Hono<AppEnv>()
           .from(recipeIngredient)
           .where(eq(recipeIngredient.recipeId, r.id))
           .orderBy(asc(recipeIngredient.position));
-        const skip = new Set(e.skipKeys);
-        const res = await addIngredientsToList(tx, {
-          listId: list.id, userId: viewer.userId, source: "meal_plan",
+        const skip = new Set(e.skipKeys.map(ingredientKey));
+        batches.push({
           ingredients: ings.filter((i) => !skip.has(ingredientKey(i.name))),
           fromServings: r.servings, toServings: e.servings,
         });
-        added += res.added;
-        merged += res.merged;
         meals++;
         const [row] = await tx
           .update(mealPlanEntry)
@@ -209,6 +207,10 @@ export const mealPlan = new Hono<AppEnv>()
           .returning();
         done.push(row!);
       }
+      // All the week's meals are added together, so amounts are totalled before rounding.
+      const { added, merged } = batches.length > 0
+        ? await addIngredientsToList(tx, { listId: list.id, userId: viewer.userId, source: "meal_plan", batches })
+        : { added: 0, merged: 0 };
       return { meals, added, merged, notShared, noRecipe, done };
     });
 

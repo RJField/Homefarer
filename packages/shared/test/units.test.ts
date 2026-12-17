@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convert, parseUnit, scaleAmount, sumAmounts } from "../src/units";
+import { addAmounts, convert, parseUnit, scaleAmount, sumAmounts } from "../src/units";
 
 describe("parseUnit", () => {
   it.each([
@@ -51,5 +51,24 @@ describe("sumAmounts", () => {
 describe("scaleAmount", () => {
   it("scales a 4-serving recipe to 6", () => {
     expect(scaleAmount({ quantity: 300, unit: "g" }, 4, 6)).toEqual({ quantity: 450, unit: "g" });
+  });
+});
+
+describe("addAmounts", () => {
+  it("keeps the unit when both are the same", () => {
+    expect(addAmounts({ quantity: 2, unit: "tbsp" }, { quantity: 1, unit: "tbsp" })).toEqual({ quantity: 3, unit: "tbsp" });
+    expect(addAmounts({ quantity: 1, unit: "cup" }, { quantity: 1, unit: "cup" })).toEqual({ quantity: 2, unit: "cup" });
+  });
+
+  it("totals metric amounts in a readable unit", () => {
+    expect(addAmounts({ quantity: 200, unit: "g" }, { quantity: 0.5, unit: "kg" })).toEqual({ quantity: 700, unit: "g" });
+  });
+
+  it("uses the bigger unit for cups and spoons", () => {
+    expect(addAmounts({ quantity: 1, unit: "tbsp" }, { quantity: 3, unit: "tsp" })).toEqual({ quantity: 2, unit: "tbsp" });
+  });
+
+  it("won't add a count to a weight", () => {
+    expect(addAmounts({ quantity: 2, unit: "piece" }, { quantity: 300, unit: "g" })).toBeNull();
   });
 });

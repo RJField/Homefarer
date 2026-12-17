@@ -305,8 +305,8 @@ export const recipes = new Hono<AppEnv>()
     const wanted = ingredients.filter((_, i) => !input.skip.includes(i));
     const { added, merged } = await db.transaction((tx) =>
       addIngredientsToList(tx, {
-        listId: list.id, userId: viewer.userId, source: "recipe", ingredients: wanted,
-        fromServings: r.servings, toServings: input.servings,
+        listId: list.id, userId: viewer.userId, source: "recipe",
+        batches: [{ ingredients: wanted, fromServings: r.servings, toServings: input.servings }],
       }),
     );
 

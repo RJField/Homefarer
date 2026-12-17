@@ -101,6 +101,45 @@ describe("meal plan", () => {
     expect(planned.filter((m) => m.listedAt).length).toBe(2);
   });
 
+  it("adds up the same ingredient across the week's meals the way a person would", async () => {
+    const list = await makeList(alice);
+    // Each recipe serves 2.
+    const curry = await makeRecipe(alice, "Curry", "household", [
+      { quantity: 1, unit: null, name: "large onion" },
+      { quantity: 2, unit: null, name: "cloves garlic" },
+      { quantity: 2, unit: "tbsp", name: "olive oil" },
+      { quantity: 1, unit: "cup", name: "rice" },
+      { name: "salt" },
+    ]);
+    const salad = await makeRecipe(alice, "Salad", "household", [
+      { quantity: 0.5, unit: null, name: "red onion" },
+      { quantity: 1, unit: null, name: "clove garlic" },
+      { quantity: 1, unit: "tbsp", name: "olive oil" },
+      { quantity: 1, unit: "tsp", name: "salt" },
+    ]);
+    const soup = await makeRecipe(alice, "Soup", "household", [
+      { quantity: 1, unit: null, name: "onions" },
+      { quantity: 0.5, unit: null, name: "red onion" },
+      { quantity: 1, unit: "cup", name: "rice" },
+    ]);
+    const days = "2027-04-0";
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: `${days}5`, recipeId: curry.id, servings: 2 } });
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: `${days}6`, recipeId: salad.id, servings: 2 } });
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: `${days}7`, recipeId: soup.id, servings: 2 } });
+    await alice.request("/api/meal-plan/to-list", { method: "POST", body: { from: `${days}5`, to: `${days}9`, listId: list.id } });
+
+    const items = (await json<{ items: Item[] }>(alice.request(`/api/lists/${list.id}`))).items;
+    const byName = Object.fromEntries(items.map((i) => [i.text, `${i.quantity} ${i.unit}`]));
+    expect(byName).toEqual({
+      "large onion": "2 piece", // 1 large onion + 1 onion
+      "cloves garlic": "3 piece", // 2 cloves + 1 clove
+      "olive oil": "3 tbsp", // not 44.36 ml
+      rice: "2 cup", // not 473.18 ml
+      salt: "1 tsp", // the curry's "salt" has no amount; the salad says how much
+      "red onion": "1 piece", // half in the salad, half in the soup: one onion, not two
+    });
+  });
+
   it("keeps a private recipe's ingredients private, even on the shared plan", async () => {
     const list = await makeList(bob);
     const mine = await makeRecipe(alice, "Alice's curry", "private", [{ quantity: 1, unit: "tbsp", name: "secret spice" }]);

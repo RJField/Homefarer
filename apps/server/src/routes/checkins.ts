@@ -168,8 +168,7 @@ export const checkins = new Hono<AppEnv>()
       if (extracted.items.length > 0) {
         await addIngredientsToList(tx, {
           listId: list.id, userId: viewer.userId, source: "chat",
-          ingredients: extracted.items.map((i) => ({ name: i.text, quantity: i.quantity, unit: i.unit })),
-          fromServings: 1, toServings: 1,
+          batches: [{ ingredients: extracted.items.map((i) => ({ name: i.text, quantity: i.quantity, unit: i.unit })), fromServings: 1, toServings: 1 }],
         });
       }
       const parts = [

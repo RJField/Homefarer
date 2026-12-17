@@ -36,7 +36,18 @@ describe("ingredientKey", () => {
     ["peaches", "peach"],
     ["Swiss chard", "swiss chard"],
     ["glass", "glass"],
+    ["cloves garlic", "clove garlic"],
+    ["cloves of garlic", "clove garlic"],
+    ["large onions", "onion"],
+    ["fresh basil", "basil"],
+    ["asparagus", "asparagus"],
   ])("%s -> %s", (name, key) => {
     expect(ingredientKey(name)).toBe(key);
+  });
+
+  it("gives the same key when run again, so saved keys still match", () => {
+    for (const n of ["Tomatoes", "cloves of garlic", "large onions", "Berries", "peaches"]) {
+      expect(ingredientKey(ingredientKey(n))).toBe(ingredientKey(n));
+    }
   });
 });
