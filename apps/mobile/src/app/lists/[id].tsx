@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -47,6 +48,8 @@ function ListDetail() {
   const done = list.data.items.filter((i) => i.checked);
   const household = me.data?.households.find((h) => h.id === list.data.householdId) ?? me.data?.households[0];
   const isOwner = list.data.ownerId === me.data?.user.id;
+  const ownHousehold = me.data?.households.find((h) => h.id === list.data.householdId);
+  const canManage = isOwner || (list.data.visibility === 'household' && !!ownHousehold && ownHousehold.role !== 'child');
 
   return (
     <Screen>
@@ -78,6 +81,7 @@ function ListDetail() {
       ) : null}
 
       {isOwner && household ? <SharingCard list={list.data} household={household} myId={me.data!.user.id} /> : null}
+      {canManage ? <ShareLinkCard type="list" id={id} /> : null}
       {isOwner ? <DeleteList listId={id} /> : null}
     </Screen>
   );

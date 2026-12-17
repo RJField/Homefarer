@@ -49,12 +49,42 @@ if (Platform.OS !== 'web') {
 
 export const keys = {
   me: ['me'] as const,
+  recipes: ['recipes'] as const,
+  recipe: (id: string) => ['recipes', id] as const,
   lists: ['lists'] as const,
   list: (id: string) => ['lists', id] as const,
+  plan: ['plan'] as const,
+  events: ['events'] as const,
+  eventRange: (from: string, to: string) => ['events', from, to] as const,
+  event: (id: string) => ['events', 'one', id] as const,
+  calendar: ['calendar'] as const,
+  ownRange: (from: string, to: string) => ['events', 'own', from, to] as const,
+  ownEvent: (id: string) => ['events', 'own', 'one', id] as const,
+  checkins: ['checkin'] as const,
+  chats: ['chats'] as const,
+  chat: (id: string) => ['chats', id] as const,
+  checkin: (week: string) => ['checkin', week] as const,
+  planRange: (from: string, to: string) => ['plan', from, to] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+export const useChats = () => useQuery({ queryKey: keys.chats, queryFn: api.chats });
+export const useChat = (id: string) => useQuery({ queryKey: keys.chat(id), queryFn: () => api.chat(id) });
+export const useCheckin = (week: string) => useQuery({ queryKey: keys.checkin(week), queryFn: () => api.checkin(week) });
+export const usePeekCheckin = (week: string) =>
+  useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
+export const useMealPlan = (from: string, to: string) =>
+  useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
+export const useEvents = (from: string, to: string) =>
+  useQuery({ queryKey: keys.eventRange(from, to), queryFn: () => api.events(from, to) });
+export const useCalendarStatus = () => useQuery({ queryKey: keys.calendar, queryFn: api.calendarStatus });
+/** The person's own Google events for the days, when they turned that on. Not kept offline: Google is the source. */
+export const useOwnEvents = (from: string, to: string, enabled: boolean) =>
+  useQuery({ queryKey: keys.ownRange(from, to), queryFn: () => api.ownEvents(from, to), enabled, gcTime: 60_000 });
+export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
+export const useRecipe = (id: string | undefined) =>
+  useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });
 
 /** One list with its items. Live updates refresh it; a slow poll covers a dropped connection. */
 export const useList = (id: string) =>
@@ -186,6 +216,6 @@ export function useDeleteItem(listId: string) {
   return (itemId: string) => m.mutate({ listId, itemId });
 }
 
-function newId(): string {
+export function newId(): string {
   return Crypto.randomUUID();
 }

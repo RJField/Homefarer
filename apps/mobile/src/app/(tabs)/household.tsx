@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { CalendarCard } from '@/components/calendar-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -33,6 +34,7 @@ function HouseholdDetail() {
       <ErrorText error={me.error} />
       {household ? <Members household={household} /> : <CreateHousehold />}
       {household && household.role !== 'child' ? <Invite household={household} /> : null}
+      {me.data ? <CalendarCard /> : null}
       {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
     </Screen>
   );

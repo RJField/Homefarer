@@ -1,4 +1,4 @@
-import { Link, Stack } from 'expo-router';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,21 +6,43 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { visibilityLabel } from '@/components/visibility-label';
 import { Spacing } from '@/constants/theme';
-import { useCreateList, useIsOnline, useLists, useMe } from '@/lib/queries';
+import { today, weekStart } from '@/lib/dates';
+import { useCreateList, useIsOnline, useLists, useMe, usePeekCheckin } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
+
+/** The weekly check-in, where everyone says what they need. */
+function CheckinCard() {
+  const me = useMe();
+  const checkin = usePeekCheckin(weekStart(today()));
+  const c = checkin.data;
+  const answered = c?.members.filter((m) => m.answered).length ?? 0;
+  const iAnswered = c?.members.some((m) => m.userId === me.data?.user.id && m.answered);
+  return (
+    <Link href="/checkin" asChild>
+      <Pressable>
+        <Card style={styles.row}>
+          <View style={styles.rowText}>
+            <ThemedText type="smallBold">This week&apos;s check-in</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {c
+                ? iAnswered
+                  ? `${answered} of ${c.members.length} have said what they need`
+                  : 'What do you need this week? Tell the family here.'
+                : 'Everyone says what they need for the week'}
+            </ThemedText>
+          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            ›
+          </ThemedText>
+        </Card>
+      </Pressable>
+    </Link>
+  );
+}
 
 export default function ListsScreen() {
   return (
     <RequireSession>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Link href="/household" style={styles.headerLink}>
-              <ThemedText type="linkPrimary">Household</ThemedText>
-            </Link>
-          ),
-        }}
-      />
       <Lists />
     </RequireSession>
   );
@@ -44,6 +66,8 @@ function Lists() {
           </Link>
         </Card>
       ) : null}
+
+      {household ? <CheckinCard /> : null}
 
       <NewList householdId={household?.id ?? null} householdName={household?.name} />
 
@@ -118,7 +142,6 @@ function NewList({ householdId, householdName }: { householdId: string | null; h
 }
 
 const styles = StyleSheet.create({
-  headerLink: { marginRight: Spacing.three },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   rowText: { flex: 1, gap: Spacing.half },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

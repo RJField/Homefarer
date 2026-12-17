@@ -25,6 +25,29 @@ docker compose up -d
 
 The app is then at http://localhost:3000. Database migrations run on start.
 
+### Google sign-in and Calendar (optional)
+
+Each person can put the meal plan and the family events they can see into their own Google Calendar. By default Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer" calendar it creates, never anyone's own calendars. Changes a person makes to family events in that calendar come back into Homefarer for everyone, when they next open the plan. Disconnecting removes that calendar.
+
+Someone can also choose to see and change their own Google events in their week plan. Only then does Homefarer ask for `calendar.events.owned` (events on calendars they own, not ones only shared with them). Those events are read from Google when the person looks, shown only to them, and never stored by Homefarer. Turning it off in the app stops using the access; the person can remove it entirely in their Google Account.
+
+1. In Google Cloud, create an OAuth client of type "Web application" and turn on the Google Calendar API. Add the `calendar.app.created` scope to the consent screen, and `calendar.events.owned` if people should be able to show their own calendars.
+2. Add `<PUBLIC_URL>/api/auth/callback/google` as an authorised redirect URI.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. This also turns on "Sign in with Google".
+
+Google tokens are stored encrypted with `BETTER_AUTH_SECRET`.
+
+### AI (optional)
+
+AI is off by default. Recipe import then reads web pages that publish recipe data, and PDFs with "Ingredients" and "Method" headings, using rules, and builds the mise en place from the ingredients.
+
+With AI on, imports also work for pages and PDFs without that structure, and the AI rewrites each recipe so that all chopping, measuring and other prep comes first and the cooking steps use prepared ingredients. Only the recipe's text is sent, never names or anything else about the household. If the AI fails, the import falls back to the rules.
+
+| Setting | Use |
+| --- | --- |
+| `AI_PROVIDER=openai-compatible` | Your own model server (Ollama, llama.cpp, vLLM, LM Studio). Set `AI_BASE_URL` (such as `http://host.docker.internal:11434/v1`) and `AI_MODEL`. Recipe text stays on your hardware. |
+| `AI_PROVIDER=anthropic` | Claude. Set `AI_API_KEY`. `AI_MODEL` defaults to `claude-opus-5-5`. |
+
 ## Development
 
 Needs Node 22+, pnpm 10 and a Postgres database.

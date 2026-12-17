@@ -1,6 +1,6 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
-  boolean, index, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
+  boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import { organization, user } from "./auth";
 
@@ -11,7 +11,7 @@ import { organization, user } from "./auth";
 
 export const visibility = pgEnum("visibility", ["private", "household", "members"]);
 export const shoppingListKind = pgEnum("shopping_list_kind", ["personal", "household", "store"]);
-export const listItemSource = pgEnum("list_item_source", ["manual", "meal_plan", "chat"]);
+export const listItemSource = pgEnum("list_item_source", ["manual", "recipe", "meal_plan", "chat"]);
 
 const shareable = {
   ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
@@ -73,3 +73,235 @@ export const shoppingListRelations = relations(shoppingList, ({ many }) => ({
 export const listItemRelations = relations(listItem, ({ one }) => ({
   list: one(shoppingList, { fields: [listItem.listId], references: [shoppingList.id] }),
 }));
+
+export const recipe = pgTable(
+  "recipe",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    description: text("description"),
+    servings: integer("servings").notNull().default(4),
+    prepMinutes: integer("prep_minutes"),
+    cookMinutes: integer("cook_minutes"),
+    /** Mise en place: prep done before cooking starts. */
+    prepSteps: jsonb("prep_steps").$type<string[]>().notNull().default([]),
+    steps: jsonb("steps").$type<string[]>().notNull().default([]),
+    tags: text("tags").array().notNull().default([]),
+    sourceUrl: text("source_url"),
+    imageUrl: text("image_url"),
+    ...shareable,
+    ...timestamps,
+  },
+  (t) => [index("recipe_owner_idx").on(t.ownerId), index("recipe_household_idx").on(t.householdId)],
+);
+
+export const recipeIngredient = pgTable(
+  "recipe_ingredient",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipeId: uuid("recipe_id").notNull().references(() => recipe.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    quantity: numeric("quantity", { mode: "number" }),
+    unit: text("unit"),
+    name: text("name").notNull(),
+    note: text("note"),
+    group: text("group"),
+  },
+  (t) => [index("recipe_ingredient_recipe_idx").on(t.recipeId, t.position)],
+);
+
+export const recipeRelations = relations(recipe, ({ many }) => ({
+  ingredients: many(recipeIngredient),
+}));
+
+export const recipeIngredientRelations = relations(recipeIngredient, ({ one }) => ({
+  recipe: one(recipe, { fields: [recipeIngredient.recipeId], references: [recipe.id] }),
+}));
+
+export const mealSlot = pgEnum("meal_slot", ["breakfast", "lunch", "dinner"]);
+
+/**
+ * One meal on the plan: a recipe (or just a title) on a day and in a slot.
+ * Shared with the household like any other item, so the whole family plans
+ * the same week.
+ */
+export const mealPlanEntry = pgTable(
+  "meal_plan_entry",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    day: date("day", { mode: "string" }).notNull(),
+    slot: mealSlot("slot").notNull().default("dinner"),
+    recipeId: uuid("recipe_id").references(() => recipe.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    servings: integer("servings").notNull(),
+    /** Ingredients already at home, by ingredient key, left off the grocery list. */
+    skipKeys: text("skip_keys").array().notNull().default(sql`'{}'::text[]`),
+    /** Set once the meal's ingredients went onto a grocery list. */
+    listedAt: timestamp("listed_at", { withTimezone: true }),
+    listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    ...shareable,
+    ...timestamps,
+  },
+  (t) => [index("meal_plan_household_day_idx").on(t.householdId, t.day), index("meal_plan_owner_day_idx").on(t.ownerId, t.day)],
+);
+
+/**
+ * The weekly check-in: one chat per household per week where everyone says
+ * what they need. What people mention goes onto the week's grocery list.
+ * Visible to every member of the household.
+ */
+export const checkin = pgTable(
+  "checkin",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** Monday of the week. */
+    weekStart: date("week_start", { mode: "string" }).notNull(),
+    listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("checkin_household_week_idx").on(t.householdId, t.weekStart)],
+);
+
+export const checkinMessage = pgTable(
+  "checkin_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    checkinId: uuid("checkin_id").notNull().references(() => checkin.id, { onDelete: "cascade" }),
+    /** Null for the app's own replies. */
+    authorId: text("author_id").references(() => user.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    /** What this message put on the list, for the app to show. */
+    added: jsonb("added").$type<{ text: string; quantity: number | null; unit: string | null }[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("checkin_message_checkin_idx").on(t.checkinId, t.createdAt)],
+);
+
+/**
+ * A person's link to their own Google Calendar. The app only has access to
+ * calendars it created (scope calendar.app.created), and puts the meal plan
+ * in one called "Homefarer" (older links: "Homefarer meals").
+ */
+export const calendarLink = pgTable("calendar_link", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  /** Better Auth's account row that holds the Google tokens. */
+  accountId: text("account_id").notNull(),
+  googleCalendarId: text("google_calendar_id").notNull(),
+  /** IANA time zone the meal times are in, such as "America/Los_Angeles". */
+  timeZone: text("time_zone").notNull(),
+  lastError: text("last_error"),
+  /** The person also asked to see and change their own Google calendars here. */
+  ownCalendars: boolean("own_calendars").notNull().default(false),
+  /** Google's marker for "changes since last time" on the Homefarer calendar. */
+  syncToken: text("sync_token"),
+  lastPulledAt: timestamp("last_pulled_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+export const chatKind = pgEnum("chat_kind", ["household", "group", "direct"]);
+
+/**
+ * Conversations between members of one household. Every household has one
+ * "household" chat with everyone in it; people can also start direct and
+ * group chats. Only the chat's members can read it.
+ */
+export const chat = pgTable(
+  "chat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    kind: chatKind("kind").notNull(),
+    title: text("title"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    /** Time of the latest message, for sorting. */
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("chat_household_idx").on(t.householdId),
+    // One household chat per household.
+    uniqueIndex("chat_one_household_chat_idx").on(t.householdId).where(sql`kind = 'household'`),
+  ],
+);
+
+/** Who is in a group or direct chat. The household chat uses household membership instead. */
+export const chatMember = pgTable(
+  "chat_member",
+  {
+    chatId: uuid("chat_id").notNull().references(() => chat.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.userId] }), index("chat_member_user_idx").on(t.userId)],
+);
+
+/** How far each person has read in each chat, for unread counts. */
+export const chatRead = pgTable(
+  "chat_read",
+  {
+    chatId: uuid("chat_id").notNull().references(() => chat.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.userId] })],
+);
+
+export const chatMessage = pgTable(
+  "chat_message",
+  {
+    /** Chosen by the app, so a message sent twice from an offline queue is stored once. */
+    id: uuid("id").primaryKey(),
+    chatId: uuid("chat_id").notNull().references(() => chat.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    /** A recipe or list shared into the chat. Shown only to people who can open it. */
+    attachment: jsonb("attachment").$type<{ type: "recipe" | "list"; id: string } | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chat_message_chat_idx").on(t.chatId, t.createdAt)],
+);
+
+export const shareLinkType = pgEnum("share_link_type", ["recipe", "list"]);
+
+/**
+ * A read-only link to one recipe or list, for people outside the household.
+ * Only a hash of the link's secret is stored, so a database leak gives no
+ * working links. Links can expire and can be revoked.
+ */
+export const shareLink = pgTable(
+  "share_link",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull(),
+    itemType: shareLinkType("item_type").notNull(),
+    itemId: uuid("item_id").notNull(),
+    createdBy: text("created_by").notNull().references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("share_link_token_idx").on(t.tokenHash), index("share_link_item_idx").on(t.itemType, t.itemId)],
+);
+
+/**
+ * A family calendar event: an appointment, a birthday, practice. Times are
+ * the household's wall-clock time; each person's Google calendar gets them in
+ * the time zone they connected with. `start_time` null means all day.
+ */
+export const householdEvent = pgTable(
+  "household_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    /** Last day of an all-day event over several days; null for one day. */
+    endDay: date("end_day", { mode: "string" }),
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    location: text("location"),
+    notes: text("notes"),
+    ...shareable,
+    ...timestamps,
+  },
+  (t) => [index("household_event_household_day_idx").on(t.householdId, t.day), index("household_event_owner_day_idx").on(t.ownerId, t.day)],
+);

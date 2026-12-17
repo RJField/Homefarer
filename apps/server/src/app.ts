@@ -7,8 +7,15 @@ import { auth } from "./auth";
 import { db, type Db } from "./db";
 import { env } from "./env";
 import { addSocket, removeSocket } from "./live";
+import { calendar } from "./routes/calendar";
+import { chats } from "./routes/chats";
+import { checkins } from "./routes/checkins";
 import { lists } from "./routes/lists";
 import { me } from "./routes/me";
+import { events } from "./routes/events";
+import { mealPlan } from "./routes/meal-plan";
+import { recipes } from "./routes/recipes";
+import { publicShares, shares } from "./routes/shares";
 
 export type AppEnv = {
   Variables: {
@@ -32,6 +39,9 @@ app.use(
 app.get("/api/health", (c) => c.json({ ok: true }));
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+// Read-only share links work without signing in (see routes/shares.ts).
+app.route("/api/public/shares", publicShares);
 
 // Everything below needs a signed-in user.
 app.use("/api/*", async (c, next) => {
@@ -58,3 +68,10 @@ app.get(
 
 app.route("/api/me", me);
 app.route("/api/lists", lists);
+app.route("/api/recipes", recipes);
+app.route("/api/meal-plan", mealPlan);
+app.route("/api/events", events);
+app.route("/api/checkins", checkins);
+app.route("/api/calendar", calendar);
+app.route("/api/chats", chats);
+app.route("/api/shares", shares);

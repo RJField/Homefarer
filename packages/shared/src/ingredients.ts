@@ -1,0 +1,113 @@
+import { parseUnit, type Unit } from "./units";
+
+/**
+ * Reads one recipe ingredient line into parts, without AI:
+ * "1 1/2 cups flour, sifted" -> 1.5 cup, "flour", note "sifted".
+ * Lines it can't read keep their text as the name, so nothing is lost.
+ */
+
+export interface ParsedIngredient {
+  quantity: number | null;
+  unit: Unit | null;
+  name: string;
+  note: string | null;
+}
+
+const VULGAR: Record<string, number> = {
+  "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875,
+  "⅕": 0.2, "⅖": 0.4, "⅗": 0.6, "⅘": 0.8, "⅙": 1 / 6, "⅚": 5 / 6,
+};
+
+const WORD_NUMBERS: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  twelve: 12, half: 0.5, dozen: 12,
+};
+
+/** Words that only count things, like "2 cloves garlic"; kept in the name so meaning stays. */
+const COUNT_WORDS = new Set([
+  "clove", "cloves", "can", "cans", "tin", "tins", "slice", "slices", "pinch", "pinches", "bunch", "bunches",
+  "sprig", "sprigs", "stalk", "stalks", "head", "heads", "handful", "handfuls", "packet", "packets", "jar", "jars",
+  "sheet", "sheets", "stick", "sticks", "dash", "dashes", "leaf", "leaves",
+]);
+
+/** Number at the start: "1", "1.5", "1,5", "1/2", "1 1/2", "1½", "½", "1-2" (takes the higher). */
+const NUMBER = /^(\d+(?:[.,]\d+)?)?\s*(?:(\d+)\/(\d+)|([¼½¾⅓⅔⅛⅜⅝⅞⅕⅖⅗⅘⅙⅚]))?(?:\s*(?:-|–|to)\s*(\d+(?:[.,]\d+)?))?/;
+
+function readNumber(text: string): { value: number; rest: string } | null {
+  // A bare fraction first, so "1/2" is not read as "1" followed by "/2".
+  const bare = /^(\d+)\/(\d+)/.exec(text);
+  if (bare) return { value: Number(bare[1]) / Number(bare[2]), rest: text.slice(bare[0].length) };
+  const m = NUMBER.exec(text);
+  if (!m || m[0].trim() === "") return null;
+  let value = m[1] ? Number(m[1].replace(",", ".")) : 0;
+  if (m[2] && m[3]) {
+    const frac = Number(m[2]) / Number(m[3]);
+    // "1/2" alone vs "1 1/2": if there is no whole part the fraction is the value.
+    value = m[1] ? value + frac : frac;
+  }
+  if (m[4]) value += VULGAR[m[4]]!;
+  if (m[5]) value = Number(m[5].replace(",", "."));
+  return { value, rest: text.slice(m[0].length) };
+}
+
+export function parseIngredientLine(raw: string): ParsedIngredient {
+  let text = raw.replace(/\s+/g, " ").replace(/^[-•*▢□]\s*/, "").trim();
+  let quantity: number | null = null;
+  let unit: Unit | null = null;
+
+  const num = readNumber(text);
+  if (num) {
+    quantity = num.value;
+    text = num.rest.trim();
+  } else {
+    const word = /^(an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|half|dozen)\b\s*/i.exec(text);
+    if (word) {
+      quantity = WORD_NUMBERS[word[1]!.toLowerCase()]!;
+      text = text.slice(word[0].length);
+    }
+  }
+
+  if (quantity !== null) {
+    // Unit right after the number: "200g", "2 cups", "1 fl oz", "3 Tbsp."
+    const unitMatch = /^(fl\.? ?oz|[a-zA-Z]+\.?)(?=\s|$|,|\()/.exec(text);
+    if (unitMatch) {
+      const u = parseUnit(unitMatch[1]!.replace("fl. oz", "fl oz"));
+      if (u) {
+        unit = u;
+        text = text.slice(unitMatch[0].length).trim();
+      }
+    }
+    // "200 g (7 oz) butter": drop the second measure in brackets.
+    text = text.replace(/^\([^)]*\)\s*/, "");
+    text = text.replace(/^of\s+/i, "");
+    if (!unit) {
+      const first = text.split(" ")[0]?.toLowerCase() ?? "";
+      unit = COUNT_WORDS.has(first) ? null : "piece";
+    }
+  }
+
+  // Note after a comma or in brackets: "onion, finely chopped", "butter (softened)".
+  let note: string | null = null;
+  const comma = text.indexOf(",");
+  if (comma > 0) {
+    note = text.slice(comma + 1).trim() || null;
+    text = text.slice(0, comma).trim();
+  }
+  const bracket = /\s*\(([^)]*)\)\s*$/.exec(text);
+  if (bracket) {
+    note = [bracket[1]!.trim(), note].filter(Boolean).join(", ") || null;
+    text = text.slice(0, bracket.index).trim();
+  }
+
+  return { quantity, unit, name: text || raw.trim(), note };
+}
+
+/** Name used to merge shopping list lines: "Tomatoes" and "tomato" are the same thing. */
+export function ingredientKey(name: string): string {
+  const n = name.trim().toLowerCase().replace(/\s+/g, " ");
+  if (n.endsWith("oes")) return n.slice(0, -2);
+  if (n.endsWith("ies")) return `${n.slice(0, -3)}y`;
+  if (n.endsWith("ches") || n.endsWith("shes") || n.endsWith("sses")) return n.slice(0, -2);
+  if (n.endsWith("s") && !n.endsWith("ss") && n.length > 3) return n.slice(0, -1);
+  return n;
+}

@@ -1,0 +1,329 @@
+import { formatIngredient, MEAL_SLOTS, type MealSlot, type Visibility } from '@homefarer/shared';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
+import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { ShareLinkCard } from '@/components/share-link-card';
+import { ThemedText } from '@/components/themed-text';
+import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, type Recipe } from '@/lib/api';
+import { downloadCookbook } from '@/lib/cookbook';
+import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
+import { minutesLabel } from '@/lib/format';
+import { keys, newId, useIsOnline, useMe, useRecipe } from '@/lib/queries';
+import { RequireSession } from '@/lib/session';
+
+export default function RecipeScreen() {
+  return (
+    <RequireSession>
+      <RecipeDetail />
+    </RequireSession>
+  );
+}
+
+function RecipeDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const recipe = useRecipe(id);
+  const me = useMe();
+  const [servings, setServings] = useState<number | null>(null);
+  const [have, setHave] = useState<number[]>([]);
+
+  if (recipe.isPending) return <Loading />;
+  if (!recipe.data) {
+    return (
+      <Screen>
+        <ErrorText error={recipe.error ?? 'Recipe not found'} />
+      </Screen>
+    );
+  }
+  const r = recipe.data;
+  const serves = servings ?? r.servings;
+  const factor = serves / r.servings;
+  const isOwner = r.ownerId === me.data?.user.id;
+  const household = me.data?.households.find((h) => h.id === r.householdId) ?? me.data?.households[0];
+  const canManage = isOwner || (r.visibility === 'household' && household?.role !== 'child');
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: r.title }} />
+      {r.imageUrl ? <Image source={{ uri: r.imageUrl }} style={styles.image} contentFit="cover" /> : null}
+      <View style={styles.gapSmall}>
+        <ThemedText type="subtitle" style={styles.title}>
+          {r.title}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {[minutesLabel(r), r.prepMinutes ? `prep ${r.prepMinutes} min` : null, r.tags.slice(0, 4).join(', ') || null]
+            .filter(Boolean)
+            .join(' · ')}
+        </ThemedText>
+        {r.description ? <ThemedText>{r.description}</ThemedText> : null}
+      </View>
+
+      <Card>
+        <View style={styles.servingsRow}>
+          <ThemedText type="smallBold" style={styles.flex}>
+            Ingredients
+          </ThemedText>
+          <Stepper value={serves} onChange={setServings} />
+        </View>
+        <ThemedText type="small" themeColor="textSecondary">
+          Tap anything you already have, so it stays off the grocery list.
+        </ThemedText>
+        <Ingredients recipe={r} factor={factor} have={have} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
+      </Card>
+
+      <AddToPlan recipe={r} servings={serves} skip={have} />
+
+      {r.prepSteps.length ? <MiseEnPlace steps={r.prepSteps} scaledFrom={serves === r.servings ? null : r.servings} /> : null}
+
+      {r.steps.length ? (
+        <Card>
+          <ThemedText type="smallBold">Cooking</ThemedText>
+          {r.steps.map((s, n) => (
+            <View key={n} style={styles.step}>
+              <ThemedText type="smallBold" style={styles.stepNo}>
+                {n + 1}
+              </ThemedText>
+              <ThemedText style={styles.flex}>{s}</ThemedText>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
+      {r.sourceUrl ? (
+        <Pressable onPress={() => Linking.openURL(r.sourceUrl!)}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Source: {new URL(r.sourceUrl).hostname}
+          </ThemedText>
+        </Pressable>
+      ) : null}
+
+      {isOwner && household ? <Sharing recipe={r} householdId={household.id} householdName={household.name} /> : null}
+
+      <View style={styles.row}>
+        {canManage ? (
+          <Link href={{ pathname: '/recipes/edit', params: { id: r.id } }} asChild>
+            <Button kind="secondary" title="Edit" onPress={() => {}} style={styles.flex} />
+          </Link>
+        ) : null}
+        <Button kind="secondary" title="Download PDF" onPress={() => downloadCookbook([r.id])} style={styles.flex} />
+      </View>
+      {household ? <ShareInChat recipeId={r.id} /> : null}
+      {canManage ? <ShareLinkCard type="recipe" id={r.id} /> : null}
+      {canManage ? <DeleteRecipe id={r.id} /> : null}
+    </Screen>
+  );
+}
+
+function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <View style={styles.stepper}>
+      <Button kind="secondary" title="−" onPress={() => onChange(Math.max(1, value - 1))} style={styles.stepBtn} />
+      <ThemedText type="small" style={styles.serves}>
+        Serves {value}
+      </ThemedText>
+      <Button kind="secondary" title="+" onPress={() => onChange(Math.min(100, value + 1))} style={styles.stepBtn} />
+    </View>
+  );
+}
+
+function Ingredients({
+  recipe, factor, have, onToggle,
+}: { recipe: Recipe; factor: number; have: number[]; onToggle: (i: number) => void }) {
+  let group: string | null = null;
+  return (
+    <View>
+      {recipe.ingredients.map((ing, i) => {
+        const heading = ing.group && ing.group !== group ? ing.group : null;
+        group = ing.group;
+        const scaled = ing.quantity === null ? null : Math.round(ing.quantity * factor * 100) / 100;
+        const struck = have.includes(i);
+        return (
+          <View key={i}>
+            {heading ? (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.group}>
+                {heading}
+              </ThemedText>
+            ) : null}
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: struck }} onPress={() => onToggle(i)}>
+              <ThemedText style={[styles.ingredient, struck && styles.struck]} themeColor={struck ? 'textSecondary' : 'text'}>
+                {formatIngredient({ ...ing, quantity: scaled })}
+                {ing.note ? <ThemedText themeColor="textSecondary">, {ing.note}</ThemedText> : null}
+              </ThemedText>
+            </Pressable>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The prep, ticked off as you go. Ticks live on this screen only. */
+function MiseEnPlace({ steps, scaledFrom }: { steps: string[]; scaledFrom: number | null }) {
+  const theme = useTheme();
+  const [done, setDone] = useState<number[]>([]);
+  return (
+    <Card>
+      <ThemedText type="smallBold">Mise en place</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Do all of this before you start cooking.
+        {scaledFrom ? ` Amounts here are for ${scaledFrom}; use the ingredient amounts above.` : ''}
+      </ThemedText>
+      {steps.map((s, i) => {
+        const ticked = done.includes(i);
+        return (
+          <Pressable
+            key={i}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: ticked }}
+            onPress={() => setDone(ticked ? done.filter((d) => d !== i) : [...done, i])}
+            style={styles.miseRow}>
+            <View style={[styles.box, { borderColor: ticked ? theme.tint : theme.textSecondary }, ticked && { backgroundColor: theme.tint }]}>
+              {ticked ? <ThemedText style={{ color: theme.onTint, fontWeight: 700, fontSize: 13 }}>✓</ThemedText> : null}
+            </View>
+            <ThemedText style={[styles.flex, ticked && styles.struck]} themeColor={ticked ? 'textSecondary' : 'text'}>
+              {s}
+            </ThemedText>
+          </Pressable>
+        );
+      })}
+      {done.length === steps.length ? <ThemedText type="small">All prepped. Time to cook.</ThemedText> : null}
+    </Card>
+  );
+}
+
+/**
+ * Puts the recipe on the meal plan for a day and slot. Its ingredients go on
+ * the grocery list from the plan, all the week's meals at once.
+ */
+function AddToPlan({ recipe, servings, skip }: { recipe: Recipe; servings: number; skip: number[] }) {
+  const qc = useQueryClient();
+  const online = useIsOnline();
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i));
+  const [day, setDay] = useState(days[0]!);
+  const [slot, setSlot] = useState<MealSlot>('dinner');
+  const plan = useMutation({
+    mutationFn: () => api.planMeal({ recipeId: recipe.id, day, slot, servings, skip }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.plan }),
+  });
+
+  return (
+    <Card>
+      <ThemedText type="smallBold">Add to the meal plan</ThemedText>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChips}>
+        {days.map((d) => (
+          <Chip key={d} label={shortDay(d)} selected={d === day} onPress={() => setDay(d)} />
+        ))}
+      </ScrollView>
+      <View style={styles.chips}>
+        {MEAL_SLOTS.map((s) => (
+          <Chip key={s} label={SLOT_LABEL[s]} selected={s === slot} onPress={() => setSlot(s)} />
+        ))}
+      </View>
+      <Button
+        title={`Add to ${shortDay(day)} · ${SLOT_LABEL[slot]} · serves ${servings}`}
+        onPress={() => plan.mutate()}
+        busy={plan.isPending}
+        disabled={!online}
+      />
+      {plan.data ? (
+        <Link href="/plan" asChild>
+          <Pressable>
+            <ThemedText type="small" themeColor="textSecondary">
+              Planned for {longDay(plan.data.day)}.{skip.length ? ` ${skip.length} at home won't go on the list.` : ''} Open the meal plan ›
+            </ThemedText>
+          </Pressable>
+        </Link>
+      ) : (
+        <ThemedText type="small" themeColor="textSecondary">
+          The ingredients go on your grocery list from the meal plan, for the whole week at once.
+        </ThemedText>
+      )}
+      <ErrorText error={plan.error} />
+    </Card>
+  );
+}
+
+function Sharing({ recipe, householdId, householdName }: { recipe: Recipe; householdId: string; householdName: string }) {
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (visibility: Visibility) => api.setRecipeSharing(recipe.id, { householdId, visibility, sharedWith: [] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.recipes }),
+  });
+  return (
+    <Card>
+      <ThemedText type="smallBold">Who can see this recipe</ThemedText>
+      <View style={styles.chips}>
+        <Chip label="Only me" selected={recipe.visibility === 'private'} onPress={() => set.mutate('private')} />
+        <Chip label={`Everyone in ${householdName}`} selected={recipe.visibility === 'household'} onPress={() => set.mutate('household')} />
+      </View>
+      <ErrorText error={set.error} />
+    </Card>
+  );
+}
+
+/** Shares the recipe in the household chat. People who can't open it only see that something was shared. */
+function ShareInChat({ recipeId }: { recipeId: string }) {
+  const share = useMutation({
+    mutationFn: async () => {
+      const chat = (await api.chats()).find((c) => c.kind === 'household');
+      if (!chat) throw new Error('No household chat');
+      await api.sendChatMessage(chat.id, { id: newId(), body: '', attachment: { type: 'recipe', id: recipeId } });
+      return chat.id;
+    },
+    onSuccess: (chatId) => router.push({ pathname: '/chats/[id]', params: { id: chatId } }),
+  });
+  return (
+    <>
+      <Button kind="secondary" title="Share in the household chat" onPress={() => share.mutate()} busy={share.isPending} />
+      <ErrorText error={share.error} />
+    </>
+  );
+}
+
+function DeleteRecipe({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api.deleteRecipe(id),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: keys.recipes });
+      router.back();
+    },
+  });
+  if (!confirming) return <Button kind="danger" title="Delete recipe" onPress={() => setConfirming(true)} />;
+  return (
+    <Card>
+      <ThemedText type="small">Delete this recipe? This can't be undone.</ThemedText>
+      <View style={styles.row}>
+        <Button kind="secondary" title="Keep it" onPress={() => setConfirming(false)} style={styles.flex} />
+        <Button kind="danger" title="Delete" onPress={() => remove.mutate()} busy={remove.isPending} style={styles.flex} />
+      </View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  row: { flexDirection: 'row', gap: Spacing.two },
+  gapSmall: { gap: Spacing.one },
+  title: { fontSize: 28, lineHeight: 34 },
+  image: { width: '100%', aspectRatio: 16 / 9, borderRadius: Spacing.three },
+  servingsRow: { flexDirection: 'row', alignItems: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  stepBtn: { minHeight: 32, minWidth: 36, paddingHorizontal: Spacing.two },
+  serves: { minWidth: 64, textAlign: 'center' },
+  group: { marginTop: Spacing.two },
+  ingredient: { paddingVertical: Spacing.one },
+  struck: { textDecorationLine: 'line-through' },
+  step: { flexDirection: 'row', gap: Spacing.three, paddingVertical: Spacing.one },
+  stepNo: { width: 20 },
+  miseRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three, paddingVertical: Spacing.one },
+  box: { width: 20, height: 20, marginTop: 2, borderRadius: 5, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  dayChips: { flexDirection: 'row', gap: Spacing.two },
+});

@@ -1,0 +1,102 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Platform, Share, StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Button, Card, Chip, ErrorText } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { api } from '@/lib/api';
+
+const EXPIRY = [
+  { days: 1, label: '1 day' },
+  { days: 7, label: '7 days' },
+  { days: 30, label: '30 days' },
+  { days: null, label: 'Until I turn it off' },
+] as const;
+
+/**
+ * Read-only links for people outside the household, such as a recipe for a
+ * friend. Anyone with the link can see it, so links expire unless the
+ * person says otherwise, and each can be turned off.
+ */
+export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: string }) {
+  const qc = useQueryClient();
+  const key = ['shares', type, id];
+  const links = useQuery({ queryKey: key, queryFn: () => api.shareLinks(type, id) });
+  const [days, setDays] = useState<1 | 7 | 30 | null>(7);
+  const [made, setMade] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const create = useMutation({
+    mutationFn: () => api.createShareLink({ type, id, expiresInDays: days }),
+    onSuccess: (link) => {
+      setMade(link.url);
+      setCopied(false);
+      qc.invalidateQueries({ queryKey: key });
+    },
+  });
+  const revoke = useMutation({
+    mutationFn: api.revokeShareLink,
+    onSuccess: () => {
+      setMade(null);
+      qc.invalidateQueries({ queryKey: key });
+    },
+  });
+
+  async function pass(url: string) {
+    if (Platform.OS === 'web') {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } else {
+      await Share.share({ message: url });
+    }
+  }
+
+  return (
+    <Card>
+      <ThemedText type="smallBold">Share a link</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Anyone with the link can see this {type === 'recipe' ? 'recipe' : 'list'}, without an account. They can&apos;t change it, and
+        they won&apos;t see who you are.
+      </ThemedText>
+      <View style={styles.chips}>
+        {EXPIRY.map((e) => (
+          <Chip key={e.label} label={e.label} selected={days === e.days} onPress={() => setDays(e.days)} />
+        ))}
+      </View>
+      <Button kind="secondary" title="Create link" onPress={() => create.mutate()} busy={create.isPending} />
+      {made ? (
+        <View style={styles.made}>
+          <ThemedText type="small" selectable>
+            {made}
+          </ThemedText>
+          <Button title={Platform.OS === 'web' ? (copied ? 'Copied' : 'Copy link') : 'Send link'} onPress={() => pass(made)} />
+          <ThemedText type="small" themeColor="textSecondary">
+            This is the only time the link is shown. Make a new one if you lose it.
+          </ThemedText>
+        </View>
+      ) : null}
+      {links.data?.length ? (
+        <View style={styles.list}>
+          {links.data.map((l) => (
+            <View key={l.id} style={styles.row}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                Link from {new Date(l.createdAt).toLocaleDateString()},{' '}
+                {l.expiresAt ? `works until ${new Date(l.expiresAt).toLocaleDateString()}` : 'works until turned off'}
+              </ThemedText>
+              <Button kind="danger" title="Turn off" onPress={() => revoke.mutate(l.id)} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <ErrorText error={create.error ?? revoke.error} />
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  made: { gap: Spacing.two },
+  list: { gap: Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  flex: { flex: 1 },
+});

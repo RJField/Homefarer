@@ -9,7 +9,7 @@ import type { WSContext } from "hono/ws";
  * several server instances would need Postgres LISTEN/NOTIFY behind `notify`.
  */
 
-export type LiveMessage = { type: "list"; id: string } | { type: "lists" };
+export type LiveMessage = { type: "list"; id: string } | { type: "recipe"; id: string } | { type: "lists" } | { type: "plan" } | { type: "events" } | { type: "checkin"; id: string } | { type: "chat"; id: string };
 
 const sockets = new Map<string, Set<WSContext>>();
 

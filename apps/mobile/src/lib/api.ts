@@ -1,8 +1,162 @@
-import type { CreateListItem, CreateShoppingList, Role, UpdateListItem, Visibility } from '@homefarer/shared';
+import type {
+  CreateListItem,
+  CreateChat,
+  CreateMeal,
+  SendChatMessage,
+  MealSlot,
+  UpdateMeal,
+  CreateShoppingList,
+  CreateShareLink,
+  CreateEvent,
+  OwnEventInput,
+  UpdateEvent,
+  RecipeDraft,
+  RecipeIngredient,
+  RecipeInput,
+  Role,
+  UpdateListItem,
+  Visibility,
+} from '@homefarer/shared';
 import { Platform } from 'react-native';
 
 import { sessionCookie } from './auth';
+import type { ImportedDraft } from './draft';
 import { serverUrl } from './server';
+
+/** A file from the document picker: a File on the web, a uri on phones. */
+export interface PickedFile {
+  uri: string;
+  name: string;
+  file?: File;
+}
+
+export interface ChatSummary {
+  id: string;
+  kind: 'household' | 'group' | 'direct';
+  title: string;
+  members: { userId: string; name: string }[];
+  lastMessage: { body: string; authorName: string | null; hasAttachment: boolean; createdAt: string } | null;
+  unread: number;
+  lastMessageAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  authorId: string | null;
+  authorName: string | null;
+  body: string;
+  attachment: { type: 'recipe' | 'list'; id: string; title: string | null; visible: boolean } | null;
+  createdAt: string;
+}
+
+export interface ChatThread extends ChatSummary {
+  messages: ChatMessage[];
+  hasMore: boolean;
+}
+
+/** An event in the person's own Google calendar. Read live from Google, shown only to them. */
+export interface OwnEvent {
+  id: string;
+  title: string;
+  day: string;
+  endDay: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
+  notes: string | null;
+  canEdit: boolean;
+  recurring: boolean;
+  link: string | null;
+}
+
+export interface CalendarStatus {
+  ownScope: string;
+  ownCalendars: boolean;
+  available: boolean;
+  scope: string;
+  connected: boolean;
+  timeZone: string | null;
+  lastError: string | null;
+  slotTimes: Record<MealSlot, { start: string; minutes: number; label: string }>;
+}
+
+export interface CheckinMessage {
+  id: string;
+  /** Null for the app's own replies. */
+  authorId: string | null;
+  authorName: string | null;
+  body: string;
+  added: { text: string; quantity: number | null; unit: string | null }[];
+  createdAt: string;
+}
+
+export interface Checkin {
+  id: string;
+  weekStart: string;
+  list: { id: string; name: string } | null;
+  members: { userId: string; name: string; answered: boolean }[];
+  messages: CheckinMessage[];
+}
+
+export interface Meal {
+  id: string;
+  day: string;
+  slot: MealSlot;
+  title: string;
+  servings: number;
+  /** Null when there is no recipe, or it isn't shared with you. */
+  recipeId: string | null;
+  shared: boolean;
+  listedAt: string | null;
+  listId: string | null;
+  ownerId: string;
+}
+
+export interface FamilyEvent {
+  id: string;
+  title: string;
+  day: string;
+  endDay: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
+  notes: string | null;
+  visibility: Visibility;
+  sharedWith: string[];
+  ownerId: string;
+  canEdit: boolean;
+  canManage: boolean;
+}
+
+export interface ShareLink {
+  id: string;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+/** What someone outside the household sees when they open a link. No names, no ids. */
+export type PublicShare =
+  | {
+      type: 'recipe';
+      expiresAt: string | null;
+      recipe: {
+        title: string;
+        description: string | null;
+        servings: number;
+        prepMinutes: number | null;
+        cookMinutes: number | null;
+        tags: string[];
+        sourceUrl: string | null;
+        ingredients: RecipeIngredient[];
+        prepSteps: string[];
+        steps: string[];
+      };
+    }
+  | {
+      type: 'list';
+      expiresAt: string | null;
+      list: { name: string; items: { text: string; quantity: number | null; unit: string | null; checked: boolean }[] };
+    };
 
 export class ApiError extends Error {
   constructor(
@@ -13,12 +167,14 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (Platform.OS !== 'web') headers.Cookie = sessionCookie();
+function authHeaders(): Record<string, string> {
+  return Platform.OS === 'web' ? {} : { Cookie: sessionCookie() };
+}
+
+async function raw(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
   const res = await fetch(`${serverUrl()}${path}`, {
     method: init.method ?? 'GET',
-    headers,
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     credentials: Platform.OS === 'web' ? 'include' : 'omit',
   });
@@ -26,8 +182,14 @@ async function request<T>(path: string, init: { method?: string; body?: unknown 
     const body = (await res.json().catch(() => ({}))) as { error?: unknown };
     throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Request failed (${res.status})`);
   }
+  return res;
+}
+
+async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await raw(path, init);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
+
 
 export interface HouseholdMember {
   userId: string;
@@ -78,6 +240,28 @@ export interface Sharing {
   sharedWith: string[];
 }
 
+export interface RecipeSummary {
+  id: string;
+  title: string;
+  servings: number;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  tags: string[];
+  imageUrl: string | null;
+  ownerId: string;
+  householdId: string | null;
+  visibility: Visibility;
+}
+
+export interface Recipe extends RecipeSummary {
+  description: string | null;
+  sourceUrl: string | null;
+  ingredients: RecipeIngredient[];
+  prepSteps: string[];
+  steps: string[];
+  sharedWith: string[];
+}
+
 export const api = {
   me: () => request<Me>('/api/me'),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
@@ -92,4 +276,83 @@ export const api = {
     request<ListItem>(`/api/lists/${listId}/items/${itemId}`, { method: 'PATCH', body }),
   deleteItem: (listId: string, itemId: string) =>
     request<void>(`/api/lists/${listId}/items/${itemId}`, { method: 'DELETE' }),
+
+  recipes: () => request<RecipeSummary[]>('/api/recipes'),
+  recipe: (id: string) => request<Recipe>(`/api/recipes/${id}`),
+  importRecipeUrl: (url: string) => request<ImportedDraft>('/api/recipes/import/url', { method: 'POST', body: { url } }),
+  importRecipePdf: async (file: PickedFile): Promise<ImportedDraft> => {
+    const form = new FormData();
+    if (file.file) form.append('file', file.file);
+    // React Native's FormData takes a file by its uri.
+    else form.append('file', { uri: file.uri, name: file.name, type: 'application/pdf' } as unknown as Blob);
+    const res = await fetch(`${serverUrl()}/api/recipes/import/pdf`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: form,
+      credentials: Platform.OS === 'web' ? 'include' : 'omit',
+    });
+    const body = (await res.json().catch(() => ({}))) as ImportedDraft & { error?: unknown };
+    if (!res.ok) throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Upload failed (${res.status})`);
+    return body;
+  },
+  createRecipe: (body: Partial<RecipeInput> & { title: string }) =>
+    request<Recipe>('/api/recipes', { method: 'POST', body }),
+  updateRecipe: (id: string, body: RecipeDraft) => request<Recipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
+  deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
+  setRecipeSharing: (id: string, body: Sharing) =>
+    request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+  chats: () => request<ChatSummary[]>('/api/chats'),
+  chat: (id: string) => request<ChatThread>(`/api/chats/${id}`),
+  startChat: (body: CreateChat) => request<ChatSummary>('/api/chats', { method: 'POST', body }),
+  sendChatMessage: (chatId: string, body: SendChatMessage) =>
+    request<{ id: string }>(`/api/chats/${chatId}/messages`, { method: 'POST', body }),
+  markChatRead: (id: string) => request<void>(`/api/chats/${id}/read`, { method: 'POST' }),
+  calendarStatus: () => request<CalendarStatus>('/api/calendar'),
+  enableOwnCalendars: () => request<{ ownCalendars: boolean }>('/api/calendar/own/enable', { method: 'POST' }),
+  disableOwnCalendars: () => request<{ ownCalendars: boolean }>('/api/calendar/own/disable', { method: 'POST' }),
+  pullCalendar: () => request<{ changed: number }>('/api/calendar/pull', { method: 'POST' }),
+  ownEvents: (from: string, to: string) => request<OwnEvent[]>(`/api/calendar/own/events?from=${from}&to=${to}`),
+  ownEvent: (id: string) => request<OwnEvent>(`/api/calendar/own/events/${encodeURIComponent(id)}`),
+  createOwnEvent: (body: OwnEventInput) => request<OwnEvent>('/api/calendar/own/events', { method: 'POST', body }),
+  updateOwnEvent: (id: string, body: OwnEventInput) =>
+    request<OwnEvent>(`/api/calendar/own/events/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  removeOwnEvent: (id: string) => request<void>(`/api/calendar/own/events/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  enableCalendar: (timeZone: string, today: string) =>
+    request<{ connected: boolean; meals?: number }>('/api/calendar/enable', { method: 'POST', body: { timeZone, today } }),
+  disableCalendar: () => request<{ connected: boolean }>('/api/calendar/disable', { method: 'POST' }),
+  checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}`),
+  /** This week's check-in if it has started, without starting it. */
+  peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),
+  sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
+  mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
+  planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
+  updateMeal: (id: string, body: UpdateMeal) => request<Meal>(`/api/meal-plan/${id}`, { method: 'PATCH', body }),
+  removeMeal: (id: string) => request<void>(`/api/meal-plan/${id}`, { method: 'DELETE' }),
+  mealPlanToList: (body: { from: string; to: string; listId: string }) =>
+    request<{ meals: number; added: number; merged: number; notShared: number; noRecipe: number }>('/api/meal-plan/to-list', {
+      method: 'POST',
+      body,
+    }),
+  recipeToList: (id: string, body: { listId: string; servings: number; skip: number[] }) =>
+    request<{ added: number; merged: number }>(`/api/recipes/${id}/to-list`, { method: 'POST', body }),
+  /** Address of the cookbook zip: all recipes, or the ones picked. */
+  cookbookPath: (ids?: string[]) => `/api/recipes/export${ids?.length ? `?ids=${ids.join(',')}` : ''}`,
+  cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
+  events: (from: string, to: string) => request<FamilyEvent[]>(`/api/events?from=${from}&to=${to}`),
+  event: (id: string) => request<FamilyEvent>(`/api/events/${id}`),
+  createEvent: (body: CreateEvent) => request<FamilyEvent>('/api/events', { method: 'POST', body }),
+  updateEvent: (id: string, body: UpdateEvent) => request<FamilyEvent>(`/api/events/${id}`, { method: 'PATCH', body }),
+  removeEvent: (id: string) => request<void>(`/api/events/${id}`, { method: 'DELETE' }),
+  shareLinks: (type: 'recipe' | 'list', id: string) =>
+    request<ShareLink[]>(`/api/shares?type=${type}&id=${encodeURIComponent(id)}`),
+  createShareLink: (body: CreateShareLink) =>
+    request<{ id: string; expiresAt: string | null; url: string }>('/api/shares', { method: 'POST', body }),
+  revokeShareLink: (id: string) => request<void>(`/api/shares/${id}`, { method: 'DELETE' }),
+  /** Opened without the session cookie: a link works the same signed in or out. */
+  openShareLink: async (token: string): Promise<PublicShare> => {
+    const res = await fetch(`${serverUrl()}/api/public/shares/${encodeURIComponent(token)}`, { credentials: 'omit' });
+    const body = (await res.json().catch(() => ({}))) as PublicShare & { error?: unknown };
+    if (!res.ok) throw new ApiError(res.status, typeof body.error === 'string' ? body.error : "This link doesn't work");
+    return body;
+  },
 };

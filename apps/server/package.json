@@ -13,19 +13,25 @@
     "auth:schema": "auth generate --config src/auth.ts --output src/db/schema/auth.ts --yes"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "@better-auth/expo": "^1.7.30",
     "@homefarer/shared": "workspace:*",
     "@hono/node-server": "^2.1.13",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.4",
     "hono": "^5.0.3",
+    "pdfkit": "^0.21.0",
     "postgres": "^4.3.0",
     "tsx": "^4.23.16",
+    "undici": "^8.14.1",
+    "unpdf": "^3.1.0",
     "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/pdfkit": "^0.17.7",
     "@types/ws": "^8.18.2",
     "auth": "^1.7.30",
     "drizzle-kit": "^0.31.11",

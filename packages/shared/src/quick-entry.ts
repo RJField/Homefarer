@@ -1,3 +1,4 @@
+import { formatQuantity } from "./mise-en-place";
 import { parseUnit, type Unit } from "./units";
 
 /**
@@ -18,7 +19,7 @@ export function parseQuickEntry(raw: string): { text: string; quantity: number |
 
 export function formatAmount(quantity: number | null, unit: string | null): string {
   if (quantity === null) return "";
-  const q = Number.isInteger(quantity) ? String(quantity) : String(Math.round(quantity * 100) / 100);
+  const q = formatQuantity(quantity);
   if (!unit || unit === "piece") return q;
   return `${q} ${unit}`;
 }
