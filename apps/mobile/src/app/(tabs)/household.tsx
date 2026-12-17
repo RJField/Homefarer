@@ -10,7 +10,7 @@ import { PasskeysCard } from '@/components/passkeys-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import type { Household } from '@/lib/api';
+import { api, type Household } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
 import { keys, persister, useMe } from '@/lib/queries';
 import { turnOffPush } from '@/lib/push';
@@ -75,6 +75,20 @@ function CreateHousehold() {
 }
 
 function Members({ household }: { household: Household }) {
+  const qc = useQueryClient();
+  const canManage = household.role !== 'child';
+  const [error, setError] = useState<unknown>(null);
+
+  async function removePet(id: string) {
+    setError(null);
+    try {
+      await api.removePet(id);
+      await qc.invalidateQueries({ queryKey: keys.me });
+    } catch (e) {
+      setError(e);
+    }
+  }
+
   return (
     <Card>
       <ThemedText type="smallBold">{household.name}</ThemedText>
@@ -86,26 +100,65 @@ function Members({ household }: { household: Household }) {
           </ThemedText>
         </View>
       ))}
+      {(household.pets ?? []).map((p) => (
+        <View key={p.id} style={styles.member}>
+          <ThemedText style={styles.flex}>{p.name}</ThemedText>
+          {canManage ? (
+            <ThemedText
+              type="small"
+              themeColor="textSecondary"
+              style={styles.remove}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${p.name}`}
+              onPress={() => removePet(p.id)}>
+              Remove
+            </ThemedText>
+          ) : null}
+          <ThemedText type="small" themeColor="textSecondary">
+            Pet
+          </ThemedText>
+        </View>
+      ))}
+      <ErrorText error={error} />
     </Card>
   );
 }
 
+type MemberKind = 'adult' | 'child' | 'pet';
+
+const KIND_HINT: Record<MemberKind, string> = {
+  adult: 'Adults can invite others and manage shared lists.',
+  child: 'Children can see shared lists and add to them, but not delete them.',
+  pet: "Pets don't get an account or an invite. They're just part of the family.",
+};
+
 function Invite({ household }: { household: Household }) {
+  const qc = useQueryClient();
+  const [kind, setKind] = useState<MemberKind>('adult');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<'adult' | 'child'>('adult');
+  const [petName, setPetName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [link, setLink] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [addedPet, setAddedPet] = useState<string | null>(null);
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
   const emails = options.data?.email ?? false;
+  const isPet = kind === 'pet';
+
+  function pick(next: MemberKind) {
+    setKind(next);
+    setError(null);
+    setAddedPet(null);
+  }
 
   async function invite() {
+    if (kind === 'pet') return;
     setBusy(true);
     setError(null);
     const result = await authClient.organization.inviteMember({
       email: email.trim(),
-      role,
+      role: kind,
       organizationId: household.id,
     });
     setBusy(false);
@@ -115,42 +168,74 @@ function Invite({ household }: { household: Household }) {
     setEmail('');
   }
 
+  async function addPet() {
+    const name = petName.trim();
+    if (!name) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.addPet(household.id, name);
+      await qc.invalidateQueries({ queryKey: keys.me });
+      setAddedPet(name);
+      setPetName('');
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Card>
-      <ThemedText type="smallBold">Invite someone</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {emails
-          ? "We'll email them a link. They sign in with that address to join. Invites last 7 days."
-          : 'They sign in with this email address and open the link. Invites last 7 days.'}
-      </ThemedText>
-      <TextField
-        placeholder="Their email"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        keyboardType="email-address"
-      />
+      <ThemedText type="smallBold">{isPet ? 'Add a pet' : 'Invite someone'}</ThemedText>
       <View style={styles.chips}>
-        <Chip label="Adult" selected={role === 'adult'} onPress={() => setRole('adult')} />
-        <Chip label="Child" selected={role === 'child'} onPress={() => setRole('child')} />
+        <Chip label="Adult" selected={kind === 'adult'} onPress={() => pick('adult')} />
+        <Chip label="Child" selected={kind === 'child'} onPress={() => pick('child')} />
+        <Chip label="Pet" selected={isPet} onPress={() => pick('pet')} />
       </View>
       <ThemedText type="small" themeColor="textSecondary">
-        {role === 'adult'
-          ? 'Adults can invite others and manage shared lists.'
-          : 'Children can see shared lists and add to them, but not delete them.'}
+        {KIND_HINT[kind]}
       </ThemedText>
-      <ErrorText error={error} />
-      <Button title={emails ? 'Send invite' : 'Create invite link'} onPress={invite} busy={busy} disabled={!email.includes('@')} />
-      {link ? (
-        <View style={styles.link}>
-          <ThemedText type="small">
-            {sentTo ? `Invite emailed to ${sentTo}. If it doesn't arrive, send them this link:` : 'Send them this link:'}
+      {isPet ? (
+        <>
+          <TextField placeholder="Their name" value={petName} onChangeText={setPetName} onSubmitEditing={addPet} />
+          <ErrorText error={error} />
+          <Button title="Add pet" onPress={addPet} busy={busy} disabled={!petName.trim()} />
+          {addedPet ? <ThemedText type="small">{addedPet} is now part of the household.</ThemedText> : null}
+        </>
+      ) : (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">
+            {emails
+              ? "We'll email them a link. They sign in with that address to join. Invites last 7 days."
+              : 'They sign in with this email address and open the link. Invites last 7 days.'}
           </ThemedText>
-          <ThemedText type="code" selectable>
-            {link}
-          </ThemedText>
-        </View>
-      ) : null}
+          <TextField
+            placeholder="Their email"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+          />
+          <ErrorText error={error} />
+          <Button
+            title={emails ? 'Send invite' : 'Create invite link'}
+            onPress={invite}
+            busy={busy}
+            disabled={!email.includes('@')}
+          />
+          {link ? (
+            <View style={styles.link}>
+              <ThemedText type="small">
+                {sentTo ? `Invite emailed to ${sentTo}. If it doesn't arrive, send them this link:` : 'Send them this link:'}
+              </ThemedText>
+              <ThemedText type="code" selectable>
+                {link}
+              </ThemedText>
+            </View>
+          ) : null}
+        </>
+      )}
     </Card>
   );
 }
@@ -195,4 +280,5 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   link: { gap: Spacing.one },
   linkText: { textDecorationLine: 'underline' },
+  remove: { marginRight: Spacing.three, textDecorationLine: 'underline' },
 });

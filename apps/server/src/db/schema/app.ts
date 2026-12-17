@@ -332,3 +332,19 @@ export const serverKey = pgTable("server_key", {
   value: text("value").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * A pet in the household. Pets have no account: they're a name on the
+ * household's member list, added and removed by the owner or an adult.
+ */
+export const householdPet = pgTable(
+  "household_pet",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("household_pet_household_idx").on(t.householdId)],
+);
