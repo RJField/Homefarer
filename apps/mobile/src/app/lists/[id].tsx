@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { ShareLinkCard } from '@/components/share-link-card';
+import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -80,9 +80,13 @@ function ListDetail() {
         </>
       ) : null}
 
-      {isOwner && household ? <SharingCard list={list.data} household={household} myId={me.data!.user.id} /> : null}
-      {canManage ? <ShareLinkCard type="list" id={id} /> : null}
-      {isOwner ? <DeleteList listId={id} /> : null}
+      {canManage ? (
+        <SettingsSection title="List settings" type="list" id={id}>
+          {isOwner && household ? <SharingCard list={list.data} household={household} myId={me.data!.user.id} /> : null}
+          <ShareLinkCard type="list" id={id} />
+          {isOwner ? <DeleteList listId={id} /> : null}
+        </SettingsSection>
+      ) : null}
     </Screen>
   );
 }

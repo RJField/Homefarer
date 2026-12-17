@@ -107,11 +107,11 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 }
 
 /**
- * A card whose content folds away under its title, closed unless told
- * otherwise. `summary` is shown beside the title, open or closed, for
+ * A titled row that folds a group of cards away beneath it, closed unless
+ * told otherwise. `summary` is shown beside the title, open or closed, for
  * something worth knowing without opening it.
  */
-export function CollapsibleCard({
+export function CollapsibleSection({
   title,
   summary,
   initiallyOpen = false,
@@ -125,30 +125,30 @@ export function CollapsibleCard({
   const theme = useTheme();
   const [open, setOpen] = useState(initiallyOpen);
   return (
-    <Card>
+    <>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={summary ? `${title}, ${summary}` : title}
-        onPress={() => setOpen((o) => !o)}
-        hitSlop={Spacing.two}
-        style={styles.collapsibleHeader}>
-        <ThemedText type="smallBold" style={styles.fill}>
-          {title}
-        </ThemedText>
-        {summary ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            {summary}
+        onPress={() => setOpen((o) => !o)}>
+        <Card style={styles.collapsibleHeader}>
+          <ThemedText type="smallBold" style={styles.fill}>
+            {title}
           </ThemedText>
-        ) : null}
-        <ThemedText
-          type="smallBold"
-          style={[styles.chevron, { color: theme.textSecondary, transform: [{ rotate: open ? '90deg' : '0deg' }] }]}>
-          ›
-        </ThemedText>
+          {summary ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {summary}
+            </ThemedText>
+          ) : null}
+          <ThemedText
+            type="smallBold"
+            style={[styles.chevron, { color: theme.textSecondary, transform: [{ rotate: open ? '90deg' : '0deg' }] }]}>
+            ›
+          </ThemedText>
+        </Card>
       </Pressable>
       {open ? children : null}
-    </Card>
+    </>
   );
 }
 

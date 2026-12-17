@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Share, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip, CollapsibleCard, ErrorText } from '@/components/ui';
+import { Button, Card, Chip, CollapsibleSection, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 
@@ -19,6 +19,30 @@ const EXPIRY = [
  * friend. Anyone with the link can see it, so links expire unless the
  * person says otherwise, and each can be turned off.
  */
+/**
+ * A list's or recipe's settings (who sees it, links, delete), folded away
+ * by default. Closed, it still says when links are on, so none is forgotten.
+ */
+export function SettingsSection({
+  title,
+  type,
+  id,
+  children,
+}: {
+  title: string;
+  type: 'recipe' | 'list';
+  id: string;
+  children: ReactNode;
+}) {
+  const links = useQuery({ queryKey: ['shares', type, id], queryFn: () => api.shareLinks(type, id) });
+  const n = links.data?.length ?? 0;
+  return (
+    <CollapsibleSection title={title} summary={n ? `${n} ${n === 1 ? 'link' : 'links'} on` : undefined}>
+      {children}
+    </CollapsibleSection>
+  );
+}
+
 export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: string }) {
   const qc = useQueryClient();
   const key = ['shares', type, id];
@@ -69,11 +93,9 @@ export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: strin
     }
   }
 
-  // Folded away by default; the title still says when links are on, so none is forgotten.
-  const active = links.data?.length ?? 0;
-
   return (
-    <CollapsibleCard title="Share a link" summary={active ? `${active} ${active === 1 ? 'link' : 'links'} on` : undefined}>
+    <Card>
+      <ThemedText type="smallBold">Share a link</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         Anyone with the link can see this {type === 'recipe' ? 'recipe' : 'list'}, without an account. They can&apos;t change it, and
         they won&apos;t see who you are.
@@ -109,7 +131,7 @@ export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: strin
         </View>
       ) : null}
       <ErrorText error={create.error ?? revoke.error} />
-    </CollapsibleCard>
+    </Card>
   );
 }
 
