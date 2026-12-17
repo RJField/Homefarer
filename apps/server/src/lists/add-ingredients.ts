@@ -1,8 +1,8 @@
 import { addAmounts, ingredientKey, scaleAmount, UNITS, type Amount, type Unit } from "@homefarer/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "../db";
-import { listItem, shoppingList } from "../db/schema";
+import { listItem, listItemContribution, shoppingList } from "../db/schema";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -12,17 +12,34 @@ export interface IngredientToAdd {
   unit: string | null;
 }
 
+/** Where a batch came from, kept on each grocery line it adds to. */
+export interface BatchOrigin {
+  recipeId?: string | null;
+  mealPlanEntryId?: string | null;
+  /** Recipe or meal title. */
+  label?: string | null;
+  /** Who asked: who planned the meal, added the recipe or said it in the check-in. */
+  addedBy: string;
+}
+
 /** One recipe's ingredients, to be scaled from `fromServings` to `toServings`. */
 export interface IngredientBatch {
   ingredients: IngredientToAdd[];
   fromServings: number;
   toServings: number;
+  origin: BatchOrigin;
+}
+
+interface Part {
+  origin: BatchOrigin;
+  amount: Amount | null;
 }
 
 interface Line {
   key: string;
   name: string;
   amount: Amount | null;
+  parts: Part[];
 }
 
 function amountOf(ing: IngredientToAdd, fromServings: number, toServings: number): Amount | null {
@@ -44,16 +61,19 @@ function combine(batches: IngredientBatch[]): Line[] {
     for (const ing of b.ingredients) {
       const key = ingredientKey(ing.name);
       const amount = amountOf(ing, b.fromServings, b.toServings);
+      const part: Part = { origin: b.origin, amount };
       const same = lines.filter((l) => l.key === key);
       if (amount === null) {
-        if (same.length === 0) lines.push({ key, name: ing.name, amount: null });
+        if (same.length === 0) lines.push({ key, name: ing.name, amount: null, parts: [part] });
+        else same[0]!.parts.push(part);
         continue;
       }
       const unsized = same.find((l) => l.amount === null);
       const match = same.find((l) => l.amount !== null && sameDimension(l.amount, amount));
       if (match) match.amount = addAmounts(match.amount!, amount);
       else if (unsized) unsized.amount = amount;
-      else lines.push({ key, name: ing.name, amount });
+      else lines.push({ key, name: ing.name, amount, parts: [] });
+      (match ?? unsized ?? lines.at(-1)!).parts.push(part);
     }
   }
   // Nobody buys 1.5 onions: whole things are rounded up for the shop.
@@ -89,15 +109,53 @@ export async function addIngredientsToList(
     amount: e.quantity !== null && e.unit !== null && e.unit in UNITS ? { quantity: e.quantity, unit: e.unit as Unit } : null,
   }));
 
+  // Lines typed in by hand have no record of where they came from yet; once a
+  // recipe tops one up, the hand-typed amount is kept as the first part.
+  const tracked = new Set(
+    existing.length === 0
+      ? []
+      : (
+          await tx
+            .selectDistinct({ id: listItemContribution.listItemId })
+            .from(listItemContribution)
+            .where(inArray(listItemContribution.listItemId, existing.map((e) => e.id)))
+        ).map((r) => r.id),
+  );
+  const contributions: (typeof listItemContribution.$inferInsert)[] = [];
+  const record = (itemId: string, parts: Part[]) => {
+    for (const p of parts) {
+      contributions.push({
+        listItemId: itemId, source: opts.source, recipeId: p.origin.recipeId ?? null,
+        mealPlanEntryId: p.origin.mealPlanEntryId ?? null, label: p.origin.label ?? null,
+        quantity: p.amount?.quantity ?? null, unit: p.amount?.unit ?? null, addedBy: p.origin.addedBy,
+      });
+    }
+  };
+  const keepTyped = (row: (typeof existing)[number]) => {
+    if (tracked.has(row.id)) return;
+    tracked.add(row.id);
+    contributions.push({
+      listItemId: row.id, source: row.source, quantity: row.quantity, unit: row.unit, addedBy: row.addedBy,
+      createdAt: row.createdAt,
+    });
+  };
+
   let added = 0;
   let merged = 0;
   for (const line of combine(opts.batches)) {
     const same = onList.filter((e) => e.key === line.key);
     const amount = line.amount;
     if (amount === null) {
-      if (same.length > 0) merged++; // Already on the list, and there's no amount to add.
-      else {
-        await tx.insert(listItem).values({ listId: opts.listId, text: line.name, addedBy: opts.userId, source: opts.source });
+      if (same.length > 0) {
+        merged++; // Already on the list, and there's no amount to add.
+        keepTyped(same[0]!.row);
+        record(same[0]!.row.id, line.parts);
+      } else {
+        const [row] = await tx
+          .insert(listItem)
+          .values({ listId: opts.listId, text: line.name, addedBy: opts.userId, source: opts.source })
+          .returning({ id: listItem.id });
+        record(row!.id, line.parts);
         added++;
       }
       continue;
@@ -108,15 +166,22 @@ export async function addIngredientsToList(
       const total = match ? addAmounts(match.amount!, amount)! : amount;
       const target = (match ?? unsized)!;
       await tx.update(listItem).set({ quantity: total.quantity, unit: total.unit }).where(eq(listItem.id, target.row.id));
+      keepTyped(target.row);
+      record(target.row.id, line.parts);
       merged++;
     } else {
-      await tx.insert(listItem).values({
-        listId: opts.listId, text: line.name, quantity: amount.quantity, unit: amount.unit,
-        addedBy: opts.userId, source: opts.source,
-      });
+      const [row] = await tx
+        .insert(listItem)
+        .values({
+          listId: opts.listId, text: line.name, quantity: amount.quantity, unit: amount.unit,
+          addedBy: opts.userId, source: opts.source,
+        })
+        .returning({ id: listItem.id });
+      record(row!.id, line.parts);
       added++;
     }
   }
+  if (contributions.length > 0) await tx.insert(listItemContribution).values(contributions);
   await tx.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, opts.listId));
   return { added, merged };
 }

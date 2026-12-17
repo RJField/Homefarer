@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
+import type { Avatar } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -143,6 +144,29 @@ export const mealPlanEntry = pgTable(
     ...timestamps,
   },
   (t) => [index("meal_plan_household_day_idx").on(t.householdId, t.day), index("meal_plan_owner_day_idx").on(t.ownerId, t.day)],
+);
+
+/**
+ * Where a grocery line came from: each recipe, planned meal or check-in
+ * message that put an amount on it, and who asked. A line merged from three
+ * recipes has three of these. Follows its list item for who can see it.
+ */
+export const listItemContribution = pgTable(
+  "list_item_contribution",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listItemId: uuid("list_item_id").notNull().references(() => listItem.id, { onDelete: "cascade" }),
+    source: listItemSource("source").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipe.id, { onDelete: "set null" }),
+    mealPlanEntryId: uuid("meal_plan_entry_id").references(() => mealPlanEntry.id, { onDelete: "set null" }),
+    /** The recipe or meal title when it was added, shown only to people who can see that recipe or meal. */
+    label: text("label"),
+    quantity: numeric("quantity", { mode: "number" }),
+    unit: text("unit"),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("list_item_contribution_item_idx").on(t.listItemId)],
 );
 
 /**
@@ -382,7 +406,19 @@ export const householdPet = pgTable(
     householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    /** Picked by an adult in the household; null until then (the app draws a default). */
+    avatar: jsonb("avatar").$type<Avatar>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("household_pet_household_idx").on(t.householdId)],
 );
+
+/**
+ * Each person's avatar: one per person, shown in every household they're in.
+ * Only they change it; everyone they share a household with sees it.
+ */
+export const userAvatar = pgTable("user_avatar", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  avatar: jsonb("avatar").$type<Avatar>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

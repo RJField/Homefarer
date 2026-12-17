@@ -1,10 +1,11 @@
-import type { Role } from '@homefarer/shared';
+import type { Avatar, AvatarKind, Role } from '@homefarer/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppearanceCard } from '@/components/appearance-card';
+import { AvatarView, personKind } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
 import { NotificationsCard } from '@/components/notifications-card';
 import { PasskeysCard } from '@/components/passkeys-card';
@@ -127,6 +128,14 @@ function Members({ household, selfId }: { household: Household; selfId: string }
           </View>
         ) : (
           <View key={m.userId} style={styles.member}>
+            <MemberAvatar
+              name={m.name}
+              avatar={m.avatar}
+              kind={personKind(m.role)}
+              seed={m.userId}
+              editLabel={m.userId === selfId ? 'Change your avatar' : undefined}
+              onEdit={m.userId === selfId ? () => router.push('/avatar') : undefined}
+            />
             <ThemedText style={styles.flex}>{m.name}</ThemedText>
             {isOwner && m.userId !== selfId ? (
               <ThemedText
@@ -150,6 +159,14 @@ function Members({ household, selfId }: { household: Household; selfId: string }
       )}
       {(household.pets ?? []).map((p) => (
         <View key={p.id} style={styles.member}>
+          <MemberAvatar
+            name={p.name}
+            avatar={p.avatar}
+            kind="dog"
+            seed={p.id}
+            editLabel={canManage ? `Change how ${p.name} looks` : undefined}
+            onEdit={canManage ? () => router.push({ pathname: '/avatar', params: { pet: p.id } }) : undefined}
+          />
           <ThemedText style={styles.flex}>{p.name}</ThemedText>
           {canManage ? (
             <ThemedText
@@ -169,6 +186,35 @@ function Members({ household, selfId }: { household: Household; selfId: string }
       ))}
       <ErrorText error={error} />
     </Card>
+  );
+}
+
+/** A member's or pet's avatar in the list. Tapping it opens the editor when they may change it. */
+function MemberAvatar({
+  name,
+  avatar,
+  kind,
+  seed,
+  editLabel,
+  onEdit,
+}: {
+  name: string;
+  avatar: Avatar | null | undefined;
+  kind: AvatarKind;
+  seed: string;
+  editLabel?: string;
+  onEdit?: () => void;
+}) {
+  const picture = <AvatarView avatar={avatar} fallbackKind={kind} seed={seed} size={48} />;
+  if (!onEdit) return <View style={styles.avatar}>{picture}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={editLabel ?? `Change ${name}'s avatar`}
+      onPress={onEdit}
+      style={({ pressed }) => [styles.avatar, { opacity: pressed ? 0.6 : 1 }]}>
+      {picture}
+    </Pressable>
   );
 }
 
@@ -324,7 +370,8 @@ function Account({ name, email }: { name: string; email: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  member: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
+  member: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  avatar: { marginRight: Spacing.two },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   link: { gap: Spacing.one },
   linkText: { textDecorationLine: 'underline' },
