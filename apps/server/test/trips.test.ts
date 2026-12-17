@@ -82,7 +82,7 @@ describe("shopping trips", () => {
   let secret: { id: string; items: string[] };
   let trip: Trip;
 
-  it("starts a trip in the household chat and tells the others", async () => {
+  it("starts a trip in a chat of its own and tells the others", async () => {
     weekly = await list(sam, "Weekly shop", "household", ["Lemons", "Oat milk", "Sourdough loaf"]);
     secret = await list(robin, "Robin's own", "private", ["Birthday card for Sam"]);
     // Sam turned trip notifications off; Alex didn't.
@@ -102,8 +102,9 @@ describe("shopping trips", () => {
     expect(sent[0]!.message).toMatchObject({ title: "Robin is going shopping", url: `/chats/${trip.chatId}` });
 
     const chat = await json<Thread>(sam.request(`/api/chats/${trip.chatId}`));
-    // No new chat per trip: it's the household chat, which everyone reads.
-    expect(chat.kind).toBe("household");
+    // A new chat for the trip, which everyone in the household reads.
+    expect(chat.kind).toBe("trip");
+    expect(chat.title).toBe("Robin's shop");
     expect(chat.members.map((m) => m.userId).sort()).toEqual([robin.id, sam.id, alex.id].sort());
     const intro = chat.messages.find((m) => m.attachment?.type === "shopping_trip")!;
     // The intro names only lists everyone can see.
@@ -160,6 +161,61 @@ describe("shopping trips", () => {
     expect(after.items.find((i) => i.id === weekly.items[2])!.checkedBy).toBeNull();
   });
 
+  it("lists the trip's chat with the others while it's on", async () => {
+    const list = await json<{ id: string; kind: string }[]>(alex.request("/api/chats"));
+    expect(list.filter((c) => c.kind === "household")).toHaveLength(1);
+    expect(list.find((c) => c.id === trip.chatId)).toMatchObject({ kind: "trip" });
+  });
+
+  it("lets the family ask for late additions, which the shopper adds or turns down", async () => {
+    sent = [];
+    // The shopper just adds things; asking is for everyone else.
+    expect((await robin.request(`/api/trips/${trip.id}/requests`, { method: "POST", body: { text: "Milk" } })).status).toBe(400);
+    expect((await outsider.request(`/api/trips/${trip.id}/requests`, { method: "POST", body: { text: "Milk" } })).status).toBe(404);
+
+    const res = await alex.request(`/api/trips/${trip.id}/requests`, { method: "POST", body: { text: "Oat milk", quantity: 2, unit: "l" } });
+    expect(res.status).toBe(201);
+    const ask = (await res.json()) as { id: string; label: string; status: string; mine: boolean; toDecide: boolean };
+    expect(ask).toMatchObject({ label: "2 l Oat milk", status: "open", mine: true, toDecide: false });
+    const crisps = await json<{ id: string }>(sam.request(`/api/trips/${trip.id}/requests`, { method: "POST", body: { text: "Crisps" } }));
+    const cake = await json<{ id: string }>(sam.request(`/api/trips/${trip.id}/requests`, { method: "POST", body: { text: "Cake" } }));
+
+    // Only the shopper is told, whatever their trip notifications are set to.
+    await pushSettled();
+    expect(sent.map((s) => endpoints.get(s.endpoint))).toEqual([robin.id, robin.id, robin.id]);
+    expect(sent[0]!.message).toMatchObject({ title: "Alex asks for 2 l Oat milk", url: `/shop/${trip.id}` });
+
+    // A card in the trip's chat, and waiting on the shopper's list.
+    const chat = await json<Thread>(sam.request(`/api/chats/${trip.chatId}`));
+    const card = chat.messages.find((m) => m.attachment?.type === "trip_request" && m.attachment.id === ask.id)!;
+    expect(card.body).toBe("Can you also get 2 l Oat milk?");
+    expect((await json<Trip & { requests: { id: string; toDecide: boolean }[] }>(robin.request(`/api/trips/${trip.id}`))).requests).toMatchObject([
+      { id: ask.id, toDecide: true },
+      { id: crisps.id },
+      { id: cake.id },
+    ]);
+
+    // Nothing is on the list until the shopper says so.
+    const before = await json<{ items: { text: string }[] }>(sam.request(`/api/lists/${weekly.id}`));
+    expect(before.items.map((i) => i.text)).not.toContain("Oat milk 2");
+    expect((await sam.request(`/api/trips/${trip.id}/requests/${ask.id}/add`, { method: "POST" })).status).toBe(403);
+    expect((await robin.request(`/api/trips/${trip.id}/requests/${ask.id}/withdraw`, { method: "POST" })).status).toBe(403);
+
+    const added = await json<{ status: string }>(robin.request(`/api/trips/${trip.id}/requests/${ask.id}/add`, { method: "POST" }));
+    expect(added.status).toBe("added");
+    expect((await robin.request(`/api/trips/${trip.id}/requests/${ask.id}/decline`, { method: "POST" })).status).toBe(409);
+    const after = await json<{ items: { text: string; quantity: number | null; unit: string | null; addedBy: string }[] }>(sam.request(`/api/lists/${weekly.id}`));
+    // On the list everyone sees, as Alex's.
+    expect(after.items.find((i) => i.text === "Oat milk" && i.quantity === 2)).toMatchObject({ unit: "l", addedBy: alex.id });
+
+    expect((await json<{ status: string }>(robin.request(`/api/trips/${trip.id}/requests/${crisps.id}/decline`, { method: "POST" }))).status).toBe("declined");
+    expect((await json<{ status: string }>(sam.request(`/api/trips/${trip.id}/requests/${cake.id}/withdraw`, { method: "POST" }))).status).toBe("withdrawn");
+    expect((await json<{ requests: unknown[] }>(robin.request(`/api/trips/${trip.id}`))).requests).toEqual([]);
+    // Undo the extra line, so the counts below stay as they were.
+    const extra = after.items.find((i) => i.text === "Oat milk" && i.quantity === 2) as unknown as { id: string };
+    expect((await robin.request(`/api/lists/${weekly.id}/items/${extra.id}`, { method: "DELETE" })).status).toBeLessThan(300);
+  });
+
   it("lets only the shopper finish, and says what's still to get", async () => {
     expect((await sam.request(`/api/trips/${trip.id}/finish`, { method: "POST" })).status).toBe(403);
     sent = [];
@@ -177,16 +233,31 @@ describe("shopping trips", () => {
     expect(sent[0]!.message).toMatchObject({ title: "Robin is done shopping", tag: `trip-${trip.id}` });
     expect(await json<Trip[]>(alex.request("/api/trips"))).toEqual([]);
 
+    // The trip's chat is archived: off the list, read-only, and there to look up.
+    const list = await json<{ id: string }[]>(alex.request("/api/chats"));
+    expect(list.map((c) => c.id)).not.toContain(trip.chatId);
+    expect((await alex.request(`/api/chats/${trip.chatId}/messages`, { method: "POST", body: { id: randomUUID(), body: "Wait!" } })).status).toBe(409);
+    const archived = await json<{ id: string; title: string; archivedAt: string | null }[]>(alex.request("/api/chats/archived"));
+    expect(archived.map((c) => c.id)).toEqual([trip.chatId]);
+    expect(archived[0]!.archivedAt).not.toBeNull();
+    // Found by words in its messages or its name; not by anything else.
+    expect((await json<{ id: string }[]>(alex.request("/api/chats/archived?q=sourdough"))).map((c) => c.id)).toEqual([trip.chatId]);
+    expect((await json<{ id: string }[]>(alex.request("/api/chats/archived?q=robin's%20shop"))).map((c) => c.id)).toEqual([trip.chatId]);
+    expect(await json(alex.request("/api/chats/archived?q=pineapple"))).toEqual([]);
+    expect(await json(alex.request("/api/chats/archived?q=%25"))).toEqual([]);
+    expect(await json(outsider.request("/api/chats/archived"))).toEqual([]);
+
     // Ticks after the trip don't go to its chat.
     await tick(sam, weekly.id, weekly.items[1]!);
     const later = await json<Thread>(sam.request(`/api/chats/${trip.chatId}`));
     expect(later.messages.length).toBe(chat.messages.length);
   });
 
-  it("starts a quiet trip without notifications", async () => {
+  it("starts a quiet trip without notifications, in a new chat", async () => {
     sent = [];
     const res = await sam.request("/api/trips", { method: "POST", body: { listIds: [weekly.id], announce: false } });
     expect(res.status).toBe(201);
+    expect(((await res.clone().json()) as Trip).chatId).not.toBe(trip.chatId);
     await pushSettled();
     expect(sent).toEqual([]);
   });

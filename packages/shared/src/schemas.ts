@@ -240,6 +240,14 @@ export const startShoppingTripSchema = z.object({
 });
 export type StartShoppingTrip = z.infer<typeof startShoppingTripSchema>;
 
+/** "Can you also get...?" once someone is already out shopping. The shopper adds it or says no. */
+export const tripRequestSchema = z.object({
+  text: z.string().trim().min(1).max(200),
+  quantity: z.number().positive().nullable().default(null),
+  unit: unitSchema.nullable().default(null),
+});
+export type TripRequestInput = z.infer<typeof tripRequestSchema>;
+
 export const notificationSettingsSchema = z.object({
   /** Hear when someone in the household goes shopping. */
   shoppingTrips: z.boolean(),

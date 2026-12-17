@@ -1,11 +1,11 @@
 import { Link } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
+import { ChatRow } from '@/components/chat-row';
 import { CheckinCard } from '@/components/checkin-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { useChats, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -20,7 +20,6 @@ export default function ChatsScreen() {
 function Chats() {
   const me = useMe();
   const chats = useChats();
-  const theme = useTheme();
   if (chats.isPending) return <Loading />;
   if (!me.data?.households.length) {
     return (
@@ -37,40 +36,21 @@ function Chats() {
     <Screen>
       <ErrorText error={chats.error} />
       <CheckinCard />
-      {chats.data?.map((c) => (
-        <Link key={c.id} href={{ pathname: '/chats/[id]', params: { id: c.id } }} asChild>
-          <Pressable>
-            <Card style={styles.row}>
-              <View style={styles.text}>
-                <ThemedText type="smallBold">{c.title}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                  {c.lastMessage
-                    ? `${c.lastMessage.authorName ? `${c.lastMessage.authorName}: ` : ''}${c.lastMessage.body || (c.lastMessage.hasAttachment ? 'Shared something' : '')}`
-                    : c.kind === 'household'
-                      ? 'Everyone in the household'
-                      : 'No messages yet'}
-                </ThemedText>
-              </View>
-              {c.unread > 0 ? (
-                <View style={[styles.badge, { backgroundColor: theme.tint }]}>
-                  <ThemedText type="smallBold" style={{ color: theme.onTint }}>
-                    {c.unread}
-                  </ThemedText>
-                </View>
-              ) : null}
-            </Card>
-          </Pressable>
-        </Link>
-      ))}
+      {chats.data?.map((c) => <ChatRow key={c.id} chat={c} />)}
       <Link href="/chats/new" asChild>
         <Button kind="secondary" title="New chat" onPress={() => {}} />
+      </Link>
+      <Link href="/chats/archived" asChild>
+        <Pressable accessibilityRole="link" style={styles.archived}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            Archived chats ›
+          </ThemedText>
+        </Pressable>
       </Link>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  text: { flex: 1, gap: 2 },
-  badge: { minWidth: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  archived: { alignSelf: 'center', paddingVertical: Spacing.two },
 });

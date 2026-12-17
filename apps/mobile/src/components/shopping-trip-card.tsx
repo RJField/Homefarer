@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { AskShopper } from '@/components/trip-request-card';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -38,9 +39,10 @@ export function tripListNames(trip: Pick<ShoppingTrip, 'lists' | 'otherLists'>):
 }
 
 /**
- * The card a shopping trip shows in the household chat: who, which lists, how
- * far along and the last thing in the basket, and a way in. It updates in
- * place as things are ticked, instead of a message for every tick.
+ * The card a shopping trip shows in its chat: who, which lists, how far along
+ * and the last thing in the basket, and a way in. It updates in place as
+ * things are ticked, instead of a message for every tick. Everyone else can
+ * ask the shopper for something from here.
  */
 export function ShoppingTripCard({ trip, myId }: { trip: ShoppingTrip; myId: string | undefined }) {
   const mine = trip.shopper.userId === myId;
@@ -69,9 +71,10 @@ export function ShoppingTripCard({ trip, myId }: { trip: ShoppingTrip; myId: str
       ) : null}
       <Link href={{ pathname: '/shop/[id]', params: { id: trip.id } }} asChild>
         <Pressable accessibilityRole="link">
-          <ThemedText type="smallBold">{over ? 'See the list ›' : mine ? 'Back to my list ›' : 'See the list, add something ›'}</ThemedText>
+          <ThemedText type="smallBold">{mine && !over ? 'Back to my list ›' : 'See the list ›'}</ThemedText>
         </Pressable>
       </Link>
+      {!mine && !over ? <AskShopper tripId={trip.id} shopperName={trip.shopper.name} /> : null}
     </ThemedView>
   );
 }
