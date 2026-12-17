@@ -1,79 +1,120 @@
-import { useEffect, useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Link, Stack } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { checkServer, serverUrl, type ServerStatus } from '@/lib/server';
+import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
+import { visibilityLabel } from '@/components/visibility-label';
+import { Spacing } from '@/constants/theme';
+import { useCreateList, useLists, useMe } from '@/lib/queries';
+import { RequireSession } from '@/lib/session';
 
-const STATUS_TEXT: Record<ServerStatus, string> = {
-  checking: 'checking…',
-  online: 'connected',
-  offline: 'not reachable',
-};
+export default function ListsScreen() {
+  return (
+    <RequireSession>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Link href="/household" style={styles.headerLink}>
+              <ThemedText type="linkPrimary">Household</ThemedText>
+            </Link>
+          ),
+        }}
+      />
+      <Lists />
+    </RequireSession>
+  );
+}
 
-export default function HomeScreen() {
-  const [status, setStatus] = useState<ServerStatus>('checking');
-
-  useEffect(() => {
-    checkServer().then(setStatus);
-  }, []);
+function Lists() {
+  const lists = useLists();
+  const me = useMe();
+  const household = me.data?.households[0];
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Homefarer
+    <Screen>
+      {household ? null : me.isSuccess ? (
+        <Card>
+          <ThemedText type="smallBold">Set up your household</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Create a household to share lists with your family. Your own lists stay private either way.
           </ThemedText>
-          <ThemedText style={styles.title}>Shopping lists, recipes and meal plans for your household.</ThemedText>
-        </ThemedView>
+          <Link href="/household" asChild>
+            <Button kind="secondary" title="Set up household" onPress={() => {}} />
+          </Link>
+        </Card>
+      ) : null}
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow title="Server" hint={<ThemedText type="code">{serverUrl()}</ThemedText>} />
-          <HintRow title="Status" hint={<ThemedText type="small">{STATUS_TEXT[status]}</ThemedText>} />
-        </ThemedView>
+      <NewList householdId={household?.id ?? null} householdName={household?.name} />
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      {lists.isPending ? <Loading /> : null}
+      <ErrorText error={lists.error} />
+      {lists.data?.length === 0 ? (
+        <ThemedText themeColor="textSecondary" style={styles.empty}>
+          No lists yet. Create your first one above.
+        </ThemedText>
+      ) : null}
+      {lists.data?.map((list) => (
+        <Link key={list.id} href={{ pathname: '/lists/[id]', params: { id: list.id } }} asChild>
+          <Pressable>
+            <Card style={styles.row}>
+              <View style={styles.rowText}>
+                <ThemedText type="smallBold">{list.name}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {list.ownerId === me.data?.user.id
+                    ? visibilityLabel(list.visibility, household?.name)
+                    : 'Shared with you'}
+                </ThemedText>
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">
+                {list.openItems === 0 ? 'All done' : `${list.openItems} to get`}
+              </ThemedText>
+            </Card>
+          </Pressable>
+        </Link>
+      ))}
+    </Screen>
+  );
+}
+
+function NewList({ householdId, householdName }: { householdId: string | null; householdName?: string }) {
+  const create = useCreateList();
+  const [name, setName] = useState('');
+  const [shared, setShared] = useState(true);
+
+  function submit() {
+    if (!name.trim()) return;
+    const share = shared && householdId !== null;
+    create.mutate(
+      {
+        name: name.trim(),
+        kind: share ? 'household' : 'personal',
+        householdId,
+        visibility: share ? 'household' : 'private',
+      },
+      { onSuccess: () => setName('') },
+    );
+  }
+
+  return (
+    <Card>
+      <TextField placeholder="New list, e.g. Weekly groceries" value={name} onChangeText={setName} onSubmitEditing={submit} />
+      {householdId ? (
+        <View style={styles.chips}>
+          <Chip label={`Share with ${householdName ?? 'household'}`} selected={shared} onPress={() => setShared(true)} />
+          <Chip label="Just me" selected={!shared} onPress={() => setShared(false)} />
+        </View>
+      ) : null}
+      <ErrorText error={create.error} />
+      <Button title="Create list" onPress={submit} busy={create.isPending} disabled={!name.trim()} />
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  headerLink: { marginRight: Spacing.three },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  rowText: { flex: 1, gap: Spacing.half },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  empty: { textAlign: 'center', marginTop: Spacing.four },
 });

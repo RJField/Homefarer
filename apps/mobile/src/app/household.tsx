@@ -1,0 +1,168 @@
+import type { Role } from '@homefarer/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import type { Household } from '@/lib/api';
+import { authClient } from '@/lib/auth';
+import { keys, useMe } from '@/lib/queries';
+import { serverUrl } from '@/lib/server';
+import { RequireSession } from '@/lib/session';
+
+const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', adult: 'Adult', child: 'Child' };
+
+export default function HouseholdScreen() {
+  return (
+    <RequireSession>
+      <HouseholdDetail />
+    </RequireSession>
+  );
+}
+
+function HouseholdDetail() {
+  const me = useMe();
+  if (me.isPending) return <Loading />;
+  const household = me.data?.households[0];
+
+  return (
+    <Screen>
+      <ErrorText error={me.error} />
+      {household ? <Members household={household} /> : <CreateHousehold />}
+      {household && household.role !== 'child' ? <Invite household={household} /> : null}
+      {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
+    </Screen>
+  );
+}
+
+function CreateHousehold() {
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Math.random().toString(36).slice(2, 8)}`;
+    const result = await authClient.organization.create({ name: name.trim(), slug });
+    setBusy(false);
+    if (result.error) return setError(result.error.message ?? 'Could not create the household');
+    await qc.invalidateQueries({ queryKey: keys.me });
+  }
+
+  return (
+    <Card>
+      <ThemedText type="smallBold">Create your household</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        A household is who you share lists with, usually the people you live with. You can invite them next.
+      </ThemedText>
+      <TextField placeholder="e.g. The Field family" value={name} onChangeText={setName} onSubmitEditing={create} />
+      <ErrorText error={error} />
+      <Button title="Create household" onPress={create} busy={busy} disabled={!name.trim()} />
+    </Card>
+  );
+}
+
+function Members({ household }: { household: Household }) {
+  return (
+    <Card>
+      <ThemedText type="smallBold">{household.name}</ThemedText>
+      {household.members.map((m) => (
+        <View key={m.userId} style={styles.member}>
+          <ThemedText style={styles.flex}>{m.name}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {ROLE_LABEL[m.role] ?? m.role}
+          </ThemedText>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function Invite({ household }: { household: Household }) {
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<'adult' | 'child'>('adult');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+
+  async function invite() {
+    setBusy(true);
+    setError(null);
+    const result = await authClient.organization.inviteMember({
+      email: email.trim(),
+      role,
+      organizationId: household.id,
+    });
+    setBusy(false);
+    if (result.error || !result.data) return setError(result.error?.message ?? 'Could not create the invite');
+    setLink(`${serverUrl()}/invite/${result.data.id}`);
+    setEmail('');
+  }
+
+  return (
+    <Card>
+      <ThemedText type="smallBold">Invite someone</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        They sign in with this email address and open the link. Invites last 7 days.
+      </ThemedText>
+      <TextField
+        placeholder="Their email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        keyboardType="email-address"
+      />
+      <View style={styles.chips}>
+        <Chip label="Adult" selected={role === 'adult'} onPress={() => setRole('adult')} />
+        <Chip label="Child" selected={role === 'child'} onPress={() => setRole('child')} />
+      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {role === 'adult'
+          ? 'Adults can invite others and manage shared lists.'
+          : 'Children can see shared lists and add to them, but not delete them.'}
+      </ThemedText>
+      <ErrorText error={error} />
+      <Button title="Create invite link" onPress={invite} busy={busy} disabled={!email.includes('@')} />
+      {link ? (
+        <View style={styles.link}>
+          <ThemedText type="small">Send them this link:</ThemedText>
+          <ThemedText type="code" selectable>
+            {link}
+          </ThemedText>
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+function Account({ name, email }: { name: string; email: string }) {
+  const qc = useQueryClient();
+  return (
+    <Card>
+      <ThemedText type="small" themeColor="textSecondary">
+        Signed in as {name} ({email})
+      </ThemedText>
+      <Button
+        kind="secondary"
+        title="Sign out"
+        onPress={async () => {
+          await authClient.signOut();
+          qc.clear();
+          router.replace('/sign-in');
+        }}
+      />
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  member: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  link: { gap: Spacing.one },
+});

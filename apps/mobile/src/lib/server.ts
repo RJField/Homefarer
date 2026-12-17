@@ -14,14 +14,3 @@ export function serverUrl(): string {
   if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
   return 'http://localhost:3000';
 }
-
-export type ServerStatus = 'checking' | 'online' | 'offline';
-
-export async function checkServer(): Promise<Exclude<ServerStatus, 'checking'>> {
-  try {
-    const res = await fetch(`${serverUrl()}/api/health`);
-    return res.ok ? 'online' : 'offline';
-  } catch {
-    return 'offline';
-  }
-}
