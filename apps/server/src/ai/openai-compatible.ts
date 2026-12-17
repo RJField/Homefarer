@@ -33,14 +33,20 @@ export function openAiCompatibleAi(options: { baseUrl: string; model: string; ap
         }),
         signal: AbortSignal.timeout(180_000),
       });
-      if (!res.ok) throw new AiUnavailable(`The AI server answered ${res.status}`);
+      if (!res.ok) {
+        // Servers say what's wrong, such as "model 'qwen3:8b' not found": worth passing on.
+        const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
+        throw new AiUnavailable(`The AI server answered ${res.status}${detail ? `: ${detail}` : ""}`);
+      }
       const body = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
       const content = body.choices?.[0]?.message?.content;
       if (!content) throw new AiUnavailable("The AI server sent an empty answer");
       let data: unknown;
       try {
         // Some local models wrap JSON in a code fence despite the schema.
-        data = JSON.parse(content.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+        // Thinking models (Qwen3, DeepSeek R1) may put their reasoning first, in <think> tags.
+        const json = content.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, "");
+        data = JSON.parse(json);
       } catch {
         throw new AiUnavailable("The AI server's answer wasn't JSON");
       }

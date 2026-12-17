@@ -15,7 +15,7 @@ import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
 import { exportFamilies } from "../recipes/family";
 import { recipeFromHtml } from "../recipes/schema-org";
-import { AiUnavailable, MAX_RECIPE_TEXT } from "../ai";
+import { aiFailure, AiUnavailable, MAX_RECIPE_TEXT } from "../ai";
 import { currentAi } from "../ai/current";
 import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
@@ -188,7 +188,7 @@ export const recipes = new Hono<AppEnv>()
       const tags = [...new Set([...fromAi, ...ruled])].slice(0, MAX_TAG_SUGGESTIONS);
       return c.json({ tags, suggestedWith: "ai" as const });
     } catch (e) {
-      if (!(e instanceof AiUnavailable)) console.error(`AI (${ai.name}) failed suggesting tags:`, e);
+      aiFailure(ai, "suggesting tags", e);
       return c.json({ tags: ruled, suggestedWith: "rules" as const });
     }
   })
@@ -341,7 +341,7 @@ async function withAi(ruled: RecipeDraft | null, text: string, sourceUrl: string
       const draft = toDraft(await structureRecipe(ai, text), sourceUrl, imageUrl);
       if (draft) return { ...draft, importedWith: "ai", notice: null };
     } catch (e) {
-      if (!(e instanceof AiUnavailable)) console.error(`AI (${ai.name}) failed reading a recipe:`, e);
+      aiFailure(ai, "reading a recipe", e);
       const notice = "The AI couldn't read this recipe, so it was read with simple rules. Check the steps.";
       return ruled ? { ...ruled, importedWith: "rules", notice } : null;
     }
