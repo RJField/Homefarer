@@ -1,10 +1,12 @@
 import type { Viewer } from "@homefarer/shared";
+import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { loadViewer } from "./access";
 import { auth } from "./auth";
 import { db, type Db } from "./db";
 import { env } from "./env";
+import { addSocket, removeSocket } from "./live";
 import { lists } from "./routes/lists";
 import { me } from "./routes/me";
 
@@ -39,6 +41,20 @@ app.use("/api/*", async (c, next) => {
   c.set("viewer", await loadViewer(db, session.user.id));
   await next();
 });
+
+// One WebSocket per open app, for live updates (see src/live.ts). Sign-in is
+// checked by the middleware above, from the same session cookie as every call.
+app.get(
+  "/api/live",
+  upgradeWebSocket((c) => {
+    const userId = c.var.viewer.userId;
+    return {
+      onOpen: (_event, ws) => addSocket(userId, ws),
+      onClose: (_event, ws) => removeSocket(userId, ws),
+      onError: (_event, ws) => removeSocket(userId, ws),
+    };
+  }),
+);
 
 app.route("/api/me", me);
 app.route("/api/lists", lists);

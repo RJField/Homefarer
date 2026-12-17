@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { visibilityLabel } from '@/components/visibility-label';
 import { Spacing } from '@/constants/theme';
-import { useCreateList, useLists, useMe } from '@/lib/queries';
+import { useCreateList, useIsOnline, useLists, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function ListsScreen() {
@@ -48,7 +48,7 @@ function Lists() {
       <NewList householdId={household?.id ?? null} householdName={household?.name} />
 
       {lists.isPending ? <Loading /> : null}
-      <ErrorText error={lists.error} />
+      {lists.data ? null : <ErrorText error={lists.error} />}
       {lists.data?.length === 0 ? (
         <ThemedText themeColor="textSecondary" style={styles.empty}>
           No lists yet. Create your first one above.
@@ -79,6 +79,7 @@ function Lists() {
 
 function NewList({ householdId, householdName }: { householdId: string | null; householdName?: string }) {
   const create = useCreateList();
+  const online = useIsOnline();
   const [name, setName] = useState('');
   const [shared, setShared] = useState(true);
 
@@ -106,7 +107,12 @@ function NewList({ householdId, householdName }: { householdId: string | null; h
         </View>
       ) : null}
       <ErrorText error={create.error} />
-      <Button title="Create list" onPress={submit} busy={create.isPending} disabled={!name.trim()} />
+      <Button
+        title={online ? 'Create list' : 'Create list (needs a connection)'}
+        onPress={submit}
+        busy={create.isPending}
+        disabled={!name.trim() || !online}
+      />
     </Card>
   );
 }

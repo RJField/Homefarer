@@ -1,10 +1,51 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import * as Crypto from 'expo-crypto';
+import * as Network from 'expo-network';
+import { useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
 
-import { api, type ListItem, type ShoppingList, type Sharing } from './api';
+import type { Unit } from '@homefarer/shared';
+
+import { api, type ListItem, type ShoppingList, type ShoppingListSummary, type Sharing } from './api';
+
+/**
+ * Data layer. Lists are cached on the device, so they open without a
+ * connection. Item edits made offline are queued, shown straight away, kept
+ * across app restarts and sent when the connection is back.
+ */
+
+const DAY = 24 * 60 * 60 * 1000;
 
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5_000, retry: 1 } },
+  defaultOptions: {
+    queries: { staleTime: 5_000, gcTime: 7 * DAY, retry: 1 },
+    mutations: { gcTime: 7 * DAY },
+  },
 });
+
+export const persister = createAsyncStoragePersister({ storage: AsyncStorage, key: 'homefarer-cache' });
+
+// Browsers report connectivity themselves; on phones ask expo-network.
+if (Platform.OS !== 'web') {
+  onlineManager.setEventListener((setOnline) => {
+    const sub = Network.addNetworkStateListener((state) => setOnline(state.isConnected !== false));
+    return () => sub.remove();
+  });
+  focusManager.setEventListener((setFocused) => {
+    const sub = AppState.addEventListener('change', (state) => setFocused(state === 'active'));
+    return () => sub.remove();
+  });
+}
 
 export const keys = {
   me: ['me'] as const,
@@ -15,12 +56,22 @@ export const keys = {
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
 
-/**
- * One list with its items. Refreshes every few seconds so changes from other
- * family members show up; live updates over a socket replace this later.
- */
+/** One list with its items. Live updates refresh it; a slow poll covers a dropped connection. */
 export const useList = (id: string) =>
-  useQuery({ queryKey: keys.list(id), queryFn: () => api.list(id), refetchInterval: 5_000 });
+  useQuery({ queryKey: keys.list(id), queryFn: () => api.list(id), refetchInterval: 30_000 });
+
+export function useIsOnline(): boolean {
+  return useSyncExternalStore(
+    (cb) => onlineManager.subscribe(cb),
+    () => onlineManager.isOnline(),
+    () => true,
+  );
+}
+
+/** Item edits waiting to reach the server. */
+export function usePendingEdits(): number {
+  return useMutationState({ filters: { mutationKey: ['item'], status: 'pending' } }).length;
+}
 
 export function useCreateList() {
   const qc = useQueryClient();
@@ -46,41 +97,95 @@ export function useSetSharing(listId: string) {
   });
 }
 
-export function useAddItem(listId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (item: Parameters<typeof api.addItem>[1]) => api.addItem(listId, item),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.lists }),
-  });
+// ---- Item edits: queued offline, replayed after restarts ----------------------------------
+//
+// Queued edits are stored without their functions, so each kind is registered
+// here by key. Every edit is safe to send twice: new items carry an id chosen
+// on the device, ticks send the wanted state rather than "toggle", and
+// deleting a missing item is not an error.
+
+type AddVars = { listId: string; item: { id: string; text: string; quantity: number | null; unit: Unit | null } };
+type TickVars = { listId: string; itemId: string; checked: boolean };
+type DeleteVars = { listId: string; itemId: string };
+
+function updateList(listId: string, change: (list: ShoppingList) => ShoppingList) {
+  const list = queryClient.getQueryData<ShoppingList>(keys.list(listId));
+  if (list) queryClient.setQueryData(keys.list(listId), change(list));
 }
 
-/** Ticking an item off updates the screen at once, before the server answers. */
-export function useToggleItem(listId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (item: ListItem) => api.updateItem(listId, item.id, { checked: !item.checked }),
-    onMutate: async (item) => {
-      await qc.cancelQueries({ queryKey: keys.list(listId) });
-      const previous = qc.getQueryData<ShoppingList>(keys.list(listId));
-      if (previous) {
-        qc.setQueryData<ShoppingList>(keys.list(listId), {
-          ...previous,
-          items: previous.items.map((i) => (i.id === item.id ? { ...i, checked: !i.checked } : i)),
-        });
-      }
-      return { previous };
-    },
-    onError: (_error, _item, context) => {
-      if (context?.previous) qc.setQueryData(keys.list(listId), context.previous);
-    },
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.lists }),
+function adjustOpenCount(listId: string, delta: number) {
+  const lists = queryClient.getQueryData<ShoppingListSummary[]>(keys.lists);
+  if (lists) {
+    queryClient.setQueryData(
+      keys.lists,
+      lists.map((l) => (l.id === listId ? { ...l, openItems: Math.max(0, l.openItems + delta) } : l)),
+    );
+  }
+}
+
+async function settle(listId: string) {
+  // Refetch only once the last queued edit for the list is through, so a refetch
+  // doesn't briefly undo edits still waiting.
+  const pending = queryClient.isMutating({
+    predicate: (m) => m.options.mutationKey?.[0] === 'item' && m.options.mutationKey?.[2] === listId,
   });
+  if (pending <= 1) {
+    await queryClient.invalidateQueries({ queryKey: keys.list(listId) });
+    await queryClient.invalidateQueries({ queryKey: keys.lists, exact: true });
+  }
+}
+
+queryClient.setMutationDefaults(['item', 'add'], {
+  mutationFn: ({ listId, item }: AddVars) => api.addItem(listId, item),
+  onMutate: async ({ listId, item }: AddVars) => {
+    await queryClient.cancelQueries({ queryKey: keys.list(listId) });
+    updateList(listId, (l) => ({ ...l, items: [...l.items, { ...item, checked: false, addedBy: null }] }));
+    adjustOpenCount(listId, 1);
+  },
+  onSettled: (_d, _e, { listId }: AddVars) => settle(listId),
+});
+
+queryClient.setMutationDefaults(['item', 'tick'], {
+  mutationFn: ({ listId, itemId, checked }: TickVars) => api.updateItem(listId, itemId, { checked }),
+  onMutate: async ({ listId, itemId, checked }: TickVars) => {
+    await queryClient.cancelQueries({ queryKey: keys.list(listId) });
+    updateList(listId, (l) => ({ ...l, items: l.items.map((i) => (i.id === itemId ? { ...i, checked } : i)) }));
+    adjustOpenCount(listId, checked ? -1 : 1);
+  },
+  onSettled: (_d, _e, { listId }: TickVars) => settle(listId),
+});
+
+queryClient.setMutationDefaults(['item', 'delete'], {
+  mutationFn: ({ listId, itemId }: DeleteVars) => api.deleteItem(listId, itemId),
+  onMutate: async ({ listId, itemId }: DeleteVars) => {
+    await queryClient.cancelQueries({ queryKey: keys.list(listId) });
+    const wasOpen = queryClient
+      .getQueryData<ShoppingList>(keys.list(listId))
+      ?.items.some((i) => i.id === itemId && !i.checked);
+    updateList(listId, (l) => ({ ...l, items: l.items.filter((i) => i.id !== itemId) }));
+    if (wasOpen) adjustOpenCount(listId, -1);
+  },
+  onSettled: (_d, _e, { listId }: DeleteVars) => settle(listId),
+});
+
+export function useAddItem(listId: string) {
+  const m = useMutation<ListItem, Error, AddVars>({ mutationKey: ['item', 'add', listId] });
+  return {
+    ...m,
+    add: (item: Omit<AddVars['item'], 'id'>) => m.mutate({ listId, item: { ...item, id: newId() } }),
+  };
+}
+
+export function useTickItem(listId: string) {
+  const m = useMutation<ListItem, Error, TickVars>({ mutationKey: ['item', 'tick', listId] });
+  return (item: ListItem) => m.mutate({ listId, itemId: item.id, checked: !item.checked });
 }
 
 export function useDeleteItem(listId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (itemId: string) => api.deleteItem(listId, itemId),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.lists }),
-  });
+  const m = useMutation<void, Error, DeleteVars>({ mutationKey: ['item', 'delete', listId] });
+  return (itemId: string) => m.mutate({ listId, itemId });
+}
+
+function newId(): string {
+  return Crypto.randomUUID();
 }

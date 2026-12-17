@@ -9,7 +9,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { Spacing } from '@/constants/theme';
 import type { Household } from '@/lib/api';
 import { authClient } from '@/lib/auth';
-import { keys, useMe } from '@/lib/queries';
+import { keys, persister, useMe } from '@/lib/queries';
 import { serverUrl } from '@/lib/server';
 import { RequireSession } from '@/lib/session';
 
@@ -152,7 +152,9 @@ function Account({ name, email }: { name: string; email: string }) {
         title="Sign out"
         onPress={async () => {
           await authClient.signOut();
+          // Nothing of this account stays on the device after signing out.
           qc.clear();
+          await persister.removeClient();
           router.replace('/sign-in');
         }}
       />

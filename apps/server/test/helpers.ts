@@ -6,6 +6,7 @@ import { member, organization } from "../src/db/schema";
 
 export interface TestUser {
   id: string;
+  cookie: string;
   request: (path: string, init?: { method?: string; body?: unknown }) => Promise<Response>;
 }
 
@@ -22,6 +23,7 @@ export async function signUp(name: string): Promise<TestUser> {
 
   return {
     id: body.user.id,
+    cookie,
     request: async (path, init = {}) =>
       app.request(path, {
         method: init.method ?? "GET",
