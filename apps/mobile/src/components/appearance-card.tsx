@@ -1,0 +1,92 @@
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Card, Chip } from '@/components/ui';
+import { Spacing, Themes, type ThemeName } from '@/constants/theme';
+import { useScheme, useTheme } from '@/hooks/use-theme';
+import { useAppearance, type Mode } from '@/lib/appearance';
+
+const MODES: { mode: Mode; label: string }[] = [
+  { mode: 'system', label: 'Match device' },
+  { mode: 'light', label: 'Light' },
+  { mode: 'dark', label: 'Dark' },
+];
+
+/** Pick the app's colour theme, and light or dark mode. Saved on this device. */
+export function AppearanceCard() {
+  const appearance = useAppearance();
+  const scheme = useScheme();
+  const theme = useTheme();
+
+  return (
+    <Card>
+      <ThemedText type="smallBold">Appearance</ThemedText>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Colour theme" style={styles.themes}>
+        {(Object.keys(Themes) as ThemeName[]).map((name) => {
+          const option = Themes[name];
+          const colors = option[scheme];
+          const selected = appearance.theme === name;
+          return (
+            <Pressable
+              key={name}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${option.name}. ${option.description}`}
+              onPress={() => appearance.setTheme(name)}
+              style={({ pressed }) => [
+                styles.theme,
+                {
+                  borderColor: selected ? theme.tint : theme.border,
+                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}>
+              <View style={[styles.swatches, { backgroundColor: colors.background, borderColor: theme.border }]}>
+                {[colors.tint, colors.secondary, colors.accent].map((c) => (
+                  <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
+                ))}
+              </View>
+              <View style={styles.flex}>
+                <ThemedText type="smallBold">{option.name}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {option.description}
+                </ThemedText>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Light or dark" style={styles.modes}>
+        {MODES.map(({ mode, label }) => (
+          <Chip key={mode} label={label} selected={appearance.mode === mode} onPress={() => appearance.setMode(mode)} />
+        ))}
+      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        Saved on this device only, so everyone in the household can pick their own.
+      </ThemedText>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  themes: { gap: Spacing.two },
+  theme: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    minHeight: 56,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderRadius: Spacing.three,
+  },
+  swatches: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+    padding: Spacing.one + 2,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  swatch: { width: 16, height: 16, borderRadius: 8 },
+  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+});
