@@ -1,7 +1,7 @@
 /**
  * Fills an empty Homefarer with a sample household to click around in:
- * three people, recipes, shopping lists, a week's meal plan, family events
- * and chats. Everything goes through the real API, so it follows the same
+ * three people, a dog and a cat with avatars, recipes, shopping lists, a
+ * week's meal plan, family events and chats. Everything goes through the real API, so it follows the same
  * rules as the app. Run once: `pnpm demo` (or, with Docker,
  * `docker compose exec server pnpm demo`).
  */
@@ -68,6 +68,29 @@ async function main() {
     await db.insert(member).values({ id: randomUUID(), organizationId: home.id, userId: ids.get(p.key)!, role: p.role, createdAt: new Date() });
   }
   const householdId = home.id;
+
+  // Avatars and pets. Alex keeps the default look, to show what a new member gets.
+  await call("robin", "PUT", "/api/me/avatar", {
+    kind: "adult",
+    colors: { base: "#E0A97E", hair: "#3B2A22", top: "#4F7CF0", bottom: "#2E3A59" },
+    hairStyle: "short",
+  });
+  await call("sam", "PUT", "/api/me/avatar", {
+    kind: "adult",
+    colors: { base: "#F2C6A0", hair: "#A0522D", top: "#E8865A", bottom: "#4A6FA5" },
+    hairStyle: "bun",
+  });
+  const biscuit = await call<{ id: string }>("robin", "POST", "/api/pets", { householdId, name: "Biscuit" });
+  await call("robin", "PUT", `/api/pets/${biscuit.id}/avatar`, {
+    kind: "dog",
+    dogShape: "doberman",
+    colors: { base: "#26211F", hair: "#B5652A", top: "#E2524A", bottom: "#2E3A59" },
+  });
+  const pepper = await call<{ id: string }>("sam", "POST", "/api/pets", { householdId, name: "Pepper" });
+  await call("sam", "PUT", `/api/pets/${pepper.id}/avatar`, {
+    kind: "cat",
+    colors: { base: "#E9A15B", hair: "#FFFFFF", top: "#6DAA6B", bottom: "#2E3A59" },
+  });
 
   // Recipes, with mise en place first.
   const shared = { householdId, visibility: "household" };

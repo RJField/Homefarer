@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  AVATAR_KINDS,
+  AVATAR_MOODS,
+  AVATAR_POSES,
+  avatarColorSlots,
+  avatarSchema,
+  avatarShapes,
+  avatarSvg,
+  defaultAvatar,
+  type AvatarNode,
+} from "../src/avatar";
+
+function flatten(nodes: AvatarNode[]): AvatarNode[] {
+  return nodes.flatMap((n) => (n.tag === "g" ? flatten(n.children) : [n]));
+}
+
+describe("avatar schema", () => {
+  it("accepts a full avatar and fills in defaults", () => {
+    const parsed = avatarSchema.parse({ kind: "dog", colors: { base: "#26211F", hair: "#B8692E", top: "#E2524A", bottom: "#000000" }, dogShape: "doberman" });
+    expect(parsed).toMatchObject({ version: 1, kind: "dog", dogShape: "doberman", hairStyle: "short" });
+  });
+
+  it("rejects anything that isn't a plain hex color, so nothing odd ends up in SVG", () => {
+    const bad = ["red", "#fff", "#12345G", 'url(#x)"', "#123456; fill:red"];
+    for (const base of bad) {
+      expect(avatarSchema.safeParse({ kind: "adult", colors: { base, hair: "#000000", top: "#000000", bottom: "#000000" } }).success).toBe(false);
+    }
+  });
+
+  it("rejects unknown kinds and styles", () => {
+    const colors = { base: "#000000", hair: "#000000", top: "#000000", bottom: "#000000" };
+    expect(avatarSchema.safeParse({ kind: "fish", colors }).success).toBe(false);
+    expect(avatarSchema.safeParse({ kind: "adult", colors, hairStyle: "mohawk" }).success).toBe(false);
+  });
+});
+
+describe("default avatars", () => {
+  it("are steady for the same id and valid", () => {
+    for (const kind of AVATAR_KINDS) {
+      const a = defaultAvatar(kind, "user-123");
+      expect(defaultAvatar(kind, "user-123")).toEqual(a);
+      expect(avatarSchema.parse(a)).toEqual(a);
+    }
+  });
+
+  it("vary between people", () => {
+    const looks = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((id) => JSON.stringify(defaultAvatar("adult", id).colors)));
+    expect(looks.size).toBeGreaterThan(4);
+  });
+});
+
+describe("drawing", () => {
+  it("draws every kind, mood and pose", () => {
+    for (const kind of AVATAR_KINDS) {
+      for (const dogShape of ["classic", "doberman"] as const) {
+        for (const mood of AVATAR_MOODS) {
+          for (const pose of AVATAR_POSES) {
+            const shapes = flatten(avatarShapes({ ...defaultAvatar(kind, "x"), dogShape }, { mood, pose }));
+            expect(shapes.length).toBeGreaterThan(5);
+            for (const s of shapes) if (s.tag === "path") expect(s.d).toMatch(/^M/);
+          }
+        }
+      }
+    }
+  });
+
+  it("uses the picked colors", () => {
+    const a = { ...defaultAvatar("adult", "x"), colors: { base: "#111111", hair: "#222222", top: "#333333", bottom: "#444444" } };
+    const fills = flatten(avatarShapes(a)).map((s) => (s.tag === "g" ? undefined : s.fill));
+    for (const c of ["#111111", "#222222", "#333333", "#444444"]) expect(fills).toContain(c);
+  });
+
+  it("draws hair only when there is some", () => {
+    const bald = { ...defaultAvatar("adult", "x"), hairStyle: "none" as const };
+    expect(flatten(avatarShapes(bald)).map((s) => (s.tag === "g" ? undefined : s.fill))).not.toContain(bald.colors.hair);
+  });
+
+  it("gives dark pets light eyes", () => {
+    const black = { ...defaultAvatar("cat", "x"), colors: { base: "#111111", hair: "#333333", top: "#E2524A", bottom: "#000000" } };
+    const strokes = flatten(avatarShapes(black, { mood: "joy" })).map((s) => (s.tag === "path" ? s.stroke : undefined));
+    expect(strokes).toContain("#F4EFE8");
+  });
+
+  it("shows only the color slots a kind uses", () => {
+    expect(avatarColorSlots("adult").map((s) => s.label)).toEqual(["Skin", "Hair", "Top", "Bottom"]);
+    expect(avatarColorSlots("dog").map((s) => s.label)).toEqual(["Coat", "Markings", "Collar"]);
+  });
+
+  it("makes a standalone SVG with a label", () => {
+    const svg = avatarSvg(defaultAvatar("cat", "x"), { size: 64, label: 'Miso "the cat"' });
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 120 120" width="64" height="64"/);
+    expect(svg).toContain('aria-label="Miso &#34;the cat&#34;"');
+  });
+});

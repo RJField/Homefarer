@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
+import type { Avatar } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -405,7 +406,19 @@ export const householdPet = pgTable(
     householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    /** Picked by an adult in the household; null until then (the app draws a default). */
+    avatar: jsonb("avatar").$type<Avatar>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("household_pet_household_idx").on(t.householdId)],
 );
+
+/**
+ * Each person's avatar: one per person, shown in every household they're in.
+ * Only they change it; everyone they share a household with sees it.
+ */
+export const userAvatar = pgTable("user_avatar", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  avatar: jsonb("avatar").$type<Avatar>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,5 +1,5 @@
 {
-  "id": "b2c57541-13f1-4835-a412-275c8c77ae13",
+  "id": "4d2d8865-e150-49b7-ab7e-01a3ca5884fb",
   "prevId": "78709bf1-01b2-43a4-8d35-d68b56813c0b",
   "version": "7",
   "dialect": "postgresql",
@@ -1608,6 +1608,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "avatar": {
+          "name": "avatar",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1842,151 +1848,6 @@
         "list_item_added_by_user_id_fk": {
           "name": "list_item_added_by_user_id_fk",
           "tableFrom": "list_item",
-          "tableTo": "user",
-          "columnsFrom": [
-            "added_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.list_item_contribution": {
-      "name": "list_item_contribution",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "list_item_id": {
-          "name": "list_item_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "list_item_source",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "recipe_id": {
-          "name": "recipe_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_plan_entry_id": {
-          "name": "meal_plan_entry_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unit": {
-          "name": "unit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "list_item_contribution_item_idx": {
-          "name": "list_item_contribution_item_idx",
-          "columns": [
-            {
-              "expression": "list_item_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "list_item_contribution_list_item_id_list_item_id_fk": {
-          "name": "list_item_contribution_list_item_id_list_item_id_fk",
-          "tableFrom": "list_item_contribution",
-          "tableTo": "list_item",
-          "columnsFrom": [
-            "list_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "list_item_contribution_recipe_id_recipe_id_fk": {
-          "name": "list_item_contribution_recipe_id_recipe_id_fk",
-          "tableFrom": "list_item_contribution",
-          "tableTo": "recipe",
-          "columnsFrom": [
-            "recipe_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "list_item_contribution_meal_plan_entry_id_meal_plan_entry_id_fk": {
-          "name": "list_item_contribution_meal_plan_entry_id_meal_plan_entry_id_fk",
-          "tableFrom": "list_item_contribution",
-          "tableTo": "meal_plan_entry",
-          "columnsFrom": [
-            "meal_plan_entry_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "list_item_contribution_added_by_user_id_fk": {
-          "name": "list_item_contribution_added_by_user_id_fk",
-          "tableFrom": "list_item_contribution",
           "tableTo": "user",
           "columnsFrom": [
             "added_by"
@@ -3034,6 +2895,52 @@
           "tableTo": "organization",
           "columnsFrom": [
             "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_avatar": {
+      "name": "user_avatar",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "avatar": {
+          "name": "avatar",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "user_avatar_user_id_user_id_fk": {
+          "name": "user_avatar_user_id_user_id_fk",
+          "tableFrom": "user_avatar",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
           ],
           "columnsTo": [
             "id"

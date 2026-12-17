@@ -1,4 +1,5 @@
 import type {
+  Avatar,
   CreateListItem,
   CreateChat,
   CreateMeal,
@@ -215,12 +216,15 @@ export interface HouseholdMember {
   userId: string;
   name: string;
   role: Role;
+  /** Their own avatar, or null until they make one. */
+  avatar: Avatar | null;
 }
 
-/** A pet: just a name, no account. */
+/** A pet: a name and an avatar, no account. */
 export interface HouseholdPet {
   id: string;
   name: string;
+  avatar: Avatar | null;
 }
 
 export interface Household {
@@ -232,7 +236,7 @@ export interface Household {
 }
 
 export interface Me {
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; email: string; avatar: Avatar | null };
   households: Household[];
   /** Whether the server has an AI set up, for features such as tag ideas. */
   ai: boolean;
@@ -317,6 +321,9 @@ export const api = {
   addPet: (householdId: string, name: string) =>
     request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
   removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),
+  setMyAvatar: (avatar: Avatar) => request<{ avatar: Avatar }>('/api/me/avatar', { method: 'PUT', body: avatar }),
+  setPetAvatar: (id: string, avatar: Avatar) =>
+    request<{ avatar: Avatar }>(`/api/pets/${id}/avatar`, { method: 'PUT', body: avatar }),
   removeMember: (householdId: string, userId: string) =>
     request<void>(`/api/household/${householdId}/members/${userId}`, { method: 'DELETE' }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
