@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createChatSchema, sendChatMessageSchema } from "@homefarer/shared";
 import { and, asc, count, desc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -9,6 +10,7 @@ import type { Db } from "../db";
 import { chat, chatMember, chatMessage, chatRead, member, organization, recipe, shoppingList, user } from "../db/schema";
 import { notify } from "../live";
 import { pushTo } from "../push";
+import { proposalView } from "./meal-proposals";
 
 type Chat = typeof chat.$inferSelect;
 type Viewer = AppEnv["Variables"]["viewer"];
@@ -53,8 +55,12 @@ async function loadChat(db: Db, viewer: Viewer, id: string): Promise<Chat | null
 }
 
 /** What a shared recipe or list looks like to this viewer: its title only if they may open it. */
-async function attachmentView(db: Db, viewer: Viewer, a: { type: "recipe" | "list"; id: string } | null) {
+async function attachmentView(db: Db, viewer: Viewer, a: { type: "recipe" | "list" | "meal_proposal"; id: string } | null) {
   if (!a) return null;
+  if (a.type === "meal_proposal") {
+    const proposal = await proposalView(db, viewer, a.id);
+    return proposal ? { ...a, title: proposal.title, visible: true, proposal } : { ...a, title: null, visible: false };
+  }
   if (a.type === "recipe") {
     const r = await db.query.recipe.findFirst({ where: eq(recipe.id, a.id) });
     const ok = r && (await loadAccess(db, viewer, "recipe", r)).view;
@@ -123,6 +129,36 @@ async function pushNewMessage(db: Db, authorId: string, c: Chat) {
         },
       })),
   );
+}
+
+/**
+ * Posts in the household chat as the signed-in person, for things the app
+ * shares on their behalf, such as a meal suggestion.
+ */
+export async function postToHouseholdChat(
+  db: Db,
+  viewer: Viewer,
+  householdId: string,
+  message: { body: string; attachment: { type: "recipe" | "list" | "meal_proposal"; id: string } },
+): Promise<string> {
+  const ch = await householdChat(db, householdId);
+  const [row] = await db
+    .insert(chatMessage)
+    .values({ id: randomUUID(), chatId: ch.id, authorId: viewer.userId, body: message.body, attachment: message.attachment })
+    .returning();
+  await db.update(chat).set({ lastMessageAt: row!.createdAt }).where(eq(chat.id, ch.id));
+  await db
+    .insert(chatRead)
+    .values({ chatId: ch.id, userId: viewer.userId, readAt: row!.createdAt })
+    .onConflictDoUpdate({ target: [chatRead.chatId, chatRead.userId], set: { readAt: row!.createdAt } });
+  await tell(db, ch);
+  await pushNewMessage(db, viewer.userId, ch);
+  return ch.id;
+}
+
+/** Tells everyone in the household chat to reload it, such as after a vote. */
+export async function refreshHouseholdChat(db: Db, householdId: string) {
+  await tell(db, await householdChat(db, householdId));
 }
 
 export const chats = new Hono<AppEnv>()

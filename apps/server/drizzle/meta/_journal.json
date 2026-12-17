@@ -92,6 +92,20 @@
       "when": 1797535631304,
       "tag": "0012_web_push_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797537507681,
+      "tag": "0013_meal_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797537508377,
+      "tag": "0014_meal_proposals_rls",
+      "breakpoints": true
     }
   ]
 }

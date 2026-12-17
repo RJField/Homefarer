@@ -3,6 +3,7 @@ import { Link, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { MealProposalCard } from '@/components/meal-proposal-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, ErrorText, Loading, Screen, TextField } from '@/components/ui';
@@ -72,7 +73,7 @@ function Chat() {
         </ThemedText>
       ) : null}
       {chat.data.messages.map((m) => (
-        <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} showName={chat.data.kind !== 'direct'} />
+        <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} showName={chat.data.kind !== 'direct'} chatId={id} />
       ))}
       <Card>
         <TextField placeholder="Message" value={text} onChangeText={setText} onSubmitEditing={submit} multiline />
@@ -86,10 +87,18 @@ function Chat() {
   );
 }
 
-function Bubble({ message, mine, showName }: { message: ChatMessage; mine: boolean; showName: boolean }) {
+function Bubble({ message, mine, showName, chatId }: { message: ChatMessage; mine: boolean; showName: boolean; chatId: string }) {
   const theme = useTheme();
   const color = mine ? { color: theme.onTint } : undefined;
   const a = message.attachment;
+  // A meal suggestion is a card of its own, with votes and the decision.
+  if (a?.type === 'meal_proposal' && a.proposal) {
+    return (
+      <View style={[styles.row, mine && styles.mine]}>
+        <MealProposalCard proposal={a.proposal} chatId={chatId} />
+      </View>
+    );
+  }
   return (
     <View style={[styles.row, mine && styles.mine]}>
       <ThemedView type={mine ? undefined : 'backgroundElement'} style={[styles.bubble, mine && { backgroundColor: theme.tint }]}>
@@ -113,7 +122,7 @@ function Bubble({ message, mine, showName }: { message: ChatMessage; mine: boole
             </Link>
           ) : (
             <ThemedText type="small" themeColor="textSecondary">
-              Shared a {a.type === 'recipe' ? 'recipe' : 'list'} you can&apos;t open.
+              {a.type === 'meal_proposal' ? 'A meal suggestion' : `Shared a ${a.type === 'recipe' ? 'recipe' : 'list'} you can't open.`}
             </ThemedText>
           )
         ) : null}
