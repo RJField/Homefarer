@@ -3,7 +3,9 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
+import { View } from 'react-native';
 
+import { AppTabBar } from '@/components/app-tab-bar';
 import { useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
 import { authClient } from '@/lib/auth';
@@ -65,22 +67,26 @@ function Root() {
       <Live />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <ThemeProvider value={navigationTheme}>
-        <Stack screenOptions={{ headerShadowVisible: false }}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
-          <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />
-          <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
-          <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
-          <Stack.Screen name="recipes/edit" options={{ title: 'Check the recipe' }} />
-          <Stack.Screen name="chats/[id]" options={{ title: 'Chat' }} />
-          <Stack.Screen name="chats/new" options={{ title: 'New chat' }} />
-          <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
-          <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
-          <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
-          <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
-          <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
-          <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
-          <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
-        </Stack>
+        <View style={{ flex: 1 }}>
+          <Stack screenOptions={{ headerShadowVisible: false }}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
+            <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />
+            <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
+            <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
+            <Stack.Screen name="recipes/edit" options={{ title: 'Check the recipe' }} />
+            <Stack.Screen name="chats/[id]" options={{ title: 'Chat' }} />
+            <Stack.Screen name="chats/new" options={{ title: 'New chat' }} />
+            <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
+            <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
+            <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
+            <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
+            <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
+            <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
+            <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
+          </Stack>
+        </View>
+        {/* The main menu stays under every screen, not just the five tabs. */}
+        <AppTabBar />
       </ThemeProvider>
     </PersistQueryClientProvider>
   );
