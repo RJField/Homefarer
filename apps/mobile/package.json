@@ -1,6 +1,7 @@
 {
   "name": "@homefarer/mobile",
   "version": "0.1.0",
+  "license": "AGPL-3.0-only",
   "main": "expo-router/entry",
   "dependencies": {
     "@better-auth/expo": "^1.7.30",

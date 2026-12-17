@@ -45,6 +45,8 @@ export interface SignInOptions {
   google: boolean;
   /** The server can send email: invites are emailed and "Forgot password?" works. */
   email: boolean;
+  /** Where this server's source code is (AGPL). */
+  sourceUrl?: string;
   apple: boolean;
 }
 

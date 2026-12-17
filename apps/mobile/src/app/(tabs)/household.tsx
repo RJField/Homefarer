@@ -2,7 +2,7 @@ import type { Role } from '@homefarer/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { CalendarCard } from '@/components/calendar-card';
 import { NotificationsCard } from '@/components/notifications-card';
@@ -157,6 +157,8 @@ function Invite({ household }: { household: Household }) {
 
 function Account({ name, email }: { name: string; email: string }) {
   const qc = useQueryClient();
+  const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
+  const source = options.data?.sourceUrl;
   return (
     <Card>
       <ThemedText type="small" themeColor="textSecondary">
@@ -175,6 +177,14 @@ function Account({ name, email }: { name: string; email: string }) {
           router.replace('/sign-in');
         }}
       />
+      {source ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Homefarer is free software under the AGPL-3.0.{' '}
+          <ThemedText type="small" style={styles.linkText} onPress={() => Linking.openURL(source)}>
+            Source code
+          </ThemedText>
+        </ThemedText>
+      ) : null}
     </Card>
   );
 }
@@ -184,4 +194,5 @@ const styles = StyleSheet.create({
   member: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   link: { gap: Spacing.one },
+  linkText: { textDecorationLine: 'underline' },
 });

@@ -47,6 +47,7 @@ export const signInOptions = {
   passkey: true,
   google: Boolean(google),
   apple: Boolean(apple),
+  sourceUrl: env.SOURCE_URL,
   get email() {
     return mailEnabled();
   },
