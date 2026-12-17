@@ -333,3 +333,9 @@ export function avatarSvg(a: Avatar, options: AvatarPoseOptions & { size?: numbe
   const label = options.label ? ` role="img" aria-label="${esc(options.label)}"` : ` aria-hidden="true"`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${AVATAR_VIEWBOX}" width="${size}" height="${size}" stroke-linecap="round" stroke-linejoin="round"${label}>${avatarShapes(a, options).map(nodeToSvg).join("")}</svg>`;
 }
+
+/** Any shape tree (an avatar, a scene, a recipe header) as a standalone SVG document. */
+export function shapesSvg(nodes: AvatarNode[], width: number, height: number, label?: string): string {
+  const a11y = label ? ` role="img" aria-label="${esc(label)}"` : ` aria-hidden="true"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" stroke-linecap="round" stroke-linejoin="round"${a11y}>${nodes.map(nodeToSvg).join("")}</svg>`;
+}

@@ -1,10 +1,11 @@
-import { formatIngredient, MEAL_SLOTS, type MealSlot, type Visibility } from '@homefarer/shared';
+import { formatIngredient, householdCast, MEAL_SLOTS, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { RecipeHeader } from '@/components/recipe-header';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
@@ -46,22 +47,31 @@ function RecipeDetail() {
   const isOwner = r.ownerId === me.data?.user.id;
   const household = me.data?.households.find((h) => h.id === r.householdId) ?? me.data?.households[0];
   const canManage = isOwner || (r.visibility === 'household' && household?.role !== 'child');
+  const ingredientNames = r.ingredients.map((i) => i.name);
+  const cast = household
+    ? householdCast(household.members, household.pets)
+    : me.data
+      ? householdCast([{ userId: me.data.user.id, name: me.data.user.name, avatar: me.data.user.avatar }])
+      : [];
 
   return (
     <Screen>
       <Stack.Screen options={{ title: r.title }} />
-      {r.imageUrl ? <Image source={{ uri: r.imageUrl }} style={styles.image} contentFit="cover" /> : null}
-      <View style={styles.gapSmall}>
-        <ThemedText type="subtitle" style={styles.title}>
-          {r.title}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {[minutesLabel(r), r.prepMinutes ? `prep ${r.prepMinutes} min` : null, r.tags.slice(0, 4).join(', ') || null]
+      <RecipeHeader
+        recipeId={r.id}
+        title={r.title}
+        kicker={[household?.name, r.tags[0]].filter(Boolean).join(' · ') || null}
+        facts={
+          [minutesLabel(r), r.prepMinutes ? `prep ${r.prepMinutes} min` : null, r.tags.slice(0, 4).join(', ') || null]
             .filter(Boolean)
-            .join(' · ')}
-        </ThemedText>
-        {r.description ? <ThemedText>{r.description}</ThemedText> : null}
-      </View>
+            .join(' · ') || null
+        }
+        ingredients={ingredientNames}
+        cast={cast}
+        cookId={r.ownerId}
+      />
+      {r.imageUrl ? <Image source={{ uri: r.imageUrl }} style={styles.image} contentFit="cover" /> : null}
+      {r.description ? <ThemedText>{r.description}</ThemedText> : null}
 
       <Card>
         <View style={styles.servingsRow}>
@@ -306,8 +316,6 @@ function DeleteRecipe({ id }: { id: string }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: Spacing.two },
-  gapSmall: { gap: Spacing.one },
-  title: { fontSize: 28, lineHeight: 34 },
   image: { width: '100%', aspectRatio: 16 / 9, borderRadius: Spacing.three },
   servingsRow: { flexDirection: 'row', alignItems: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

@@ -58,7 +58,8 @@ export function AvatarView({
   );
 }
 
-function Shape({ node }: { node: AvatarNode }) {
+/** One node of a shared shape tree (avatars, recipe header art). */
+export function Shape({ node }: { node: AvatarNode }) {
   switch (node.tag) {
     case 'g':
       return (
