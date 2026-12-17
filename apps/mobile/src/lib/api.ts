@@ -234,6 +234,8 @@ export interface Household {
 export interface Me {
   user: { id: string; name: string; email: string };
   households: Household[];
+  /** Whether the server has an AI set up, for features such as tag ideas. */
+  ai: boolean;
 }
 
 export interface ShoppingListSummary {
@@ -334,6 +336,14 @@ export const api = {
   createRecipe: (body: Partial<RecipeInput> & { title: string }) =>
     request<Recipe>('/api/recipes', { method: 'POST', body }),
   updateRecipe: (id: string, body: RecipeDraft) => request<Recipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
+  suggestTags: (body: {
+    title: string;
+    ingredients: string[];
+    steps: string[];
+    prepMinutes: number | null;
+    cookMinutes: number | null;
+    tags: string[];
+  }) => request<{ tags: string[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/suggest-tags', { method: 'POST', body }),
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),

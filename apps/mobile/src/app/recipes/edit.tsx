@@ -1,7 +1,7 @@
-import { buildMiseEnPlace, type RecipeDraft } from '@homefarer/shared';
+import { buildMiseEnPlace, MAX_TAG_SUGGESTIONS, normalizeTag, suggestTags, type RecipeDraft } from '@homefarer/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -67,7 +67,7 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
       // Never save a recipe without its mise en place.
       prepSteps: linesToList(mise).length ? linesToList(mise) : buildMiseEnPlace(parsed),
       steps: linesToList(steps),
-      tags: tags.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean),
+      tags: splitTags(tags),
       sourceUrl: start.sourceUrl,
       imageUrl: start.imageUrl,
     };
@@ -111,6 +111,18 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
           </View>
         </View>
         <TextField label="Tags, separated by commas" value={tags} onChangeText={setTags} />
+        <TagIdeas
+          title={title}
+          ingredients={ingredients}
+          mise={mise}
+          steps={steps}
+          prep={prep}
+          cook={cook}
+          tags={tags}
+          ai={me.data?.ai ?? false}
+          askAiNow={Boolean(start.title)}
+          onAdd={(tag) => setTags((t) => (t.trim() ? `${t.trim().replace(/,$/, '')}, ${tag}` : tag))}
+        />
       </Card>
 
       <Card>
@@ -154,7 +166,108 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
   );
 }
 
+const splitTags = (text: string) => [...new Set(text.split(',').map(normalizeTag).filter(Boolean))];
+
+/**
+ * Tag ideas under the tags field. The rules run here as the recipe changes;
+ * with AI on, the server's ideas are asked for once (and again on request)
+ * and shown first. Tapping one adds it to the tags.
+ */
+function TagIdeas(props: {
+  title: string;
+  ingredients: string;
+  mise: string;
+  steps: string;
+  prep: string;
+  cook: string;
+  tags: string;
+  ai: boolean;
+  /** Ask the AI straight away, for an imported or existing recipe that already has its text. */
+  askAiNow: boolean;
+  onAdd: (tag: string) => void;
+}) {
+  const { title, ingredients, mise, steps, prep, cook, tags, ai, askAiNow, onAdd } = props;
+  const [fromAi, setFromAi] = useState<string[]>([]);
+  const [asking, setAsking] = useState(false);
+  const [aiFailed, setAiFailed] = useState(false);
+  const asked = useRef(false);
+
+  const recipe = useMemo(
+    () => ({
+      title: title.trim(),
+      ingredients: textToIngredients(ingredients).map((i) => i.name),
+      steps: [...linesToList(mise), ...linesToList(steps)],
+      prepMinutes: parseInt(prep, 10) || null,
+      cookMinutes: parseInt(cook, 10) || null,
+    }),
+    [title, ingredients, mise, steps, prep, cook],
+  );
+  const have = useMemo(() => splitTags(tags), [tags]);
+  const ideas = useMemo(() => {
+    const ruled = suggestTags(recipe, have);
+    return [...new Set([...fromAi, ...ruled])].filter((t) => !have.includes(t)).slice(0, MAX_TAG_SUGGESTIONS);
+  }, [recipe, have, fromAi]);
+
+  async function askAi() {
+    asked.current = true;
+    setAsking(true);
+    setAiFailed(false);
+    try {
+      const answer = await api.suggestTags({ ...recipe, tags: have });
+      if (answer.suggestedWith === 'ai') setFromAi(answer.tags);
+      else setAiFailed(true);
+    } catch {
+      setAiFailed(true);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  useEffect(() => {
+    if (ai && askAiNow && !asked.current) void askAi();
+    // Only once, when we learn the server has an AI; askAi is left out on purpose.
+  }, [ai, askAiNow]);
+
+  if (ideas.length === 0 && !ai) return null;
+  return (
+    <View style={styles.ideas}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {ideas.length > 0 ? 'Suggested tags, tap to add' : 'No tag ideas yet'}
+      </ThemedText>
+      {ideas.length > 0 ? (
+        <View style={styles.chips}>
+          {ideas.map((tag) => (
+            <Chip
+              key={tag}
+              label={`+ ${tag}`}
+              accessibilityLabel={`Add tag ${tag}`}
+              role="button"
+              selected={false}
+              onPress={() => onAdd(tag)}
+            />
+          ))}
+        </View>
+      ) : null}
+      {ai ? (
+        <Button
+          kind="secondary"
+          title={fromAi.length > 0 ? 'Ask AI again' : 'Ask AI for tag ideas'}
+          onPress={askAi}
+          busy={asking}
+          disabled={!title.trim()}
+        />
+      ) : null}
+      {aiFailed ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          The AI couldn&apos;t suggest tags just now. These come from simple rules.
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  ideas: { gap: Spacing.two },
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: Spacing.two },
   area: { minHeight: 140, paddingVertical: Spacing.two, textAlignVertical: 'top' },

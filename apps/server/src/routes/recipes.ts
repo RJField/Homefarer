@@ -1,5 +1,6 @@
 import {
-  addRecipeToListSchema, recipeInputSchema, visibilitySchema, type RecipeDraft,
+  addRecipeToListSchema, MAX_TAG_SUGGESTIONS, normalizeTag, recipeInputSchema, suggestTags, visibilitySchema,
+  type RecipeDraft,
 } from "@homefarer/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
@@ -18,6 +19,7 @@ import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
 import { structureRecipe, toDraft } from "../ai/recipe-format";
 import { addIngredientsToList } from "../lists/add-ingredients";
+import { aiTagSuggestions } from "../ai/recipe-tags";
 
 const ITEM_TYPE = "recipe";
 
@@ -28,6 +30,19 @@ const shareSchema = z
     sharedWith: z.array(z.string()).default([]),
   })
   .refine((s) => s.visibility === "private" || s.householdId !== null, { message: "Sharing needs a household" });
+
+/** The recipe as it stands on the check screen, unsaved, for tag ideas. */
+const suggestTagsSchema = z.object({
+  title: z.string().trim().max(200).default(""),
+  ingredients: z.array(z.string().trim().max(400)).max(200).default([]),
+  steps: z.array(z.string().trim().max(4000)).max(300).default([]),
+  prepMinutes: z.number().int().nonnegative().max(10_000).nullable().default(null),
+  cookMinutes: z.number().int().nonnegative().max(10_000).nullable().default(null),
+  tags: z.array(z.string().trim().max(50)).max(30).default([]),
+});
+
+/** Most of the family's own tags shown to the AI, so it reuses their words. */
+const MAX_KNOWN_TAGS = 80;
 
 async function parse<T extends z.ZodType>(schema: T, req: Request): Promise<z.infer<T> | z.ZodError> {
   const body = await req.json().catch(() => undefined);
@@ -144,6 +159,35 @@ export const recipes = new Hono<AppEnv>()
       return c.json({ error: "No recipe found in that PDF. Try typing it in instead." }, 422);
     }
     return c.json(result);
+  })
+
+  /**
+   * Tag ideas for a recipe that's being checked or edited. The rules always
+   * give some; when an AI is set up its ideas come first, in the family's own
+   * words where it can. Nothing is saved.
+   */
+  .post("/suggest-tags", async (c) => {
+    const { db, viewer } = c.var;
+    const input = await parse(suggestTagsSchema, c.req.raw);
+    if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
+    const recipeText = { ...input, ingredients: input.ingredients.filter(Boolean), steps: input.steps.filter(Boolean) };
+    const ruled = suggestTags(recipeText, input.tags);
+    const ai = currentAi();
+    const size = input.title.length + recipeText.ingredients.join("").length + recipeText.steps.join("").length;
+    if (!ai || !input.title || size > MAX_RECIPE_TEXT) return c.json({ tags: ruled, suggestedWith: "rules" as const });
+
+    const rows = await db.select({ tags: recipe.tags }).from(recipe).where(visibleTo(db, viewer, ITEM_TYPE, recipe));
+    const counts = new Map<string, number>();
+    for (const t of rows.flatMap((r) => r.tags).map(normalizeTag)) counts.set(t, (counts.get(t) ?? 0) + 1);
+    const known = [...counts].sort((a, b) => b[1] - a[1]).slice(0, MAX_KNOWN_TAGS).map(([t]) => t);
+    try {
+      const fromAi = await aiTagSuggestions(ai, recipeText, known);
+      const tags = [...new Set([...fromAi, ...ruled])].slice(0, MAX_TAG_SUGGESTIONS);
+      return c.json({ tags, suggestedWith: "ai" as const });
+    } catch (e) {
+      if (!(e instanceof AiUnavailable)) console.error(`AI (${ai.name}) failed suggesting tags:`, e);
+      return c.json({ tags: ruled, suggestedWith: "rules" as const });
+    }
   })
 
   .post("/", async (c) => {
