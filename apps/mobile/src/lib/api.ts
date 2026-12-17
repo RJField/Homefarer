@@ -7,6 +7,8 @@ import type {
   UpdateMeal,
   CreateShoppingList,
   CreateShareLink,
+  CreateEvent,
+  UpdateEvent,
   RecipeDraft,
   RecipeIngredient,
   RecipeInput,
@@ -90,6 +92,22 @@ export interface Meal {
   listedAt: string | null;
   listId: string | null;
   ownerId: string;
+}
+
+export interface FamilyEvent {
+  id: string;
+  title: string;
+  day: string;
+  endDay: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
+  notes: string | null;
+  visibility: Visibility;
+  sharedWith: string[];
+  ownerId: string;
+  canEdit: boolean;
+  canManage: boolean;
 }
 
 export interface ShareLink {
@@ -293,6 +311,11 @@ export const api = {
   /** Address of the cookbook zip: all recipes, or the ones picked. */
   cookbookPath: (ids?: string[]) => `/api/recipes/export${ids?.length ? `?ids=${ids.join(',')}` : ''}`,
   cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
+  events: (from: string, to: string) => request<FamilyEvent[]>(`/api/events?from=${from}&to=${to}`),
+  event: (id: string) => request<FamilyEvent>(`/api/events/${id}`),
+  createEvent: (body: CreateEvent) => request<FamilyEvent>('/api/events', { method: 'POST', body }),
+  updateEvent: (id: string, body: UpdateEvent) => request<FamilyEvent>(`/api/events/${id}`, { method: 'PATCH', body }),
+  removeEvent: (id: string) => request<void>(`/api/events/${id}`, { method: 'DELETE' }),
   shareLinks: (type: 'recipe' | 'list', id: string) =>
     request<ShareLink[]>(`/api/shares?type=${type}&id=${encodeURIComponent(id)}`),
   createShareLink: (body: CreateShareLink) =>

@@ -42,3 +42,12 @@ export function longDay(day: string): string {
 }
 
 export const SLOT_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' } as const;
+
+/** "All day", "17:00", or "17:00 to 18:00"; multi-day events say until when. */
+export function eventTimeLabel(e: { day: string; endDay: string | null; startTime: string | null; endTime: string | null }): string {
+  if (!e.startTime) {
+    if (!e.endDay || e.endDay === e.day) return 'All day';
+    return `All day, until ${fromDay(e.endDay).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  }
+  return e.endTime ? `${e.startTime} to ${e.endTime}` : e.startTime;
+}

@@ -11,7 +11,7 @@ import { today } from '@/lib/dates';
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
- * Google Calendar: puts the meal plan in a "Homefarer meals" calendar in the
+ * Google Calendar: puts the meal plan and family events in a "Homefarer" calendar in the
  * person's own Google account. Google only lets the app see calendars it made.
  */
 export function CalendarCard() {
@@ -58,7 +58,7 @@ export function CalendarCard() {
       ) : s.connected ? (
         <>
           <ThemedText type="small" themeColor="textSecondary">
-            The meal plan is in &quot;Homefarer meals&quot; in your Google Calendar ({times}).
+            The meal plan ({times}) and the family events you can see are in the Homefarer calendar in your Google Calendar.
           </ThemedText>
           {s.lastError ? <ErrorText error={new Error(`Last update failed: ${s.lastError}`)} /> : null}
           <Button kind="secondary" title="Disconnect and remove the calendar" onPress={() => disable.mutate()} busy={disable.isPending} />
@@ -66,7 +66,7 @@ export function CalendarCard() {
       ) : (
         <>
           <ThemedText type="small" themeColor="textSecondary">
-            Adds a &quot;Homefarer meals&quot; calendar to your Google account with the meal plan. Homefarer can only see and
+            Adds a &quot;Homefarer&quot; calendar to your Google account with the meal plan and the family events you can see. Homefarer can only see and
             change calendars it made itself, never your own.
           </ThemedText>
           {params.calendar === 'failed' ? <ErrorText error={new Error("Google didn't give access. Try again.")} /> : null}

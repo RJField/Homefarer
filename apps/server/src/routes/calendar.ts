@@ -38,7 +38,7 @@ export const calendar = new Hono<AppEnv>()
   /**
    * Turns the meal calendar on, once the person has given access through
    * Google (the app asks for that with Better Auth's link-social). Makes the
-   * "Homefarer meals" calendar and fills it with the planned meals.
+   * "Homefarer" calendar and fills it with the planned meals and family events.
    */
   .post("/enable", async (c) => {
     const { db, viewer } = c.var;
@@ -59,18 +59,18 @@ export const calendar = new Hono<AppEnv>()
       lastError: null, createdAt: new Date(), updatedAt: new Date(),
     };
     try {
-      draft.googleCalendarId = await clientFor(draft).createCalendar("Homefarer meals", input.data.timeZone);
+      draft.googleCalendarId = await clientFor(draft).createCalendar("Homefarer", input.data.timeZone);
     } catch (e) {
       const status = e instanceof GoogleError ? e.status : 0;
       return c.json({ error: status === 401 || status === 403 ? "Google didn't allow it. Try connecting again." : "Couldn't reach Google Calendar" }, 502);
     }
     const [link] = await db.insert(calendarLink).values(draft).onConflictDoNothing().returning();
     if (!link) return c.json({ connected: true });
-    const meals = await backfill(db, link, input.data.today);
-    return c.json({ connected: true, meals });
+    const added = await backfill(db, link, input.data.today);
+    return c.json({ connected: true, ...added });
   })
 
-  /** Stops the meal calendar and removes it from the person's Google account. */
+  /** Stops the calendar and removes it from the person's Google account. */
   .post("/disable", async (c) => {
     const { db, viewer } = c.var;
     const link = await db.query.calendarLink.findFirst({ where: eq(calendarLink.userId, viewer.userId) });

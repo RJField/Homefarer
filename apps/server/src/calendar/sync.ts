@@ -1,14 +1,15 @@
 import type { MealSlot } from "@homefarer/shared";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 
 import { loadViewer, viewersOf, visibleTo } from "../access";
 import { auth } from "../auth";
 import type { Db } from "../db";
-import { calendarLink, mealPlanEntry, recipe } from "../db/schema";
+import { calendarLink, householdEvent, mealPlanEntry, recipe } from "../db/schema";
 import { env } from "../env";
 import { googleCalendar, type CalendarEvent } from "./google";
 
 type Meal = typeof mealPlanEntry.$inferSelect;
+type FamilyEvent = typeof householdEvent.$inferSelect;
 type Link = typeof calendarLink.$inferSelect;
 
 /** When each meal shows in the calendar. Fixed for now. */
@@ -36,6 +37,40 @@ export function clientFor(link: Link) {
 
 /** Google event ids use the letters a-v and digits; a uuid's hex digits fit. */
 export const eventId = (mealId: string) => `hf${mealId.replace(/-/g, "")}`;
+/** Family events get their own prefix, so they never clash with a meal's id. */
+export const familyEventId = (id: string) => `hfe${id.replace(/-/g, "")}`;
+
+function nextDay(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function minutesOf(time: string): number {
+  const [h, m] = time.split(":").map(Number);
+  return h! * 60 + m!;
+}
+
+export function familyEvent(ev: FamilyEvent, timeZone: string): CalendarEvent {
+  const base = {
+    status: "confirmed" as const,
+    summary: ev.title,
+    description: [ev.notes, "From the family calendar in Homefarer."].filter(Boolean).join("\n\n"),
+    ...(ev.location ? { location: ev.location } : {}),
+  };
+  if (!ev.startTime) {
+    // Google's all-day end date is the day after the last day.
+    return { ...base, start: { date: ev.day }, end: { date: nextDay(ev.endDay ?? ev.day) } };
+  }
+  const start = minutesOf(ev.startTime);
+  // No end time means an hour, kept within the day.
+  const end = ev.endTime ? minutesOf(ev.endTime) : Math.min(start + 60, 23 * 60 + 59);
+  return {
+    ...base,
+    start: { dateTime: addMinutes(ev.day, "00:00", start), timeZone },
+    end: { dateTime: addMinutes(ev.day, "00:00", end), timeZone },
+  };
+}
 
 function addMinutes(day: string, time: string, minutes: number): string {
   const [h, m] = time.split(":").map(Number);
@@ -73,15 +108,24 @@ async function record(db: Db, link: Link, error: unknown) {
   if (message !== link.lastError) await db.update(calendarLink).set({ lastError: message }).where(eq(calendarLink.userId, link.userId));
 }
 
-async function pushOne(db: Db, link: Link, meal: Meal, removed: boolean) {
+/** Puts one event into a person's calendar, or takes it out when `build` is null. Errors are kept on the link, never thrown. */
+async function push(db: Db, link: Link, googleId: string, build: (() => Promise<CalendarEvent>) | null) {
   try {
     const google = clientFor(link);
-    if (removed) await google.deleteEvent(link.googleCalendarId, eventId(meal.id));
-    else await google.putEvent(link.googleCalendarId, eventId(meal.id), mealEvent(meal, link.timeZone, await recipeLinkFor(db, link.userId, meal)));
+    if (build) await google.putEvent(link.googleCalendarId, googleId, await build());
+    else await google.deleteEvent(link.googleCalendarId, googleId);
     await record(db, link, null);
   } catch (e) {
     await record(db, link, e);
   }
+}
+
+function pushOne(db: Db, link: Link, meal: Meal, removed: boolean) {
+  return push(db, link, eventId(meal.id), removed ? null : async () => mealEvent(meal, link.timeZone, await recipeLinkFor(db, link.userId, meal)));
+}
+
+function pushFamilyEvent(db: Db, link: Link, ev: FamilyEvent, removed: boolean) {
+  return push(db, link, familyEventId(ev.id), removed ? null : async () => familyEvent(ev, link.timeZone));
 }
 
 const pending = new Set<Promise<void>>();
@@ -114,8 +158,27 @@ export function mealChanged(db: Db, meal: Meal, opts: { removed?: boolean; befor
   );
 }
 
-/** Puts a person's visible meals from a week ago to eight weeks ahead into their calendar. */
-export async function backfill(db: Db, link: Link, today: string): Promise<number> {
+/** Like mealChanged, for a family calendar event. */
+export function familyEventChanged(
+  db: Db,
+  ev: FamilyEvent,
+  /** `viewers`: who could see it before the change, worked out before its share list changed. */
+  opts: { removed?: boolean; before?: FamilyEvent; viewers?: string[] } = {},
+): void {
+  background(
+    (async () => {
+      const now = opts.removed ? [] : await viewersOf(db, "event", ev);
+      const was = opts.viewers ?? (opts.before || opts.removed ? await viewersOf(db, "event", opts.before ?? ev) : []);
+      const everyone = [...new Set([...now, ...was])];
+      if (everyone.length === 0) return;
+      const links = await db.select().from(calendarLink).where(inArray(calendarLink.userId, everyone));
+      await Promise.all(links.map((link) => pushFamilyEvent(db, link, ev, !now.includes(link.userId))));
+    })(),
+  );
+}
+
+/** Puts a person's visible meals and family events from a week ago to eight weeks ahead into their calendar. */
+export async function backfill(db: Db, link: Link, today: string): Promise<{ meals: number; events: number }> {
   const viewer = await loadViewer(db, link.userId);
   const from = new Date(`${today}T00:00:00Z`);
   const to = new Date(from);
@@ -132,5 +195,17 @@ export async function backfill(db: Db, link: Link, today: string): Promise<numbe
       ),
     );
   for (const meal of meals) await pushOne(db, link, meal, false);
-  return meals.length;
+
+  const events = await db
+    .select()
+    .from(householdEvent)
+    .where(
+      and(
+        visibleTo(db, viewer, "event", householdEvent),
+        lte(householdEvent.day, to.toISOString().slice(0, 10)),
+        gte(sql`coalesce(${householdEvent.endDay}, ${householdEvent.day})`, from.toISOString().slice(0, 10)),
+      ),
+    );
+  for (const ev of events) await pushFamilyEvent(db, link, ev, false);
+  return { meals: meals.length, events: events.length };
 }

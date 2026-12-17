@@ -145,3 +145,71 @@ export const createShareLinkSchema = z.object({
   expiresInDays: z.union([z.literal(1), z.literal(7), z.literal(30)]).nullable().default(7),
 });
 export type CreateShareLink = z.input<typeof createShareLinkSchema>;
+
+/** A time of day as "HH:MM", 24-hour, in the household's own time. */
+export const timeOfDaySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
+
+const eventFields = {
+  title: z.string().trim().min(1).max(200),
+  /** First day. */
+  day: daySchema,
+  /** Last day, for all-day events over several days. Null for one day. */
+  endDay: daySchema.nullable(),
+  /** Null for an all-day event. */
+  startTime: timeOfDaySchema.nullable(),
+  /** Null means an hour after the start. */
+  endTime: timeOfDaySchema.nullable(),
+  location: z.string().trim().max(200).nullable(),
+  notes: z.string().trim().max(2000).nullable(),
+};
+
+export interface EventTimes {
+  day: string;
+  endDay: string | null;
+  startTime: string | null;
+  endTime: string | null;
+}
+
+/** What's wrong with an event's times, or null. Also used on the merged record when an event changes. */
+export function eventTimesProblem(e: EventTimes): { path: keyof EventTimes; message: string } | null {
+  if (e.endDay && e.endDay < e.day) return { path: "endDay", message: "Ends before it starts" };
+  if (e.endDay && e.endDay !== e.day && e.startTime) return { path: "endDay", message: "Only all-day events can run over several days" };
+  if (e.endTime && !e.startTime) return { path: "endTime", message: "Give a start time too" };
+  if (e.endTime && e.startTime && e.endTime <= e.startTime) return { path: "endTime", message: "Ends before it starts" };
+  return null;
+}
+
+/**
+ * A family calendar event: an appointment, a birthday, football practice.
+ * Shared with the household by default; `members` keeps it to the people
+ * picked (a surprise party), `private` to its owner.
+ */
+export const createEventSchema = z
+  .object({
+    ...eventFields,
+    endDay: eventFields.endDay.default(null),
+    startTime: eventFields.startTime.default(null),
+    endTime: eventFields.endTime.default(null),
+    location: eventFields.location.default(null),
+    notes: eventFields.notes.default(null),
+    visibility: visibilitySchema.default("household"),
+    sharedWith: z.array(z.string().min(1)).max(50).default([]),
+  })
+  .superRefine((e, ctx) => {
+    const problem = eventTimesProblem(e);
+    if (problem) ctx.addIssue({ code: "custom", path: [problem.path], message: problem.message });
+  });
+export type CreateEvent = z.input<typeof createEventSchema>;
+
+/** Changes to an event. The server checks the times again on the event as it will be. */
+export const updateEventSchema = z
+  .object({
+    ...eventFields,
+    visibility: visibilitySchema,
+    sharedWith: z.array(z.string().min(1)).max(50),
+  })
+  .partial();
+export type UpdateEvent = z.input<typeof updateEventSchema>;
+
+/** Events that touch any day from `from` to `to`. */
+export const eventRangeSchema = mealPlanRangeSchema;

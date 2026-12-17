@@ -23,7 +23,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="plan"
-        options={{ title: 'Meal plan', tabBarLabel: 'Plan', tabBarIcon: icon({ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }) }}
+        options={{ title: 'Week plan', tabBarLabel: 'Plan', tabBarIcon: icon({ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }) }}
       />
       <Tabs.Screen
         name="recipes"

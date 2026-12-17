@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { CALENDAR_SCOPE } from "../src/calendar/google";
-import { calendarIdle, eventId, setGoogleForTests } from "../src/calendar/sync";
+import { calendarIdle, eventId, familyEventId, setGoogleForTests } from "../src/calendar/sync";
 import { db } from "../src/db";
 import { account } from "../src/db/schema";
 import { household, signUp, type TestUser } from "./helpers";
@@ -133,6 +133,49 @@ describe("Google Calendar", () => {
     await bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-04-10", title: "Pizza" } });
     await calendarIdle();
     expect((await json<{ lastError: string | null }>(alice.request("/api/calendar"))).lastError).toBeNull();
+  });
+
+  it("puts family events in, all-day ones as dates, and follows changes", async () => {
+    const party = await json<{ id: string }>(
+      bob.request("/api/events", { method: "POST", body: { title: "Gran visits", day: "2027-04-09", endDay: "2027-04-11", location: "Here", notes: "Make up the spare bed" } }),
+    );
+    const dentist = await json<{ id: string }>(
+      bob.request("/api/events", { method: "POST", body: { title: "Dentist", day: "2027-04-08", startTime: "09:15" } }),
+    );
+    await calendarIdle();
+    expect(aliceCal.get(familyEventId(party.id))).toMatchObject({
+      summary: "Gran visits", location: "Here", start: { date: "2027-04-09" }, end: { date: "2027-04-12" },
+    });
+    expect(String(aliceCal.get(familyEventId(party.id))!.description)).toContain("Make up the spare bed");
+    expect(aliceCal.get(familyEventId(dentist.id))).toMatchObject({
+      start: { dateTime: "2027-04-08T09:15:00", timeZone: "America/Los_Angeles" },
+      end: { dateTime: "2027-04-08T10:15:00" },
+    });
+
+    await bob.request(`/api/events/${dentist.id}`, { method: "PATCH", body: { endTime: "09:45" } });
+    await calendarIdle();
+    expect(aliceCal.get(familyEventId(dentist.id))).toMatchObject({ end: { dateTime: "2027-04-08T09:45:00" } });
+
+    await bob.request(`/api/events/${dentist.id}`, { method: "DELETE" });
+    await calendarIdle();
+    expect(aliceCal.has(familyEventId(dentist.id))).toBe(false);
+  });
+
+  it("takes an event out of the calendar of someone it's no longer shared with", async () => {
+    const ev = await json<{ id: string }>(bob.request("/api/events", { method: "POST", body: { title: "Book club", day: "2027-04-12" } }));
+    await calendarIdle();
+    expect(aliceCal.has(familyEventId(ev.id))).toBe(true);
+    await bob.request(`/api/events/${ev.id}`, { method: "PATCH", body: { visibility: "members", sharedWith: [] } });
+    await calendarIdle();
+    expect(aliceCal.has(familyEventId(ev.id))).toBe(false);
+  });
+
+  it("keeps a surprise out of the calendar of the person it's for", async () => {
+    const ev = await json<{ id: string }>(
+      bob.request("/api/events", { method: "POST", body: { title: "Alice's surprise party", day: "2027-04-13", visibility: "members", sharedWith: [] } }),
+    );
+    await calendarIdle();
+    expect(aliceCal.has(familyEventId(ev.id))).toBe(false);
   });
 
   it("removes the calendar when turned off", async () => {

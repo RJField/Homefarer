@@ -50,6 +50,13 @@
       "when": 1797525695417,
       "tag": "0006_share_links",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797526436434,
+      "tag": "0007_family_events",
+      "breakpoints": true
     }
   ]
 }

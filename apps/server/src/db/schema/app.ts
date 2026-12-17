@@ -181,7 +181,7 @@ export const checkinMessage = pgTable(
 /**
  * A person's link to their own Google Calendar. The app only has access to
  * calendars it created (scope calendar.app.created), and puts the meal plan
- * in one called "Homefarer meals".
+ * in one called "Homefarer" (older links: "Homefarer meals").
  */
 export const calendarLink = pgTable("calendar_link", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
@@ -276,4 +276,27 @@ export const shareLink = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("share_link_token_idx").on(t.tokenHash), index("share_link_item_idx").on(t.itemType, t.itemId)],
+);
+
+/**
+ * A family calendar event: an appointment, a birthday, practice. Times are
+ * the household's wall-clock time; each person's Google calendar gets them in
+ * the time zone they connected with. `start_time` null means all day.
+ */
+export const householdEvent = pgTable(
+  "household_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    /** Last day of an all-day event over several days; null for one day. */
+    endDay: date("end_day", { mode: "string" }),
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    location: text("location"),
+    notes: text("notes"),
+    ...shareable,
+    ...timestamps,
+  },
+  (t) => [index("household_event_household_day_idx").on(t.householdId, t.day), index("household_event_owner_day_idx").on(t.ownerId, t.day)],
 );

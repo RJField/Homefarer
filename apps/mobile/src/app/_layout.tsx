@@ -39,6 +39,7 @@ export default function RootLayout() {
           <Stack.Screen name="chats/[id]" options={{ title: 'Chat' }} />
           <Stack.Screen name="chats/new" options={{ title: 'New chat' }} />
           <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
+          <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
           <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
           <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
           <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />

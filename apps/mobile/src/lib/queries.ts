@@ -54,6 +54,9 @@ export const keys = {
   lists: ['lists'] as const,
   list: (id: string) => ['lists', id] as const,
   plan: ['plan'] as const,
+  events: ['events'] as const,
+  eventRange: (from: string, to: string) => ['events', from, to] as const,
+  event: (id: string) => ['events', 'one', id] as const,
   checkins: ['checkin'] as const,
   chats: ['chats'] as const,
   chat: (id: string) => ['chats', id] as const,
@@ -70,6 +73,8 @@ export const usePeekCheckin = (week: string) =>
   useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
 export const useMealPlan = (from: string, to: string) =>
   useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
+export const useEvents = (from: string, to: string) =>
+  useQuery({ queryKey: keys.eventRange(from, to), queryFn: () => api.events(from, to) });
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
 export const useRecipe = (id: string | undefined) =>
   useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });

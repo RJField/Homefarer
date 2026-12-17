@@ -6,7 +6,7 @@ import { sessionCookie } from './auth';
 import { keys } from './queries';
 import { serverUrl } from './server';
 
-type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string };
+type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'events' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string };
 
 /**
  * Keeps a live connection to the server while signed in and the app is in
@@ -49,6 +49,10 @@ export function useLiveUpdates(enabled: boolean) {
         }
         if (message.type === 'checkin') {
           qc.invalidateQueries({ queryKey: keys.checkins });
+          return;
+        }
+        if (message.type === 'events') {
+          qc.invalidateQueries({ queryKey: keys.events });
           return;
         }
         if (message.type === 'plan') {

@@ -14,13 +14,17 @@ export class GoogleError extends Error {
   }
 }
 
+/** A timed slot, or a whole day (`date`, with an end the day after the last one). */
+export type EventTime = { dateTime: string; timeZone: string } | { date: string };
+
 export interface CalendarEvent {
   /** "confirmed", so that a meal removed and planned again shows again. */
   status: "confirmed";
   summary: string;
   description: string;
-  start: { dateTime: string; timeZone: string };
-  end: { dateTime: string; timeZone: string };
+  location?: string;
+  start: EventTime;
+  end: EventTime;
 }
 
 export function googleCalendar(base: string, token: () => Promise<string>) {
@@ -40,7 +44,7 @@ export function googleCalendar(base: string, token: () => Promise<string>) {
 
   return {
     async createCalendar(summary: string, timeZone: string): Promise<string> {
-      const res = await ok(await call("POST", "/calendars", { summary, timeZone, description: "Meals planned in Homefarer." }), "create the calendar");
+      const res = await ok(await call("POST", "/calendars", { summary, timeZone, description: "Meals and family events from Homefarer." }), "create the calendar");
       return ((await res.json()) as { id: string }).id;
     },
     async deleteCalendar(calendarId: string): Promise<void> {

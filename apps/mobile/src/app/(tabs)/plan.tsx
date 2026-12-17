@@ -7,9 +7,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { api, type Meal } from '@/lib/api';
-import { addDays, fromDay, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { keys, useIsOnline, useLists, useMealPlan } from '@/lib/queries';
+import { useTheme } from '@/hooks/use-theme';
+import { api, type FamilyEvent, type Meal } from '@/lib/api';
+import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
+import { keys, useEvents, useIsOnline, useLists, useMealPlan } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function PlanScreen() {
@@ -24,6 +25,7 @@ function Plan() {
   const [start, setStart] = useState(() => weekStart(today()));
   const end = addDays(start, 6);
   const plan = useMealPlan(start, end);
+  const events = useEvents(start, end);
   const [selected, setSelected] = useState<string | null>(null);
   const days = weekDays(start);
 
@@ -43,13 +45,19 @@ function Plan() {
         </ThemedText>
         <Button kind="secondary" title="›" onPress={() => setStart(addDays(start, 7))} style={styles.arrow} />
       </View>
+      <Button
+        kind="secondary"
+        title="Add to the family calendar"
+        onPress={() => router.push({ pathname: '/events/edit', params: { day: start <= today() && today() <= end ? today() : start } })}
+      />
 
-      {plan.isPending ? <Loading /> : <ErrorText error={plan.error} />}
+      {plan.isPending ? <Loading /> : <ErrorText error={plan.error ?? events.error} />}
       {plan.data
         ? days.map((day) => {
             const meals = plan.data.filter((m) => m.day === day);
+            const happening = (events.data ?? []).filter((e) => e.day <= day && day <= (e.endDay ?? e.day));
             const heading = day === today() ? `Today, ${longDay(day)}` : longDay(day);
-            if (meals.length === 0) {
+            if (meals.length === 0 && happening.length === 0) {
               return (
                 <View key={day} style={styles.emptyDay}>
                   <ThemedText type="small">{heading}</ThemedText>
@@ -62,6 +70,9 @@ function Plan() {
             return (
               <Card key={day}>
                 <ThemedText type="smallBold">{heading}</ThemedText>
+                {happening.map((e) => (
+                  <EventRow key={e.id} event={e} />
+                ))}
                 {meals.map((m) => (
                   <MealRow
                     key={m.id}
@@ -85,6 +96,34 @@ function Plan() {
         </ThemedText>
       </ThemedText>
     </Screen>
+  );
+}
+
+function EventRow({ event }: { event: FamilyEvent }) {
+  const theme = useTheme();
+  const who = event.visibility === 'private' ? 'only you' : event.visibility === 'members' ? 'picked people' : null;
+  const until = event.endDay && event.endDay !== event.day ? eventTimeLabel(event).replace('All day, u', 'U') : null;
+  const ends = event.startTime && event.endTime ? `until ${event.endTime}` : null;
+  const details = [until ?? ends, event.location, who].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/events/edit', params: { id: event.id } })}
+      style={styles.mealRow}
+      accessibilityRole="button"
+      accessibilityLabel={`${event.title}, open`}>
+      <ThemedText type="small" style={[styles.slot, { color: theme.tint }]}>
+        {event.startTime ?? 'All day'}
+      </ThemedText>
+      <View style={styles.flex}>
+        <ThemedText>{event.title}</ThemedText>
+        {details ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {details}
+          </ThemedText>
+        ) : null}
+      </View>
+      <ThemedText themeColor="textSecondary">›</ThemedText>
+    </Pressable>
   );
 }
 
