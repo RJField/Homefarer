@@ -1,4 +1,4 @@
-import { formatAmount, parseQuickEntry, type Visibility } from '@homefarer/shared';
+import { addAmounts, formatAmount, parseQuickEntry, UNITS, type Amount, type Unit, type Visibility } from '@homefarer/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -170,24 +170,38 @@ function ItemRow({ listId, item, myId }: { listId: string; item: ListItem; myId:
           accessibilityLabel={`${open ? 'Hide' : 'Show'} where ${item.text} came from`}
           onPress={() => setOpen(!open)}
           style={styles.sourceToggle}>
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={open ? undefined : 1}>
-            {summary} {open ? '▴' : '▾'}
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.summaryText}>
+            {summary}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {open ? '▴' : '▾'}
           </ThemedText>
         </Pressable>
       ) : null}
       {open ? (
-        <View style={styles.sources}>
-          {sources.map((s, i) => (
-            <View key={i} style={styles.sourceRow}>
-              <View style={styles.flex}>
-                <ThemedText type="small">{sourceTitle(s)}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {sourceWho(s, myId)}
+        <View style={[styles.sources, { borderLeftColor: theme.textSecondary }]}>
+          {groupSources(sources).map((g) => (
+            <View key={g.key} style={styles.sourceGroup}>
+              <View style={styles.sourceRow}>
+                <ThemedText type="small" style={[styles.flex, styles.groupTitle]}>
+                  {g.title}
+                </ThemedText>
+                <ThemedText type="small" style={styles.groupTitle}>
+                  {g.total}
                 </ThemedText>
               </View>
-              <ThemedText type="small" themeColor="textSecondary">
-                {formatAmount(s.quantity, s.unit) || 'some'}
-              </ThemedText>
+              {g.parts.map((s, i) => (
+                <View key={i} style={styles.sourceRow}>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                    {sourceDetail(s, myId)}
+                  </ThemedText>
+                  {g.parts.length > 1 ? (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {formatAmount(s.quantity, s.unit) || 'some'}
+                    </ThemedText>
+                  ) : null}
+                </View>
+              ))}
             </View>
           ))}
         </View>
@@ -205,28 +219,62 @@ function personName(s: ItemSource, myId: string | null): string {
 function sourceTitle(s: ItemSource): string {
   if (s.source === 'chat') return 'Weekly check-in';
   if (s.source === 'manual') return 'Typed in';
-  const title = s.label ?? 'A recipe';
-  return s.day ? `${title} · ${shortDay(s.day)}${s.slot ? ` ${SLOT_LABEL[s.slot].toLowerCase()}` : ''}` : title;
+  return s.label ?? 'A recipe';
 }
 
-/** Who asked for it, in the words of how they did. */
-function sourceWho(s: ItemSource, myId: string | null): string {
+/** When and who, such as "Mon 14 dinner · planned by Sam". */
+function sourceDetail(s: ItemSource, myId: string | null): string {
   const who = personName(s, myId);
-  if (s.source === 'meal_plan') return `Planned by ${who}`;
-  if (s.source === 'chat') return `Asked for by ${who}`;
-  return `Added by ${who}`;
+  const verb = s.source === 'meal_plan' ? 'planned' : s.source === 'chat' ? 'asked for' : 'added';
+  const when = s.day ? `${shortDay(s.day)}${s.slot ? ` ${SLOT_LABEL[s.slot].toLowerCase()}` : ''} · ` : '';
+  return `${when}${verb} by ${who}`;
 }
 
-/** One line under the item, such as "From Curry, Salad · Robin, Sam". */
+interface SourceGroup {
+  key: string;
+  title: string;
+  /** What this recipe adds in all, such as "3 tbsp"; empty when the units differ. */
+  total: string;
+  parts: ItemSource[];
+}
+
+/** One group per recipe (or check-in, or typed in), so a recipe planned twice reads as one. */
+function groupSources(sources: ItemSource[]): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>();
+  for (const s of sources) {
+    const key = `${s.source === 'meal_plan' ? 'recipe' : s.source}:${s.recipeId ?? s.label ?? ''}`;
+    const g = groups.get(key) ?? { key, title: sourceTitle(s), total: '', parts: [] };
+    g.parts.push(s);
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) {
+    let total: Amount | null = null;
+    for (const p of g.parts) {
+      const unit = p.unit && p.unit in UNITS ? (p.unit as Unit) : null;
+      const amount = p.quantity !== null && unit ? { quantity: p.quantity, unit } : null;
+      total = !amount ? null : !total ? amount : addAmounts(total, amount);
+      if (!total) break;
+    }
+    g.total = total ? formatAmount(total.quantity, total.unit) : '';
+  }
+  return [...groups.values()];
+}
+
+/** One line under the item: "From Curry", "2 meals · Curry", "3 recipes · Curry, Salad, Soup". */
 function sourceSummary(sources: ItemSource[], myId: string | null): string | null {
   if (sources.length === 0) return null;
   // Your own typed-in line needs no explaining.
   if (sources.length === 1 && sources[0]!.source === 'manual' && sources[0]!.addedBy === myId) return null;
   const only = sources.length === 1 ? sources[0]! : null;
   if (only?.source === 'manual') return `Added by ${personName(only, myId)}`;
-  const titles = [...new Set(sources.map((s) => (s.source === 'chat' ? 'check-in' : s.source === 'manual' ? 'typed in' : (s.label ?? 'a recipe'))))];
-  const people = [...new Set(sources.map((s) => personName(s, myId)))];
-  return `From ${titles.join(', ')} · ${people.join(', ')}`;
+  const groups = groupSources(sources);
+  if (groups.length === 1) {
+    const meals = groups[0]!.parts.length;
+    return meals > 1 ? `${meals} meals · ${groups[0]!.title}` : `From ${groups[0]!.title}`;
+  }
+  // The count first, so it still shows when the names are cut short.
+  const allRecipes = groups.every((g) => g.parts[0]!.source === 'recipe' || g.parts[0]!.source === 'meal_plan');
+  return `${groups.length} ${allRecipes ? 'recipes' : 'sources'} · ${groups.map((g) => g.title).join(', ')}`;
 }
 
 /** Says when edits are waiting for a connection, so nobody wonders why others can't see them. */
@@ -325,9 +373,25 @@ const styles = StyleSheet.create({
   tick: { fontSize: 14, lineHeight: 16, fontWeight: 700 },
   itemText: { flex: 1 },
   checkedText: { textDecorationLine: 'line-through' },
-  sourceToggle: { paddingLeft: 22 + Spacing.three, paddingBottom: Spacing.two, marginTop: -Spacing.two },
-  sources: { paddingLeft: 22 + Spacing.three, paddingBottom: Spacing.two, gap: Spacing.two },
+  sourceToggle: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+    paddingLeft: 22 + Spacing.three,
+    paddingRight: 24,
+    paddingBottom: Spacing.two,
+    marginTop: -Spacing.two,
+  },
+  summaryText: { flexShrink: 1 },
+  sources: {
+    marginLeft: 22 + Spacing.three,
+    marginBottom: Spacing.two,
+    paddingLeft: Spacing.three,
+    borderLeftWidth: 2,
+    gap: Spacing.three,
+  },
+  sourceGroup: { gap: 2 },
   sourceRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
+  groupTitle: { fontWeight: 600 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   banner: { paddingVertical: Spacing.two },
 });
