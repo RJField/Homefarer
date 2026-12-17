@@ -31,7 +31,7 @@ const TABS: Tab[] = [
     href: '/lists',
     label: 'Lists',
     icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
-    owns: (p) => under(p, '/lists', '/checkin', '/shop'),
+    owns: (p) => under(p, '/lists', '/shop'),
   },
   {
     href: '/plan',
@@ -49,7 +49,7 @@ const TABS: Tab[] = [
     href: '/chats',
     label: 'Chats',
     icon: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
-    owns: (p) => under(p, '/chats'),
+    owns: (p) => under(p, '/chats', '/checkin'),
   },
 ];
 
