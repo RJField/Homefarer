@@ -8,9 +8,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type FamilyEvent, type Meal } from '@/lib/api';
+import { api, type FamilyEvent, type Meal, type OwnEvent } from '@/lib/api';
 import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { keys, useEvents, useIsOnline, useLists, useMealPlan } from '@/lib/queries';
+import { keys, useCalendarStatus, useEvents, useIsOnline, useLists, useMealPlan, useOwnEvents } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function PlanScreen() {
@@ -26,6 +26,8 @@ function Plan() {
   const end = addDays(start, 6);
   const plan = useMealPlan(start, end);
   const events = useEvents(start, end);
+  const calendar = useCalendarStatus();
+  const own = useOwnEvents(start, end, Boolean(calendar.data?.ownCalendars));
   const [selected, setSelected] = useState<string | null>(null);
   const days = weekDays(start);
 
@@ -55,9 +57,11 @@ function Plan() {
       {plan.data
         ? days.map((day) => {
             const meals = plan.data.filter((m) => m.day === day);
-            const happening = (events.data ?? []).filter((e) => e.day <= day && day <= (e.endDay ?? e.day));
+            const touches = (e: { day: string; endDay: string | null }) => e.day <= day && day <= (e.endDay ?? e.day);
+            const happening = (events.data ?? []).filter(touches);
+            const mine = (own.data ?? []).filter(touches);
             const heading = day === today() ? `Today, ${longDay(day)}` : longDay(day);
-            if (meals.length === 0 && happening.length === 0) {
+            if (meals.length === 0 && happening.length === 0 && mine.length === 0) {
               return (
                 <View key={day} style={styles.emptyDay}>
                   <ThemedText type="small">{heading}</ThemedText>
@@ -70,9 +74,10 @@ function Plan() {
             return (
               <Card key={day}>
                 <ThemedText type="smallBold">{heading}</ThemedText>
-                {happening.map((e) => (
-                  <EventRow key={e.id} event={e} />
-                ))}
+                {[...happening.map((e) => ({ own: false as const, e })), ...mine.map((e) => ({ own: true as const, e }))]
+                  // All-day first, then by start time, family and own events together.
+                  .sort((a, b) => (a.e.startTime ?? '').localeCompare(b.e.startTime ?? ''))
+                  .map((row) => (row.own ? <OwnRow key={`own-${row.e.id}`} event={row.e} /> : <EventRow key={row.e.id} event={row.e} />))}
                 {meals.map((m) => (
                   <MealRow
                     key={m.id}
@@ -87,6 +92,7 @@ function Plan() {
           })
         : null}
 
+      {own.error ? <ErrorText error={own.error} /> : null}
       {plan.data ? <ToGroceries meals={plan.data} from={start} to={end} /> : null}
 
       <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
@@ -121,6 +127,31 @@ function EventRow({ event }: { event: FamilyEvent }) {
             {details}
           </ThemedText>
         ) : null}
+      </View>
+      <ThemedText themeColor="textSecondary">›</ThemedText>
+    </Pressable>
+  );
+}
+
+/** An event from the person's own Google calendar. Only they see it. */
+function OwnRow({ event }: { event: OwnEvent }) {
+  const until = event.endDay && event.endDay !== event.day ? eventTimeLabel(event).replace('All day, u', 'U') : null;
+  const ends = event.startTime && event.endTime ? `until ${event.endTime}` : null;
+  const details = [until ?? ends, event.location, 'your calendar'].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/events/edit', params: { own: event.id } })}
+      style={styles.mealRow}
+      accessibilityRole="button"
+      accessibilityLabel={`${event.title}, from your calendar, open`}>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.slot}>
+        {event.startTime ?? 'All day'}
+      </ThemedText>
+      <View style={styles.flex}>
+        <ThemedText>{event.title}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {details}
+        </ThemedText>
       </View>
       <ThemedText themeColor="textSecondary">›</ThemedText>
     </Pressable>

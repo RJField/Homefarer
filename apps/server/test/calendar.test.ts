@@ -3,9 +3,11 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { CALENDAR_SCOPE } from "../src/calendar/google";
+import { CALENDAR_SCOPE, OWN_EVENTS_SCOPE } from "../src/calendar/google";
 import { calendarIdle, eventId, familyEventId, setGoogleForTests } from "../src/calendar/sync";
 import { db } from "../src/db";
+import { eq } from "drizzle-orm";
+
 import { account } from "../src/db/schema";
 import { household, signUp, type TestUser } from "./helpers";
 
@@ -13,6 +15,7 @@ import { household, signUp, type TestUser } from "./helpers";
 const calendars = new Map<string, Map<string, Record<string, unknown>>>();
 const calls: string[] = [];
 let failNext = 0;
+let version = 0;
 let server: Server;
 
 beforeAll(async () => {
@@ -31,20 +34,41 @@ beforeAll(async () => {
       return send(503);
     }
     let m: RegExpExecArray | null;
-    if (req.method === "POST" && url === "/calendars") {
+    const [path, search = ""] = url.split("?");
+    const query = new URLSearchParams(search);
+    const stamp = (e: Record<string, unknown>) => ({ ...e, updated: new Date().toISOString(), _v: ++version });
+    if (req.method === "POST" && path === "/calendars") {
       const id = `cal-${calendars.size + 1}@group.calendar.google.com`;
       calendars.set(id, new Map());
       return send(200, { id, ...body });
     }
-    if ((m = /^\/calendars\/([^/]+)$/.exec(url)) && req.method === "DELETE") {
+    if ((m = /^\/calendars\/([^/]+)$/.exec(path!)) && req.method === "DELETE") {
       return send(calendars.delete(m[1]!) ? 204 : 404);
     }
-    if ((m = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(url))) {
+    if ((m = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(path!))) {
+      if (m[1] === "primary" && !calendars.has("primary")) calendars.set("primary", new Map());
       const cal = calendars.get(m[1]!);
       if (!cal) return send(404);
-      if (req.method === "POST") return cal.set(String(body.id), body), send(200, body);
-      if (req.method === "PUT") return cal.has(m[2]!) ? (cal.set(m[2]!, { ...body, id: m[2] }), send(200, body)) : send(404);
-      if (req.method === "DELETE") return send(cal.delete(m[2]!) ? 204 : 410);
+      if (req.method === "GET" && !m[2]) {
+        const since = query.get("syncToken");
+        if (since === "gone") return send(410);
+        const items = [...cal.values()].filter((e) => !since || Number(e._v) > Number(since));
+        return send(200, { items, ...(query.has("timeMin") ? {} : { nextSyncToken: String(version) }) });
+      }
+      if (req.method === "GET") return cal.has(m[2]!) ? send(200, cal.get(m[2]!)) : send(404);
+      if (req.method === "POST") {
+        const id = String(body.id ?? `own${++version}`);
+        cal.set(id, stamp({ ...body, id, organizer: { self: true } }));
+        return send(200, cal.get(id));
+      }
+      if (req.method === "PUT") return cal.has(m[2]!) ? (cal.set(m[2]!, stamp({ ...body, id: m[2] })), send(200, body)) : send(404);
+      if (req.method === "PATCH") return cal.has(m[2]!) ? (cal.set(m[2]!, stamp({ ...cal.get(m[2]!), ...body })), send(200, cal.get(m[2]!))) : send(404);
+      if (req.method === "DELETE") {
+        const had = cal.get(m[2]!);
+        if (!had || had.status === "cancelled") return send(410);
+        cal.set(m[2]!, stamp({ ...had, status: "cancelled" }));
+        return send(204);
+      }
     }
     send(400);
   });
@@ -68,6 +92,9 @@ async function grantGoogle(u: TestUser, scope = `openid email ${CALENDAR_SCOPE}`
     createdAt: new Date(), updatedAt: new Date(),
   });
 }
+
+/** Not in the calendar: never added, or removed (Google keeps removed events as cancelled). */
+const gone = (cal: Map<string, Record<string, unknown>>, id: string) => !cal.has(id) || cal.get(id)!.status === "cancelled";
 
 async function json<T>(res: Promise<Response>): Promise<T> {
   return (await (await res).json()) as T;
@@ -113,7 +140,7 @@ describe("Google Calendar", () => {
 
     await bob.request(`/api/meal-plan/${meal.id}`, { method: "DELETE" });
     await calendarIdle();
-    expect(aliceCal.has(eventId(meal.id))).toBe(false);
+    expect(gone(aliceCal, eventId(meal.id))).toBe(true);
   });
 
   it("keeps Bob's private meals out of Alice's calendar", async () => {
@@ -121,7 +148,7 @@ describe("Google Calendar", () => {
       bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-04-07", title: "Secret snack", shared: false } }),
     );
     await calendarIdle();
-    expect(aliceCal.has(eventId(meal.id))).toBe(false);
+    expect(gone(aliceCal, eventId(meal.id))).toBe(true);
   });
 
   it("notes a failure without holding up the meal plan, and recovers", async () => {
@@ -158,16 +185,16 @@ describe("Google Calendar", () => {
 
     await bob.request(`/api/events/${dentist.id}`, { method: "DELETE" });
     await calendarIdle();
-    expect(aliceCal.has(familyEventId(dentist.id))).toBe(false);
+    expect(gone(aliceCal, familyEventId(dentist.id))).toBe(true);
   });
 
   it("takes an event out of the calendar of someone it's no longer shared with", async () => {
     const ev = await json<{ id: string }>(bob.request("/api/events", { method: "POST", body: { title: "Book club", day: "2027-04-12" } }));
     await calendarIdle();
-    expect(aliceCal.has(familyEventId(ev.id))).toBe(true);
+    expect(gone(aliceCal, familyEventId(ev.id))).toBe(false);
     await bob.request(`/api/events/${ev.id}`, { method: "PATCH", body: { visibility: "members", sharedWith: [] } });
     await calendarIdle();
-    expect(aliceCal.has(familyEventId(ev.id))).toBe(false);
+    expect(gone(aliceCal, familyEventId(ev.id))).toBe(true);
   });
 
   it("keeps a surprise out of the calendar of the person it's for", async () => {
@@ -175,7 +202,83 @@ describe("Google Calendar", () => {
       bob.request("/api/events", { method: "POST", body: { title: "Alice's surprise party", day: "2027-04-13", visibility: "members", sharedWith: [] } }),
     );
     await calendarIdle();
-    expect(aliceCal.has(familyEventId(ev.id))).toBe(false);
+    expect(gone(aliceCal, familyEventId(ev.id))).toBe(true);
+  });
+
+  it("brings back changes made in Google to family events, for everyone", async () => {
+    const ev = await json<{ id: string }>(
+      bob.request("/api/events", { method: "POST", body: { title: "Parents' evening", day: "2027-04-14", startTime: "18:00" } }),
+    );
+    await calendarIdle();
+    const gid = familyEventId(ev.id);
+    // Alice moves it in Google Calendar and adds a note.
+    await new Promise((r) => setTimeout(r, 20));
+    aliceCal.set(gid, {
+      ...aliceCal.get(gid)!, summary: "Parents' evening (hall B)",
+      description: "Bring the forms\n\nFrom the family calendar in Homefarer.",
+      start: { dateTime: "2027-04-15T02:30:00Z" }, end: { dateTime: "2027-04-15T03:15:00Z" },
+      updated: new Date().toISOString(), _v: ++version,
+    });
+    expect(await json(alice.request("/api/calendar/pull", { method: "POST" }))).toEqual({ changed: 1 });
+    await calendarIdle();
+    const seen = await json<{ id: string; title: string; startTime: string; endTime: string; day: string; notes: string }[]>(
+      bob.request("/api/events?from=2027-04-14&to=2027-04-14"),
+    );
+    // 02:30 UTC on the 15th is 19:30 on the 14th in Los Angeles.
+    expect(seen.find((e) => e.id === ev.id)).toMatchObject({
+      title: "Parents' evening (hall B)", day: "2027-04-14", startTime: "19:30", endTime: "20:15", notes: "Bring the forms",
+    });
+    // Nothing more to take in a second time.
+    expect(await json(alice.request("/api/calendar/pull", { method: "POST" }))).toEqual({ changed: 0 });
+  });
+
+  it("ignores Google's copy when Homefarer's is newer, and changes to meals", async () => {
+    const ev = await json<{ id: string }>(bob.request("/api/events", { method: "POST", body: { title: "Recital", day: "2027-04-16" } }));
+    await calendarIdle();
+    const gid = familyEventId(ev.id);
+    aliceCal.set(gid, { ...aliceCal.get(gid)!, summary: "Old title", updated: "2000-01-01T00:00:00Z", _v: ++version });
+    const meal = await json<{ id: string }>(bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-04-16", title: "Fish" } }));
+    await calendarIdle();
+    aliceCal.set(eventId(meal.id), { ...aliceCal.get(eventId(meal.id))!, summary: "Dinner: Chips", updated: new Date().toISOString(), _v: ++version });
+    expect(await json(alice.request("/api/calendar/pull", { method: "POST" }))).toEqual({ changed: 0 });
+  });
+
+  it("shows and changes events in Alice's own calendar only once she allows it", async () => {
+    expect((await alice.request("/api/calendar/own/events?from=2027-04-12&to=2027-04-18")).status).toBe(409);
+    expect((await alice.request("/api/calendar/own/enable", { method: "POST" })).status).toBe(409);
+    await db.update(account).set({ scope: `openid email ${CALENDAR_SCOPE} ${OWN_EVENTS_SCOPE}` }).where(eq(account.userId, alice.id));
+    expect(await json(alice.request("/api/calendar/own/enable", { method: "POST" }))).toEqual({ ownCalendars: true });
+    await expect(json(alice.request("/api/calendar"))).resolves.toMatchObject({ ownCalendars: true });
+
+    calendars.set("primary", new Map([
+      ["work1", { id: "work1", summary: "Standup", start: { dateTime: "2027-04-13T16:00:00Z" }, end: { dateTime: "2027-04-13T16:15:00Z" }, organizer: { self: true } }],
+      ["trip", { id: "trip", summary: "Conference", start: { date: "2027-04-14" }, end: { date: "2027-04-16" }, organizer: { self: true } }],
+      ["invite", { id: "invite", summary: "Team lunch", start: { dateTime: "2027-04-15T19:00:00Z" }, end: { dateTime: "2027-04-15T20:00:00Z" }, organizer: { self: false } }],
+    ]));
+    const own = await json<{ id: string; title: string; day: string; endDay: string | null; startTime: string | null; endTime: string | null; canEdit: boolean }[]>(
+      alice.request("/api/calendar/own/events?from=2027-04-12&to=2027-04-18"),
+    );
+    expect(own).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "work1", title: "Standup", day: "2027-04-13", startTime: "09:00", endTime: "09:15", canEdit: true }),
+      expect.objectContaining({ id: "trip", day: "2027-04-14", endDay: "2027-04-15", startTime: null }),
+      expect.objectContaining({ id: "invite", canEdit: false }),
+    ]));
+    // Bob never sees Alice's own calendar.
+    expect((await bob.request("/api/calendar/own/events?from=2027-04-12&to=2027-04-18")).status).toBe(409);
+
+    const made = await json<{ id: string }>(
+      alice.request("/api/calendar/own/events", { method: "POST", body: { title: "Haircut", day: "2027-04-17", startTime: "11:00" } }),
+    );
+    expect(calendars.get("primary")!.get(made.id)).toMatchObject({
+      summary: "Haircut", start: { dateTime: "2027-04-17T11:00:00", timeZone: "America/Los_Angeles" }, end: { dateTime: "2027-04-17T12:00:00" },
+    });
+    await alice.request(`/api/calendar/own/events/${made.id}`, { method: "PUT", body: { title: "Haircut", day: "2027-04-17", startTime: "10:30", endTime: "11:00" } });
+    expect(calendars.get("primary")!.get(made.id)).toMatchObject({ start: { dateTime: "2027-04-17T10:30:00" } });
+    expect((await alice.request(`/api/calendar/own/events/${made.id}`, { method: "DELETE" })).status).toBe(204);
+    expect(gone(calendars.get("primary")!, made.id)).toBe(true);
+
+    await alice.request("/api/calendar/own/disable", { method: "POST" });
+    expect((await alice.request("/api/calendar/own/events?from=2027-04-12&to=2027-04-18")).status).toBe(409);
   });
 
   it("removes the calendar when turned off", async () => {

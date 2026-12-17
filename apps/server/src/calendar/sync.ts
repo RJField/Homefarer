@@ -51,11 +51,13 @@ function minutesOf(time: string): number {
   return h! * 60 + m!;
 }
 
+export const FAMILY_FOOTER = "From the family calendar in Homefarer.";
+
 export function familyEvent(ev: FamilyEvent, timeZone: string): CalendarEvent {
   const base = {
     status: "confirmed" as const,
     summary: ev.title,
-    description: [ev.notes, "From the family calendar in Homefarer."].filter(Boolean).join("\n\n"),
+    description: [ev.notes, FAMILY_FOOTER].filter(Boolean).join("\n\n"),
     ...(ev.location ? { location: ev.location } : {}),
   };
   if (!ev.startTime) {

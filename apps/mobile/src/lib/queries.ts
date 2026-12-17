@@ -57,6 +57,9 @@ export const keys = {
   events: ['events'] as const,
   eventRange: (from: string, to: string) => ['events', from, to] as const,
   event: (id: string) => ['events', 'one', id] as const,
+  calendar: ['calendar'] as const,
+  ownRange: (from: string, to: string) => ['events', 'own', from, to] as const,
+  ownEvent: (id: string) => ['events', 'own', 'one', id] as const,
   checkins: ['checkin'] as const,
   chats: ['chats'] as const,
   chat: (id: string) => ['chats', id] as const,
@@ -75,6 +78,10 @@ export const useMealPlan = (from: string, to: string) =>
   useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
 export const useEvents = (from: string, to: string) =>
   useQuery({ queryKey: keys.eventRange(from, to), queryFn: () => api.events(from, to) });
+export const useCalendarStatus = () => useQuery({ queryKey: keys.calendar, queryFn: api.calendarStatus });
+/** The person's own Google events for the days, when they turned that on. Not kept offline: Google is the source. */
+export const useOwnEvents = (from: string, to: string, enabled: boolean) =>
+  useQuery({ queryKey: keys.ownRange(from, to), queryFn: () => api.ownEvents(from, to), enabled, gcTime: 60_000 });
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
 export const useRecipe = (id: string | undefined) =>
   useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });

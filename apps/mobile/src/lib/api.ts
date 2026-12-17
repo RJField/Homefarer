@@ -8,6 +8,7 @@ import type {
   CreateShoppingList,
   CreateShareLink,
   CreateEvent,
+  OwnEventInput,
   UpdateEvent,
   RecipeDraft,
   RecipeIngredient,
@@ -53,7 +54,24 @@ export interface ChatThread extends ChatSummary {
   hasMore: boolean;
 }
 
+/** An event in the person's own Google calendar. Read live from Google, shown only to them. */
+export interface OwnEvent {
+  id: string;
+  title: string;
+  day: string;
+  endDay: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  location: string | null;
+  notes: string | null;
+  canEdit: boolean;
+  recurring: boolean;
+  link: string | null;
+}
+
 export interface CalendarStatus {
+  ownScope: string;
+  ownCalendars: boolean;
   available: boolean;
   scope: string;
   connected: boolean;
@@ -290,6 +308,15 @@ export const api = {
     request<{ id: string }>(`/api/chats/${chatId}/messages`, { method: 'POST', body }),
   markChatRead: (id: string) => request<void>(`/api/chats/${id}/read`, { method: 'POST' }),
   calendarStatus: () => request<CalendarStatus>('/api/calendar'),
+  enableOwnCalendars: () => request<{ ownCalendars: boolean }>('/api/calendar/own/enable', { method: 'POST' }),
+  disableOwnCalendars: () => request<{ ownCalendars: boolean }>('/api/calendar/own/disable', { method: 'POST' }),
+  pullCalendar: () => request<{ changed: number }>('/api/calendar/pull', { method: 'POST' }),
+  ownEvents: (from: string, to: string) => request<OwnEvent[]>(`/api/calendar/own/events?from=${from}&to=${to}`),
+  ownEvent: (id: string) => request<OwnEvent>(`/api/calendar/own/events/${encodeURIComponent(id)}`),
+  createOwnEvent: (body: OwnEventInput) => request<OwnEvent>('/api/calendar/own/events', { method: 'POST', body }),
+  updateOwnEvent: (id: string, body: OwnEventInput) =>
+    request<OwnEvent>(`/api/calendar/own/events/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+  removeOwnEvent: (id: string) => request<void>(`/api/calendar/own/events/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   enableCalendar: (timeZone: string, today: string) =>
     request<{ connected: boolean; meals?: number }>('/api/calendar/enable', { method: 'POST', body: { timeZone, today } }),
   disableCalendar: () => request<{ connected: boolean }>('/api/calendar/disable', { method: 'POST' }),

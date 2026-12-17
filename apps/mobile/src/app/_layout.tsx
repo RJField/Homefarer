@@ -24,7 +24,11 @@ export default function RootLayout() {
         persister,
         maxAge: 7 * 24 * 60 * 60 * 1000,
         // Shared links are opened by people outside the household, often on someone else's device: keep nothing.
-        dehydrateOptions: { shouldDehydrateQuery: (q) => q.queryKey[0] !== 'public-share' && q.state.status === 'success' },
+        dehydrateOptions: {
+          // Nor the person's own Google calendar: it's read live and stays off the device's storage.
+          shouldDehydrateQuery: (q) =>
+            q.queryKey[0] !== 'public-share' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.status === 'success',
+        },
       }}
       // Edits queued before the app was closed are sent once the cache is back.
       onSuccess={() => queryClient.resumePausedMutations()}>

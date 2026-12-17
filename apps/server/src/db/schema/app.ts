@@ -191,6 +191,11 @@ export const calendarLink = pgTable("calendar_link", {
   /** IANA time zone the meal times are in, such as "America/Los_Angeles". */
   timeZone: text("time_zone").notNull(),
   lastError: text("last_error"),
+  /** The person also asked to see and change their own Google calendars here. */
+  ownCalendars: boolean("own_calendars").notNull().default(false),
+  /** Google's marker for "changes since last time" on the Homefarer calendar. */
+  syncToken: text("sync_token"),
+  lastPulledAt: timestamp("last_pulled_at", { withTimezone: true }),
   ...timestamps,
 });
 

@@ -27,9 +27,11 @@ The app is then at http://localhost:3000. Database migrations run on start.
 
 ### Google sign-in and Calendar (optional)
 
-Each person can put the meal plan into their own Google Calendar. Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer meals" calendar it creates, never anyone's own calendars. Disconnecting removes that calendar.
+Each person can put the meal plan and the family events they can see into their own Google Calendar. By default Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer" calendar it creates, never anyone's own calendars. Changes a person makes to family events in that calendar come back into Homefarer for everyone, when they next open the plan. Disconnecting removes that calendar.
 
-1. In Google Cloud, create an OAuth client of type "Web application" and turn on the Google Calendar API.
+Someone can also choose to see and change their own Google events in their week plan. Only then does Homefarer ask for `calendar.events.owned` (events on calendars they own, not ones only shared with them). Those events are read from Google when the person looks, shown only to them, and never stored by Homefarer. Turning it off in the app stops using the access; the person can remove it entirely in their Google Account.
+
+1. In Google Cloud, create an OAuth client of type "Web application" and turn on the Google Calendar API. Add the `calendar.app.created` scope to the consent screen, and `calendar.events.owned` if people should be able to show their own calendars.
 2. Add `<PUBLIC_URL>/api/auth/callback/google` as an authorised redirect URI.
 3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. This also turns on "Sign in with Google".
 

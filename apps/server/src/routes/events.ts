@@ -6,8 +6,9 @@ import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import type { AppEnv } from "../app";
 import { familyEventChanged } from "../calendar/sync";
+import { pullFamilyChanges } from "../calendar/two-way";
 import type { Db } from "../db";
-import { householdEvent, itemShare, member } from "../db/schema";
+import { calendarLink, householdEvent, itemShare, member } from "../db/schema";
 import { notify } from "../live";
 
 const ITEM_TYPE = "event";
@@ -91,6 +92,9 @@ export const events = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const range = eventRangeSchema.safeParse({ from: c.req.query("from"), to: c.req.query("to") });
     if (!range.success) return c.json({ error: "Give from and to as dates, at most 62 days apart" }, 400);
+    // First take in what the person changed in Google since last time. A slow or failing Google never blocks the plan.
+    const link = await db.query.calendarLink.findFirst({ where: eq(calendarLink.userId, viewer.userId) });
+    if (link) await pullFamilyChanges(db, link).catch((e) => console.error("Calendar pull failed:", e instanceof Error ? e.message : e));
     const rows = await db
       .select()
       .from(householdEvent)

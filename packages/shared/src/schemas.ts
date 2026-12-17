@@ -201,6 +201,22 @@ export const createEventSchema = z
   });
 export type CreateEvent = z.input<typeof createEventSchema>;
 
+/** An event in the person's own Google calendar: the same fields, no sharing (Google decides that). */
+export const ownEventSchema = z
+  .object({
+    ...eventFields,
+    endDay: eventFields.endDay.default(null),
+    startTime: eventFields.startTime.default(null),
+    endTime: eventFields.endTime.default(null),
+    location: eventFields.location.default(null),
+    notes: eventFields.notes.default(null),
+  })
+  .superRefine((e, ctx) => {
+    const problem = eventTimesProblem(e);
+    if (problem) ctx.addIssue({ code: "custom", path: [problem.path], message: problem.message });
+  });
+export type OwnEventInput = z.input<typeof ownEventSchema>;
+
 /** Changes to an event. The server checks the times again on the event as it will be. */
 export const updateEventSchema = z
   .object({
