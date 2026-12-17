@@ -8,7 +8,17 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Household, ListItem, ShoppingList } from '@/lib/api';
-import { useAddItem, useDeleteItem, useDeleteList, useList, useMe, useSetSharing, useToggleItem } from '@/lib/queries';
+import {
+  useAddItem,
+  useDeleteItem,
+  useDeleteList,
+  useIsOnline,
+  useList,
+  useMe,
+  usePendingEdits,
+  useSetSharing,
+  useTickItem,
+} from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function ListScreen() {
@@ -25,7 +35,7 @@ function ListDetail() {
   const me = useMe();
 
   if (list.isPending) return <Loading />;
-  if (list.error || !list.data) {
+  if (!list.data) {
     return (
       <Screen>
         <ErrorText error={list.error ?? 'List not found'} />
@@ -41,6 +51,7 @@ function ListDetail() {
   return (
     <Screen>
       <Stack.Screen options={{ title: list.data.name }} />
+      <SyncStatus />
       <AddItem listId={id} />
 
       <Card style={styles.items}>
@@ -78,7 +89,9 @@ function AddItem({ listId }: { listId: string }) {
 
   function submit() {
     if (!text.trim()) return;
-    add.mutate(parseQuickEntry(text), { onSuccess: () => setText('') });
+    // Shows at once and is sent in the background, or later when offline.
+    add.add(parseQuickEntry(text));
+    setText('');
   }
 
   return (
@@ -93,14 +106,14 @@ function AddItem({ listId }: { listId: string }) {
           returnKeyType="done"
         />
       </View>
-      <Button title="Add" onPress={submit} busy={add.isPending} disabled={!text.trim()} />
+      <Button title="Add" onPress={submit} disabled={!text.trim()} />
     </View>
   );
 }
 
 function ItemRow({ listId, item }: { listId: string; item: ListItem }) {
   const theme = useTheme();
-  const toggle = useToggleItem(listId);
+  const tick = useTickItem(listId);
   const remove = useDeleteItem(listId);
   const amount = formatAmount(item.quantity, item.unit);
 
@@ -110,7 +123,7 @@ function ItemRow({ listId, item }: { listId: string; item: ListItem }) {
         accessibilityRole="checkbox"
         accessibilityState={{ checked: item.checked }}
         accessibilityLabel={item.text}
-        onPress={() => toggle.mutate(item)}
+        onPress={() => tick(item)}
         style={styles.itemMain}>
         <View
           style={[
@@ -134,7 +147,7 @@ function ItemRow({ listId, item }: { listId: string; item: ListItem }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Remove ${item.text}`}
-        onPress={() => remove.mutate(item.id)}
+        onPress={() => remove(item.id)}
         hitSlop={8}>
         <ThemedText type="small" themeColor="textSecondary">
           ✕
@@ -144,12 +157,31 @@ function ItemRow({ listId, item }: { listId: string; item: ListItem }) {
   );
 }
 
+/** Says when edits are waiting for a connection, so nobody wonders why others can't see them. */
+function SyncStatus() {
+  const online = useIsOnline();
+  const pending = usePendingEdits();
+  if (online && pending === 0) return null;
+  const text = online
+    ? 'Saving changes…'
+    : pending > 0
+      ? `Offline. ${pending} ${pending === 1 ? 'change' : 'changes'} will sync when you're back online.`
+      : "Offline. You can keep editing; changes sync when you're back online.";
+  return (
+    <Card style={styles.banner}>
+      <ThemedText type="small">{text}</ThemedText>
+    </Card>
+  );
+}
+
 function SharingCard({ list, household, myId }: { list: ShoppingList; household: Household; myId: string }) {
   const setSharing = useSetSharing(list.id);
+  const online = useIsOnline();
   const others = household.members.filter((m) => m.userId !== myId);
   const [picked, setPicked] = useState<string[]>(list.sharedWith);
 
   function choose(visibility: Visibility, sharedWith: string[] = []) {
+    if (!online) return;
     setSharing.mutate({ householdId: household.id, visibility, sharedWith });
   }
 
@@ -187,8 +219,11 @@ function SharingCard({ list, household, myId }: { list: ShoppingList; household:
 
 function DeleteList({ listId }: { listId: string }) {
   const remove = useDeleteList();
+  const online = useIsOnline();
   const [confirming, setConfirming] = useState(false);
-  if (!confirming) return <Button kind="danger" title="Delete list" onPress={() => setConfirming(true)} />;
+  if (!confirming) {
+    return <Button kind="danger" title="Delete list" disabled={!online} onPress={() => setConfirming(true)} />;
+  }
   return (
     <Card>
       <ThemedText type="small">Delete this list and all its items? This can't be undone.</ThemedText>
@@ -219,4 +254,5 @@ const styles = StyleSheet.create({
   itemText: { flex: 1 },
   checkedText: { textDecorationLine: 'line-through' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  banner: { paddingVertical: Spacing.two },
 });

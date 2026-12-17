@@ -76,3 +76,33 @@ export async function loadAccess(
   const full: Shareable = { ...item, sharedWith };
   return { view: canView(viewer, full), edit: canEdit(viewer, full), manage: canManage(viewer, full) };
 }
+
+/**
+ * Everyone who can see the item right now: the owner, plus household members
+ * or picked members depending on its visibility. Used to address live updates.
+ */
+export async function viewersOf(
+  db: Db,
+  itemType: string,
+  item: { id: string; ownerId: string; householdId: string | null; visibility: Shareable["visibility"] },
+): Promise<string[]> {
+  const ids = new Set([item.ownerId]);
+  if (item.householdId === null || item.visibility === "private") return [...ids];
+
+  const members = await db
+    .select({ userId: member.userId })
+    .from(member)
+    .where(eq(member.organizationId, item.householdId));
+  const inHousehold = new Set(members.map((m) => m.userId));
+
+  if (item.visibility === "household") {
+    for (const id of inHousehold) ids.add(id);
+  } else {
+    const shares = await db
+      .select({ userId: itemShare.userId })
+      .from(itemShare)
+      .where(and(eq(itemShare.itemType, itemType), eq(itemShare.itemId, item.id)));
+    for (const s of shares) if (inHousehold.has(s.userId)) ids.add(s.userId);
+  }
+  return [...ids];
+}

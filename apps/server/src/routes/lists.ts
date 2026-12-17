@@ -4,11 +4,20 @@ import {
 import { and, asc, count, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { loadAccess, visibleTo } from "../access";
+import { loadAccess, viewersOf, visibleTo } from "../access";
+import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, shoppingList } from "../db/schema";
 
 const ITEM_TYPE = "shopping_list";
+
+type ListRow = typeof shoppingList.$inferSelect;
+
+/** Tells everyone who can see the list that it changed. */
+async function announce(db: Parameters<typeof viewersOf>[0], list: ListRow, extra: string[] = []) {
+  const viewers = await viewersOf(db, ITEM_TYPE, list);
+  notify([...viewers, ...extra], { type: "list", id: list.id });
+}
 
 const shareSchema = z
   .object({
@@ -55,6 +64,7 @@ export const lists = new Hono<AppEnv>()
       return c.json({ error: "Sharing needs a household" }, 400);
     }
     const [row] = await db.insert(shoppingList).values({ ...input, ownerId: viewer.userId }).returning();
+    await announce(db, row!);
     return c.json(row, 201);
   })
 
@@ -85,6 +95,7 @@ export const lists = new Hono<AppEnv>()
     if (input.householdId !== null && !viewer.memberships.has(input.householdId)) {
       return c.json({ error: "Not a member of that household" }, 403);
     }
+    const before = await viewersOf(db, ITEM_TYPE, list);
     const updated = await db.transaction(async (tx) => {
       await tx.delete(itemShare).where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, list.id)));
       if (input.visibility === "members" && input.sharedWith.length > 0) {
@@ -99,6 +110,8 @@ export const lists = new Hono<AppEnv>()
         .returning();
       return row;
     });
+    // People who just lost access hear about it too, so the list leaves their screen.
+    await announce(db, updated!, before);
     return c.json(updated);
   })
 
@@ -108,8 +121,10 @@ export const lists = new Hono<AppEnv>()
     const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
     if (!list || !access?.view) return c.json({ error: "Not found" }, 404);
     if (!access.manage) return c.json({ error: "Not allowed" }, 403);
+    const viewers = await viewersOf(db, ITEM_TYPE, list);
     await db.delete(shoppingList).where(eq(shoppingList.id, list.id));
     await db.delete(itemShare).where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, list.id)));
+    notify(viewers, { type: "list", id: list.id });
     return c.body(null, 204);
   })
 
@@ -120,8 +135,20 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = await parse(createListItemSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    const [row] = await db.insert(listItem).values({ ...input, listId: list.id, addedBy: viewer.userId }).returning();
+    const [row] = await db
+      .insert(listItem)
+      .values({ ...input, listId: list.id, addedBy: viewer.userId })
+      .onConflictDoNothing({ target: listItem.id })
+      .returning();
+    if (!row) {
+      // Sent before (an offline edit replayed): return what is stored, if it belongs to this list.
+      const existing = await db.query.listItem.findFirst({
+        where: and(eq(listItem.id, input.id!), eq(listItem.listId, list.id)),
+      });
+      return existing ? c.json(existing, 200) : c.json({ error: "Item id already used" }, 409);
+    }
     await db.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, list.id));
+    await announce(db, list);
     return c.json(row, 201);
   })
 
@@ -138,6 +165,7 @@ export const lists = new Hono<AppEnv>()
       .where(and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id)))
       .returning();
     if (!row) return c.json({ error: "Not found" }, 404);
+    await announce(db, list);
     return c.json(row);
   })
 
@@ -147,5 +175,6 @@ export const lists = new Hono<AppEnv>()
     const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     await db.delete(listItem).where(and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id)));
+    await announce(db, list);
     return c.body(null, 204);
   });

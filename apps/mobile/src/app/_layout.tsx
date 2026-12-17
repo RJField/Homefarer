@@ -1,10 +1,12 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { queryClient } from '@/lib/queries';
+import { authClient } from '@/lib/auth';
+import { useLiveUpdates } from '@/lib/live';
+import { persister, queryClient } from '@/lib/queries';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -16,7 +18,12 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{ persister, maxAge: 7 * 24 * 60 * 60 * 1000 }}
+      // Edits queued before the app was closed are sent once the cache is back.
+      onSuccess={() => queryClient.resumePausedMutations()}>
+      <Live />
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <Stack screenOptions={{ headerShadowVisible: false }}>
           <Stack.Screen name="index" options={{ title: 'Shopping lists' }} />
@@ -26,6 +33,12 @@ export default function RootLayout() {
           <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
         </Stack>
       </ThemeProvider>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
+}
+
+function Live() {
+  const session = authClient.useSession();
+  useLiveUpdates(Boolean(session.data));
+  return null;
 }

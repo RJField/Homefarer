@@ -18,6 +18,8 @@ export type CreateShoppingList = z.infer<typeof createShoppingListSchema>;
 export const listItemSourceSchema = z.enum(["manual", "meal_plan", "chat"]);
 
 export const createListItemSchema = z.object({
+  /** Chosen by the app so an edit made offline can be sent twice without adding the item twice. */
+  id: z.uuid().optional(),
   text: z.string().trim().min(1).max(200),
   quantity: z.number().positive().nullable().default(null),
   unit: unitSchema.nullable().default(null),
