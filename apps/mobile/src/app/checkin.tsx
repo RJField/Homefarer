@@ -30,12 +30,14 @@ function Checkin() {
   const [text, setText] = useState('');
   const say = useMutation({
     mutationFn: (body: string) => api.sayInCheckin(checkin.data!.id, body),
+    // The message shows straight away while the app works out its answer.
+    onMutate: () => setText(''),
     onSuccess: (data) => {
       qc.setQueryData(keys.checkin(week), data);
       qc.invalidateQueries({ queryKey: keys.lists });
       qc.invalidateQueries({ queryKey: [...keys.checkin(week), 'peek'] });
-      setText('');
     },
+    onError: (_e, body) => setText((t) => t || body),
   });
 
   if (checkin.isPending) return <Loading />;
@@ -60,13 +62,26 @@ function Checkin() {
         ))}
       </View>
 
+      {c.ai ? null : (
+        <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
+          AI is off on this server, so I only pick up plain lists like &quot;oat milk, 2 lemons&quot;. With AI on, I can
+          ask follow-ups, answer questions and change what I added.
+        </ThemedText>
+      )}
+
       {c.messages.map((m) => (
         <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} />
       ))}
+      {say.isPending ? (
+        <>
+          <Bubble message={{ authorId: me.data?.user.id ?? '', authorName: null, body: say.variables }} mine />
+          <Bubble message={{ authorId: null, authorName: null, body: c.ai ? 'Thinking…' : '…' }} mine={false} faded />
+        </>
+      ) : null}
 
       <Card>
         <TextField
-          placeholder="What do you need? e.g. oat milk, 2 lemons"
+          placeholder={c.ai ? 'What do you need this week?' : 'What do you need? e.g. oat milk, 2 lemons'}
           value={text}
           onChangeText={setText}
           onSubmitEditing={send}
@@ -89,14 +104,22 @@ function Checkin() {
   );
 }
 
-function Bubble({ message, mine }: { message: CheckinMessage; mine: boolean }) {
+function Bubble({
+  message,
+  mine,
+  faded,
+}: {
+  message: Pick<CheckinMessage, 'authorId' | 'authorName' | 'body'>;
+  mine: boolean;
+  faded?: boolean;
+}) {
   const theme = useTheme();
   const fromApp = message.authorId === null;
   return (
     <View style={[styles.bubbleRow, mine && styles.mineRow]}>
       <ThemedView
         type={mine ? undefined : 'backgroundElement'}
-        style={[styles.bubble, mine && { backgroundColor: theme.tint }]}>
+        style={[styles.bubble, mine && { backgroundColor: theme.tint }, faded && styles.faded]}>
         {mine ? null : (
           <ThemedText type="smallBold" themeColor="textSecondary">
             {fromApp ? 'Homefarer' : message.authorName}
@@ -112,5 +135,7 @@ const styles = StyleSheet.create({
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three, justifyContent: 'center' },
   bubbleRow: { flexDirection: 'row' },
   mineRow: { justifyContent: 'flex-end' },
+  note: { textAlign: 'center' },
+  faded: { opacity: 0.6 },
   bubble: { maxWidth: '85%', borderRadius: 18, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three, gap: 2 },
 });

@@ -16,6 +16,7 @@ afterEach(() => setAi(null));
 interface View {
   id: string;
   list: { id: string; name: string } | null;
+  ai: boolean;
   members: { userId: string; answered: boolean }[];
   messages: { authorId: string | null; body: string; added: { text: string }[] }[];
 }
@@ -60,24 +61,68 @@ describe("weekly check-in", () => {
   it("says so when it finds nothing to add", async () => {
     const { id } = await json<View>(alice.request("/api/checkins/current?week=2027-01-11"));
     const v = await say(bob, id, "what time is dinner?");
-    expect(v.messages.at(-1)!.body).toMatch(/couldn't find anything/);
+    expect(v.messages.at(-1)!.body).toMatch(/couldn't tell what to add/);
   });
 
-  it("uses the AI when it is on, sending only the message text", async () => {
+  it("uses the AI when it is on, sending only this person's side of the chat", async () => {
     const seen: string[] = [];
-    setAi(fakeAi(async (text) => (seen.push(text), { items: [{ name: "oat milk", quantity: 2, unit: "litre" }], nothingNeeded: false })));
+    setAi(fakeAi(async (text) => (seen.push(text), { say: "", add: [{ name: "oat milk", quantity: 2, unit: "litre", note: null }], change: [], remove: [], nothingNeeded: false })));
     const { id } = await json<View>(alice.request("/api/checkins/current?week=2027-01-18"));
+    await say(kid, id, "my secret: crisps");
     const v = await say(bob, id, "the oaty stuff, two cartons");
+    expect(v.ai).toBe(true);
     expect(v.messages.at(-1)!.body).toMatch(/^Added 2 l oat milk to Weekly groceries\./);
-    expect(seen[0]).toContain("the oaty stuff");
-    expect(seen[0]).not.toMatch(/bob|alice/);
+    expect(seen[1]).toContain("the oaty stuff");
+    expect(seen[1]).not.toMatch(/bob|alice|my secret/);
   });
 
-  it("keeps the AI's note on the choices with the item", async () => {
-    setAi(fakeAi(async () => ({ items: [{ name: "cold cuts", quantity: null, unit: null, note: "ham or salami" }], nothingNeeded: false })));
-    const { id } = await json<View>(alice.request("/api/checkins/current?week=2027-02-01"));
-    const v = await say(bob, id, "Oh, and some cold cuts. Maybe ham or Salami?");
-    expect(v.messages.at(-2)!.added.map((i) => i.text)).toEqual(["cold cuts (ham or salami)"]);
+  it("holds a conversation: asks, then changes what it added, answers chat, and takes things off", async () => {
+    const seen: string[] = [];
+    const answers = [
+      { say: "Ham, salami or both? And roughly how much?", add: [{ name: "cold cuts", quantity: null, unit: null, note: "ham or salami" }], change: [], remove: [], nothingNeeded: false },
+      { say: "", add: [], change: [{ ref: "1", name: "salami", quantity: 200, unit: "g", note: null }], remove: [], nothingNeeded: false },
+      { say: "Of course! I'll ask when an amount matters.", add: [], change: [], remove: [], nothingNeeded: false },
+      { say: "", add: [], change: [], remove: ["1", "9"], nothingNeeded: false },
+    ];
+    setAi(fakeAi(async (text) => (seen.push(text), answers[seen.length - 1])));
+    const { id, list } = await json<View>(alice.request("/api/checkins/current?week=2027-02-01"));
+    const items = async () => (await json<{ items: { text: string; quantity: number | null; unit: string | null }[] }>(alice.request(`/api/lists/${list!.id}`))).items;
+
+    let v = await say(bob, id, "I'd like some cold cuts. Ham or Salami maybe?");
+    expect(v.messages.at(-1)!.body).toBe(
+      "Added cold cuts (ham or salami) to Weekly groceries. Ham, salami or both? And roughly how much? Still waiting to hear from alice and kid.",
+    );
+    expect((await items()).map((i) => i.text)).toContain("cold cuts (ham or salami)");
+
+    v = await say(bob, id, "salami, about 200g");
+    expect(seen[1]).toContain("ref 1: cold cuts (ham or salami)");
+    expect(seen[1]).toContain("You: Added cold cuts");
+    expect(v.messages.at(-1)!.body).toBe("Changed cold cuts (ham or salami) to 200 g salami.");
+    expect((await items()).map((i) => `${i.text}:${i.quantity}:${i.unit}`)).toContain("salami:200:g");
+    expect((await items()).map((i) => i.text)).not.toContain("cold cuts (ham or salami)");
+
+    v = await say(bob, id, "Don't you care how much?");
+    expect(v.messages.at(-2)!.added).toEqual([]);
+    expect(v.messages.at(-1)!.body).toBe("Of course! I'll ask when an amount matters.");
+
+    v = await say(bob, id, "actually skip the salami");
+    expect(seen[3]).toContain("ref 1: 200 g salami");
+    expect(v.messages.at(-1)!.body).toBe("Took 200 g salami off the list.");
+    expect((await items()).map((i) => i.text)).not.toContain("salami");
+  });
+
+  it("only takes off this person's part of a line others asked for too", async () => {
+    const { id, list } = await json<View>(alice.request("/api/checkins/current?week=2027-02-08"));
+    setAi(fakeAi(async () => ({ say: "", add: [{ name: "lemons", quantity: 2, unit: null, note: null }], change: [], remove: [], nothingNeeded: false })));
+    await say(alice, id, "2 lemons");
+    await say(bob, id, "2 lemons");
+    const lemons = async () =>
+      (await json<{ items: { text: string; quantity: number | null }[] }>(alice.request(`/api/lists/${list!.id}`))).items
+        .filter((i) => i.text === "lemons").map((i) => i.quantity);
+    const [before] = await lemons();
+    setAi(fakeAi(async () => ({ say: "", add: [], change: [], remove: ["1"], nothingNeeded: false })));
+    await say(bob, id, "no lemons for me after all");
+    expect(await lemons()).toEqual([before! - 2]);
   });
 
   it("falls back to the rules when the AI fails", async () => {
@@ -85,6 +130,16 @@ describe("weekly check-in", () => {
     const { id } = await json<View>(alice.request("/api/checkins/current?week=2027-01-25"));
     const v = await say(bob, id, "bananas");
     expect(v.messages.at(-1)!.body).toMatch(/^Added bananas/);
+  });
+
+  it("without AI, never adds questions or sentences, and says what it can do", async () => {
+    const { id, ai } = await json<View>(alice.request("/api/checkins/current?week=2027-03-01"));
+    expect(ai).toBe(false);
+    let v = await say(bob, id, "I'd like some cold cuts. Ham or Salami maybe?");
+    expect(v.messages.at(-2)!.added.map((i) => i.text)).toEqual(["cold cuts (Ham or Salami)"]);
+    v = await say(bob, id, "Don't you care how much?");
+    expect(v.messages.at(-2)!.added).toEqual([]);
+    expect(v.messages.at(-1)!.body).toMatch(/Without AI I only pick up plain lists/);
   });
 });
 
@@ -101,6 +156,13 @@ describe("extractWithRules", () => {
     ["Some yogurt, maybe strawberry. And bread!", ["yogurt (strawberry)", "bread"]],
     ["Maybe ham or salami?", ["ham or salami"]],
     ["Could you also grab tea? Who is cooking on Friday?", ["tea"]],
+    ["I'd like some cold cuts. Ham or Salami maybe?", ["cold cuts (Ham or Salami)"]],
+    ["Don't you care how much?", []],
+    ["Thanks, that's it for now", []],
+    ["I think we have enough bread", []],
+    ["Is there any milk left", []],
+    ["any chance you could make lasagne this week", []],
+    ["oat milk, 2 lemons", ["oat milk", "lemons"]],
     ["We're low on coffee. Also dish soap if possible.", ["coffee", "dish soap"]],
   ])("%s", (message, names) => {
     expect(extractWithRules(message).items.map((i) => i.text)).toEqual(names);

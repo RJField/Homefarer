@@ -140,6 +140,8 @@ export interface Checkin {
   id: string;
   weekStart: string;
   list: { id: string; name: string } | null;
+  /** Whether the server has AI on, so the check-in can hold a real conversation. */
+  ai: boolean;
   members: { userId: string; name: string; answered: boolean }[];
   messages: CheckinMessage[];
 }

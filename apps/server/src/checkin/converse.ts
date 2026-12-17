@@ -1,0 +1,135 @@
+import { formatAmount, parseUnit } from "@homefarer/shared";
+import { z } from "zod";
+
+import type { Ai } from "../ai/provider";
+import type { WantedItem } from "./extract";
+
+/** Something this person already put on the list in this week's check-in, that they can still change. */
+export interface MyItem {
+  /** Short handle shown to the model, such as "1". Never a database id. */
+  ref: string;
+  text: string;
+  quantity: number | null;
+  unit: string | null;
+}
+
+export interface Turn {
+  from: "person" | "homefarer";
+  text: string;
+}
+
+export interface Change {
+  ref: string;
+  /** The item as it should be now. */
+  item: WantedItem;
+}
+
+export interface Reply {
+  /** What Homefarer says, apart from the list of changes, which the app writes itself. */
+  say: string;
+  add: WantedItem[];
+  change: Change[];
+  remove: string[];
+  nothingNeeded: boolean;
+}
+
+const itemSchema = z.object({
+  name: z.string(),
+  quantity: z.number().nullable(),
+  unit: z.string().nullable(),
+  note: z.string().nullable(),
+});
+
+const schema = z.object({
+  say: z.string(),
+  add: z.array(itemSchema),
+  change: z.array(itemSchema.extend({ ref: z.string() })),
+  remove: z.array(z.string()),
+  nothingNeeded: z.boolean(),
+});
+
+const SYSTEM = `You are Homefarer, the friendly assistant in a family's weekly grocery check-in chat. Each family member tells you what they need this week, and you keep the shared grocery list up to date for them.
+
+You get your conversation so far with one family member, the things they already put on the list this week (each with a ref), the other things already on the list, and their new message. Decide what to do with the list, and what to say back.
+
+Understand what they mean, the way a person would:
+- "I'd like some cold cuts. Ham or salami maybe?" is ONE item: name "cold cuts", note "ham or salami". Never turn a sentence, a question or a remark into an item.
+- A request phrased as a question ("can we get 2 IPAs?") is still a request.
+- Questions, remarks and chit-chat ("don't you care how much?", "thanks!", "what's for dinner?") are not things to buy. Answer them briefly and kindly in "say".
+- When they refine something they already added ("salami, about 200 g", "make that 3", "actually no lemons"), use "change" or "remove" with that item's ref, instead of adding it again.
+- If they want something that is already on the list from someone else, you may add it anyway when they give an amount (amounts are added together); otherwise tell them it's already on there.
+
+Items:
+- name: the plain item, as a shopper would write it ("oat milk", "lemons", "AA batteries"). No brand unless they name one.
+- note: choices or details that help the shopper ("ham or salami", "the crunchy kind"), or null.
+- quantity and unit: only when they give an amount. unit is one of g, kg, oz, lb, ml, l, tsp, tbsp, cup, floz, piece, or null.
+- change: the whole item as it should be now, with its ref. remove: refs of items to take off.
+
+What to say ("say"):
+- One or two short, warm sentences. Plain words, no emoji, no lists.
+- Do not list what you added, changed or removed: the app states that itself, right before your words.
+- Ask at most one follow-up question, and only when the answer would really help the shopper: an open choice ("ham, salami or both?") or an amount when it matters ("how many?" for things bought by count, like lemons or yogurts). Don't ask about amounts for everyday basics where any normal amount will do. Still add the item right away; the follow-up refines it.
+- If they answered your question, update the item and don't ask again.
+- If they say they need nothing this week, set nothingNeeded to true and keep "say" short.
+- If nothing needs to be said beyond the changes, "say" can be empty.
+
+Return JSON in the given schema.`;
+
+function describeItem(i: { text: string; quantity: number | null; unit: string | null }): string {
+  return [formatAmount(i.quantity, i.unit), i.text].filter(Boolean).join(" ");
+}
+
+function toWanted(i: z.infer<typeof itemSchema>): WantedItem | null {
+  const name = i.name.trim();
+  if (!name) return null;
+  const text = (i.note?.trim() ? `${name} (${i.note.trim()})` : name).slice(0, 100);
+  const quantity = i.quantity !== null && Number.isFinite(i.quantity) && i.quantity > 0 ? i.quantity : null;
+  const unit = quantity !== null ? ((i.unit ? parseUnit(i.unit) : null) ?? "piece") : null;
+  return { text, quantity, unit };
+}
+
+/**
+ * One turn of the check-in conversation, with AI. Only text is sent: the
+ * conversation with this person, what's on the list and their new message.
+ * No names, no ids.
+ */
+export async function converseWithAi(
+  ai: Ai,
+  opts: { history: Turn[]; mine: MyItem[]; others: string[]; message: string },
+): Promise<Reply> {
+  const text = [
+    "<conversation>",
+    ...(opts.history.length === 0
+      ? ["(none yet)"]
+      : opts.history.map((t) => `${t.from === "person" ? "Family member" : "You"}: ${t.text}`)),
+    "</conversation>",
+    "<their_items>",
+    ...(opts.mine.length === 0 ? ["(none yet)"] : opts.mine.map((i) => `ref ${i.ref}: ${describeItem(i)}`)),
+    "</their_items>",
+    "<rest_of_list>",
+    ...(opts.others.length === 0 ? ["(empty)"] : opts.others.slice(0, 100)),
+    "</rest_of_list>",
+    "<message>",
+    opts.message,
+    "</message>",
+  ].join("\n");
+
+  const answer = await ai.structured({ system: SYSTEM, text, schema });
+  const refs = new Set(opts.mine.map((i) => i.ref));
+  const removed = new Set(answer.remove.map((r) => r.trim()).filter((r) => refs.has(r)));
+  const change: Change[] = [];
+  for (const c of answer.change) {
+    const ref = c.ref.trim();
+    const item = toWanted(c);
+    if (!refs.has(ref) || removed.has(ref) || change.some((x) => x.ref === ref)) continue;
+    if (item) change.push({ ref, item });
+  }
+  const add = answer.add.map(toWanted).filter((i): i is WantedItem => i !== null).slice(0, 50);
+  return {
+    say: answer.say.trim().slice(0, 600),
+    add,
+    change,
+    remove: [...removed],
+    nothingNeeded: answer.nothingNeeded && add.length === 0 && change.length === 0,
+  };
+}
