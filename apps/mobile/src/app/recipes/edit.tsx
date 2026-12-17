@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
-import { takeDraft } from '@/lib/draft';
+import { takeDraft, type ImportedDraft } from '@/lib/draft';
 import { keys, useMe, useRecipe } from '@/lib/queries';
 import { ingredientsToText, linesToList, textToIngredients } from '@/lib/recipe-text';
 import { RequireSession } from '@/lib/session';
@@ -37,7 +37,7 @@ function EditRecipe() {
   return <Form id={id} start={start} />;
 }
 
-function Form({ id, start }: { id?: string; start: RecipeDraft }) {
+function Form({ id, start }: { id?: string; start: ImportedDraft }) {
   const qc = useQueryClient();
   const me = useMe();
   const household = me.data?.households[0];
@@ -90,11 +90,13 @@ function Form({ id, start }: { id?: string; start: RecipeDraft }) {
 
   return (
     <Screen>
-      {start.sourceUrl ? (
+      {start.importedWith ? (
         <ThemedText type="small" themeColor="textSecondary">
-          Imported from {new URL(start.sourceUrl).hostname}. Check it over, then save.
+          {start.sourceUrl ? `Imported from ${new URL(start.sourceUrl).hostname}` : 'Imported from your PDF'}
+          {start.importedWith === 'ai' ? ', with the prep moved up front by AI' : ''}. Check it over, then save.
         </ThemedText>
       ) : null}
+      {start.notice ? <ErrorText error={new Error(start.notice)} /> : null}
       <Card>
         <TextField label="Title" value={title} onChangeText={setTitle} />
         <View style={styles.row}>

@@ -1,3 +1,4 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
@@ -19,6 +20,24 @@ function Import() {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState<unknown>(null);
+
+  async function fromPdf() {
+    setPdfError(null);
+    const picked = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+    const asset = picked.canceled ? null : picked.assets[0];
+    if (!asset) return;
+    setPdfBusy(true);
+    try {
+      setDraft(await api.importRecipePdf({ uri: asset.uri, name: asset.name, file: asset.file }));
+      router.push('/recipes/edit');
+    } catch (e) {
+      setPdfError(e);
+    } finally {
+      setPdfBusy(false);
+    }
+  }
 
   async function fromLink() {
     setBusy(true);
@@ -50,6 +69,14 @@ function Import() {
         />
         <ErrorText error={error} />
         <Button title="Import recipe" onPress={fromLink} busy={busy} disabled={!/^https?:\/\/\S+\.\S+/.test(url.trim())} />
+      </Card>
+      <Card>
+        <ThemedText type="smallBold">From a PDF</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          A recipe saved as a PDF, up to 10 MB. Scans of paper recipes can't be read yet.
+        </ThemedText>
+        <ErrorText error={pdfError} />
+        <Button kind="secondary" title="Choose a PDF" onPress={fromPdf} busy={pdfBusy} />
       </Card>
       <Card>
         <ThemedText type="smallBold">Type it in</ThemedText>

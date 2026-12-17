@@ -25,6 +25,17 @@ docker compose up -d
 
 The app is then at http://localhost:3000. Database migrations run on start.
 
+### AI (optional)
+
+AI is off by default. Recipe import then reads web pages that publish recipe data, and PDFs with "Ingredients" and "Method" headings, using rules, and builds the mise en place from the ingredients.
+
+With AI on, imports also work for pages and PDFs without that structure, and the AI rewrites each recipe so that all chopping, measuring and other prep comes first and the cooking steps use prepared ingredients. Only the recipe's text is sent, never names or anything else about the household. If the AI fails, the import falls back to the rules.
+
+| Setting | Use |
+| --- | --- |
+| `AI_PROVIDER=openai-compatible` | Your own model server (Ollama, llama.cpp, vLLM, LM Studio). Set `AI_BASE_URL` (such as `http://host.docker.internal:11434/v1`) and `AI_MODEL`. Recipe text stays on your hardware. |
+| `AI_PROVIDER=anthropic` | Claude. Set `AI_API_KEY`. `AI_MODEL` defaults to `claude-opus-5-5`. |
+
 ## Development
 
 Needs Node 22+, pnpm 10 and a Postgres database.

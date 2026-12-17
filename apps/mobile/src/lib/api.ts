@@ -11,7 +11,15 @@ import type {
 import { Platform } from 'react-native';
 
 import { sessionCookie } from './auth';
+import type { ImportedDraft } from './draft';
 import { serverUrl } from './server';
+
+/** A file from the document picker: a File on the web, a uri on phones. */
+export interface PickedFile {
+  uri: string;
+  name: string;
+  file?: File;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -134,7 +142,22 @@ export const api = {
 
   recipes: () => request<RecipeSummary[]>('/api/recipes'),
   recipe: (id: string) => request<Recipe>(`/api/recipes/${id}`),
-  importRecipeUrl: (url: string) => request<RecipeDraft>('/api/recipes/import/url', { method: 'POST', body: { url } }),
+  importRecipeUrl: (url: string) => request<ImportedDraft>('/api/recipes/import/url', { method: 'POST', body: { url } }),
+  importRecipePdf: async (file: PickedFile): Promise<ImportedDraft> => {
+    const form = new FormData();
+    if (file.file) form.append('file', file.file);
+    // React Native's FormData takes a file by its uri.
+    else form.append('file', { uri: file.uri, name: file.name, type: 'application/pdf' } as unknown as Blob);
+    const res = await fetch(`${serverUrl()}/api/recipes/import/pdf`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: form,
+      credentials: Platform.OS === 'web' ? 'include' : 'omit',
+    });
+    const body = (await res.json().catch(() => ({}))) as ImportedDraft & { error?: unknown };
+    if (!res.ok) throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Upload failed (${res.status})`);
+    return body;
+  },
   createRecipe: (body: Partial<RecipeInput> & { title: string }) =>
     request<Recipe>('/api/recipes', { method: 'POST', body }),
   updateRecipe: (id: string, body: RecipeDraft) => request<Recipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
