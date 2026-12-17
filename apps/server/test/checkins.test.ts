@@ -73,6 +73,13 @@ describe("weekly check-in", () => {
     expect(seen[0]).not.toMatch(/bob|alice/);
   });
 
+  it("keeps the AI's note on the choices with the item", async () => {
+    setAi(fakeAi(async () => ({ items: [{ name: "cold cuts", quantity: null, unit: null, note: "ham or salami" }], nothingNeeded: false })));
+    const { id } = await json<View>(alice.request("/api/checkins/current?week=2027-02-01"));
+    const v = await say(bob, id, "Oh, and some cold cuts. Maybe ham or Salami?");
+    expect(v.messages.at(-2)!.added.map((i) => i.text)).toEqual(["cold cuts (ham or salami)"]);
+  });
+
   it("falls back to the rules when the AI fails", async () => {
     setAi(fakeAi(async () => Promise.reject(new AiUnavailable("down"))));
     const { id } = await json<View>(alice.request("/api/checkins/current?week=2027-01-25"));
@@ -89,6 +96,12 @@ describe("extractWithRules", () => {
     ["Could someone pick up AA batteries", ["AA batteries"]],
     ["ice cream & crisps thanks", ["ice cream", "crisps"]],
     ["when are we going shopping?", []],
+    ["Can we get 2 IPAs please?", ["IPAs"]],
+    ["Oh, and some cold cuts. Maybe ham or Salami?", ["cold cuts (ham or Salami)"]],
+    ["Some yogurt, maybe strawberry. And bread!", ["yogurt (strawberry)", "bread"]],
+    ["Maybe ham or salami?", ["ham or salami"]],
+    ["Could you also grab tea? Who is cooking on Friday?", ["tea"]],
+    ["We're low on coffee. Also dish soap if possible.", ["coffee", "dish soap"]],
   ])("%s", (message, names) => {
     expect(extractWithRules(message).items.map((i) => i.text)).toEqual(names);
   });
