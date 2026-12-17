@@ -25,6 +25,8 @@ docker compose up -d
 
 The app is then at http://localhost:3000. Database migrations run on start.
 
+On a Synology NAS, follow [Hosting Homefarer on a Synology NAS](docs/synology.md): it uses the prebuilt image from GitHub Container Registry (`ghcr.io/rjfield/homefarer`, published by CI from `main` and `v*` tags), with https, backups and updates set up from the DSM web pages.
+
 To try it with a sample household (three people, recipes, lists, a meal plan, events and chats), run `docker compose exec app pnpm demo` once and sign in with the accounts it prints. Leave this out on a real install: the demo accounts share a known password.
 
 Private data is guarded twice: every route checks access, and Postgres row-level security checks it again. Each signed-in request runs as a restricted database role (`homefarer_app`) that only sees the rows that person may see, and can't read passwords or sign-in tokens at all. The first migration that sets this up creates that role, so the database user in `DATABASE_URL` needs to be able to create roles (the Docker setup's user can). On a managed database, create the role once yourself with `CREATE ROLE homefarer_app NOLOGIN;` before upgrading.
