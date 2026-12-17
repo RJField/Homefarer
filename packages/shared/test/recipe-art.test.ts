@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultAvatar, type AvatarNode } from "../src/avatar";
 import { STENCIL_MOTIFS } from "../src/stencil-motifs";
 import {
+  familySceneArt,
   householdCast,
   motifFor,
   motifShapes,
@@ -106,5 +107,30 @@ describe("household cast", () => {
   it("names them the way people say it", () => {
     expect(namesLabel(["Robin"])).toBe("Robin");
     expect(namesLabel(["Robin", "Sam", "Biscuit"])).toBe("Robin, Sam and Biscuit");
+  });
+});
+
+describe("household hangout scene", () => {
+  it("puts the kids in the middle and the pets last, with a ball when there are pets", () => {
+    const cast = [person("a"), person("b"), person("k", "kid"), pet("dog"), pet("cat", "cat")];
+    const { names, nodes } = sceneShapes(cast, { x: 0, y: 0, width: 400, height: 110 }, tint, { scene: "hangout", align: "center" });
+    expect(names).toEqual(["a", "k", "b", "dog", "cat"]);
+    // Five actors, the ball and two hearts.
+    expect(nodes).toHaveLength(8);
+  });
+
+  it("fits up to five people and three pets", () => {
+    const cast = [..."abcdefg"].map((id) => person(id)).concat([pet("p1"), pet("p2"), pet("p3"), pet("p4")]);
+    const { names } = sceneShapes(cast, { x: 0, y: 0, width: 600, height: 110 }, tint, { scene: "hangout" });
+    expect(names.filter((n) => !n.startsWith("p"))).toHaveLength(5);
+    expect(names.filter((n) => n.startsWith("p"))).toEqual(["p1", "p2", "p3"]);
+  });
+
+  it("draws a framed band that stays the same for a household", () => {
+    const input = { width: 360, height: 116, cast: [person("robin"), pet("biscuit")], seed: "home-1" };
+    const art = familySceneArt(input);
+    expect(art).toEqual(familySceneArt(input));
+    expect(art.names).toEqual(["robin", "biscuit"]);
+    expect(art.tint).toEqual(RECIPE_TINTS[recipeTint("home-1")]);
   });
 });

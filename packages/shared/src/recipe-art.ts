@@ -156,6 +156,10 @@ const isPet = (m: CastMember) => m.avatar.kind === "dog" || m.avatar.kind === "c
 
 export const RECIPE_SCENES = ["stove", "table"] as const;
 export type RecipeScene = (typeof RECIPE_SCENES)[number];
+/** Every scene: the recipe ones, and "hangout", the whole household together (Home). */
+export const SCENE_KINDS = [...RECIPE_SCENES, "hangout"] as const;
+export type SceneKind = (typeof SCENE_KINDS)[number];
+type Prop = "stove" | "table" | "ball";
 
 interface Actor {
   member: CastMember;
@@ -164,15 +168,22 @@ interface Actor {
   flip: boolean;
 }
 
-type Slot = { kind: "actor"; actor: Actor; width: number } | { kind: "prop"; prop: RecipeScene; width: number };
+type Slot = { kind: "actor"; actor: Actor; width: number } | { kind: "prop"; prop: Prop; width: number };
 
 /** Widths, as a share of the scene's height, that each kind of slot takes. */
-const WIDTH = { adult: 0.44, kid: 0.34, pet: 0.44, stove: 0.62, table: 0.78 } as const;
+const WIDTH = { adult: 0.44, kid: 0.34, pet: 0.44, stove: 0.62, table: 0.78, ball: 0.2 } as const;
 /** Pets are drawn smaller than people. */
 const PET_SCALE = 0.6;
 
-function propShapes(prop: RecipeScene, tint: RecipeTint): AvatarNode[] {
+function propShapes(prop: Prop, tint: RecipeTint): AvatarNode[] {
   // Drawn on a 0..120 × 0..94 grid with the floor at y = 94.
+  if (prop === "ball") {
+    return [
+      circle(60, 34, 60, "#E2524A"),
+      p("M8 4Q60 30 112 4Q116 14 117 24Q60 52 3 24Q4 14 8 4Z", "#FFFFFF"),
+      circle(38, 10, 9, "#FFFFFF"),
+    ];
+  }
   if (prop === "stove") {
     return [
       line("M50 -8Q45 -15 50 -22M62 -10Q57 -17 62 -24", tint.ink, 2.2),
@@ -198,7 +209,7 @@ function propShapes(prop: RecipeScene, tint: RecipeTint): AvatarNode[] {
  * Who stands where. At most three people and two pets fit. The cook (the
  * person who added the recipe) is always in it when they're in the cast.
  */
-function arrange(cast: CastMember[], scene: RecipeScene, cookId: string | null, seed: number): Slot[] {
+function arrange(cast: CastMember[], scene: SceneKind, cookId: string | null, seed: number): Slot[] {
   const people = cast.filter((m) => !isPet(m));
   const pets = cast.filter(isPet).slice(0, 2);
   const cook = people.find((m) => m.id === cookId) ?? people[0];
@@ -211,6 +222,8 @@ function arrange(cast: CastMember[], scene: RecipeScene, cookId: string | null, 
   });
   const cheer: AvatarMood[] = ["joy", "happy", "wink"];
   const slots: Slot[] = [];
+
+  if (scene === "hangout") return hangout(people, cast.filter(isPet).slice(0, 3), actor, seed);
 
   if (scene === "stove") {
     // Helpers to the left, the cook at the pot, pets on the other side looking up at it.
@@ -233,6 +246,36 @@ function arrange(cast: CastMember[], scene: RecipeScene, cookId: string | null, 
   return slots.some((s) => s.kind === "actor") ? slots : [];
 }
 
+/**
+ * The whole household together: grown-ups at the ends waving and pointing,
+ * the kids in the middle cheering, and the pets on the right, turned to face
+ * everyone, playing with a ball. Up to five people and three pets.
+ */
+function hangout(
+  people: CastMember[],
+  pets: CastMember[],
+  actor: (member: CastMember, mood: AvatarMood, pose: AvatarPose, flip?: boolean) => Slot,
+  seed: number,
+): Slot[] {
+  const adults = people.filter((m) => m.avatar.kind !== "kid");
+  const kids = people.filter((m) => m.avatar.kind === "kid");
+  const [first, ...restAdults] = adults;
+  const order = [first, ...kids, ...restAdults].filter((m): m is CastMember => !!m).slice(0, 5);
+  const last = order.length - 1;
+  const slots = order.map((m, i) => {
+    if (m.avatar.kind === "kid") return actor(m, i % 2 ? "joy" : "wow", "up");
+    if (i === 0) return actor(m, "happy", "wave");
+    // The one nearest the pets points at them; anyone between holds on.
+    if (i === last) return actor(m, pets.length ? "joy" : "wink", pets.length ? "point" : "wave");
+    return actor(m, (["wink", "happy"] as const)[(seed + i) % 2]!, "hold");
+  });
+  if (pets.length) slots.push({ kind: "prop", prop: "ball", width: WIDTH.ball });
+  pets.forEach((m, i) => slots.push(actor(m, (["joy", "wow", "happy"] as const)[i % 3]!, "down", true)));
+  return slots.some((s) => s.kind === "actor") ? slots : [];
+}
+
+const HEART = "M0 3C-6 -2 -5 -8 0 -5C5 -8 6 -2 0 3Z";
+
 export interface SceneBox {
   x: number;
   y: number;
@@ -249,7 +292,7 @@ export function sceneShapes(
   cast: CastMember[],
   box: SceneBox,
   tint: RecipeTint,
-  options: { scene?: RecipeScene; cookId?: string | null; seed?: string } = {},
+  options: { scene?: SceneKind; cookId?: string | null; seed?: string; align?: "right" | "center" } = {},
 ): { nodes: AvatarNode[]; names: string[] } {
   const seed = hash(options.seed ?? "");
   const scene = options.scene ?? RECIPE_SCENES[seed % RECIPE_SCENES.length]!;
@@ -258,11 +301,13 @@ export function sceneShapes(
 
   const total = slots.reduce((sum, s) => sum + s.width, 0);
   // An avatar is drawn in a square `size` wide; the figure stands at y = 116 of 120.
-  const size = Math.min(box.height * 1.02, box.width / total);
+  // The hangout leaves room above the heads for a couple of hearts.
+  const size = Math.min(box.height * (scene === "hangout" ? 0.84 : 1.02), box.width / total);
   const ground = box.y + box.height;
-  let x = box.x + box.width - total * size;
+  let x = options.align === "center" ? box.x + (box.width - total * size) / 2 : box.x + box.width - total * size;
   const nodes: AvatarNode[] = [];
   const names: string[] = [];
+  const centres: number[] = [];
 
   for (const slot of slots) {
     const w = slot.width * size;
@@ -287,8 +332,19 @@ export function sceneShapes(
         children: avatarShapes(member.avatar, { mood, pose, flip }),
       });
       names.push(member.name);
+      centres.push(centre);
     }
     x += w;
+  }
+  if (scene === "hangout" && centres.length >= 2) {
+    // Two little hearts floating up between the first two of them.
+    const k = size / 60;
+    const mid = (centres[0]! + centres[1]!) / 2;
+    const top = ground - size * 1.02;
+    nodes.push(
+      { tag: "g", transform: `translate(${round(mid)} ${round(top + 4 * k)}) scale(${round(k, 4)})`, children: [p(HEART, "#F07C8A")] },
+      { tag: "g", transform: `translate(${round(mid + 7 * k)} ${round(top - 3 * k)}) scale(${round(k * 0.65, 4)})`, children: [p(HEART, "#F7A8B2")] },
+    );
   }
   return { nodes, names };
 }
@@ -309,7 +365,7 @@ export interface RecipeHeaderInput {
   /** Usually the recipe id, so a recipe keeps its header. */
   seed: string;
   tint?: RecipeTintName;
-  sceneKind?: RecipeScene;
+  sceneKind?: SceneKind;
 }
 
 export interface RecipeHeaderArt {
@@ -351,4 +407,37 @@ export function namesLabel(names: string[]): string {
 function round(n: number, places = 2): number {
   const f = 10 ** places;
   return Math.round(n * f) / f;
+}
+
+// ---------------------------------------------------------------------------
+// The household together, for Home
+
+/**
+ * The household hanging out together, on a soft band sprinkled with tiny
+ * hearts: the framed scene at the top of Home. The tint follows the
+ * household id, so it stays the same.
+ */
+export function familySceneArt(input: { width: number; height: number; cast: CastMember[]; seed: string; tint?: RecipeTintName }): RecipeHeaderArt {
+  const tint = RECIPE_TINTS[input.tint ?? recipeTint(input.seed)];
+  const ground = 10;
+  const nodes: AvatarNode[] = [rect(0, 0, input.width, input.height, 0, tint.background)];
+  // A sparse sprinkle of hearts and dots, like wallpaper.
+  for (let y = 10, row = 0; y < input.height - ground; y += 26, row++) {
+    for (let x = row % 2 ? 22 : 8; x < input.width; x += 44) {
+      nodes.push(
+        (x + y) % 3 === 0
+          ? { tag: "g", transform: `translate(${x} ${y}) scale(0.9)`, children: [p(HEART, tint.stencil)] }
+          : circle(x, y, 2.2, tint.stencil),
+      );
+    }
+  }
+  nodes.push(rect(0, input.height - ground, input.width, ground, 0, tint.ground));
+  const scene = sceneShapes(
+    input.cast,
+    { x: 8, y: 6, width: input.width - 16, height: input.height - ground - 6 },
+    tint,
+    { scene: "hangout", seed: input.seed, align: "center" },
+  );
+  nodes.push(...scene.nodes);
+  return { tint, nodes, names: scene.names };
 }
