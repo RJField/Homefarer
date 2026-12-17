@@ -1,15 +1,14 @@
 import { type Avatar, type AvatarKind } from '@homefarer/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AvatarView, personKind } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Household } from '@/lib/api';
+import { type Household } from '@/lib/api';
 import { today } from '@/lib/dates';
-import { keys, useDietNuggets } from '@/lib/queries';
+import { useDietNuggets } from '@/lib/queries';
 
 /**
  * "Food for thought" on Home: three short notes about the next 7 days of
@@ -20,18 +19,13 @@ import { keys, useDietNuggets } from '@/lib/queries';
  */
 export function DietNuggetsCard({ household, wide }: { household?: Household; wide: boolean }) {
   const theme = useTheme();
-  const qc = useQueryClient();
   const from = today();
   const nuggets = useDietNuggets(from);
-  const refresh = useMutation({
-    mutationFn: () => api.dietNuggets(from, true),
-    onSuccess: (data) => qc.setQueryData(keys.nuggets(from), data),
-  });
   const host = pickHost(household, from);
   const data = nuggets.data;
   if (!data && !nuggets.isPending) return null;
 
-  const busy = nuggets.isPending || refresh.isPending;
+  const busy = nuggets.isPending;
   const empty = data && !data.nuggets.length;
   return (
     <Card style={styles.card}>
@@ -66,19 +60,6 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
                 : `${host.name} peeked into the pots for the next 7 days`}
           </ThemedText>
         </View>
-        {data?.nuggets.length ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Show new notes"
-            onPress={() => refresh.mutate()}
-            disabled={busy}
-            hitSlop={8}
-            style={[styles.refresh, { borderColor: theme.border, opacity: busy ? 0.5 : 1 }]}>
-            <ThemedText type="smallBold" themeColor="tint">
-              ↻ New
-            </ThemedText>
-          </Pressable>
-        ) : null}
       </View>
 
       {empty ? (
@@ -110,11 +91,6 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
           {data.source === 'ai'
             ? 'Written by AI from your planned meals and recipes. Just for fun, not health advice.'
             : 'Simple facts from your planned meals and recipes.'}
-        </ThemedText>
-      ) : null}
-      {refresh.error ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Couldn&apos;t get new notes. Try again in a moment.
         </ThemedText>
       ) : null}
     </Card>
@@ -161,7 +137,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   mascot: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
   title: { fontSize: 18, lineHeight: 24, fontWeight: 700 },
-  refresh: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, minHeight: 32, justifyContent: 'center' },
   nuggets: { gap: Spacing.two },
   nuggetsWide: { flexDirection: 'row' },
   nugget: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderRadius: 14, padding: Spacing.two, paddingRight: Spacing.three, minHeight: 52 },
