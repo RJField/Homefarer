@@ -146,6 +146,29 @@ export const mealPlanEntry = pgTable(
 );
 
 /**
+ * Where a grocery line came from: each recipe, planned meal or check-in
+ * message that put an amount on it, and who asked. A line merged from three
+ * recipes has three of these. Follows its list item for who can see it.
+ */
+export const listItemContribution = pgTable(
+  "list_item_contribution",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listItemId: uuid("list_item_id").notNull().references(() => listItem.id, { onDelete: "cascade" }),
+    source: listItemSource("source").notNull(),
+    recipeId: uuid("recipe_id").references(() => recipe.id, { onDelete: "set null" }),
+    mealPlanEntryId: uuid("meal_plan_entry_id").references(() => mealPlanEntry.id, { onDelete: "set null" }),
+    /** The recipe or meal title when it was added, shown only to people who can see that recipe or meal. */
+    label: text("label"),
+    quantity: numeric("quantity", { mode: "number" }),
+    unit: text("unit"),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("list_item_contribution_item_idx").on(t.listItemId)],
+);
+
+/**
  * The weekly check-in: one chat per household per week where everyone says
  * what they need. What people mention goes onto the week's grocery list.
  * Visible to every member of the household.

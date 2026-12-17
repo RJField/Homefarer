@@ -120,6 +120,13 @@
       "when": 1797538018630,
       "tag": "0016_meal_proposals_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797541697933,
+      "tag": "0017_list_item_contributions",
+      "breakpoints": true
     }
   ]
 }

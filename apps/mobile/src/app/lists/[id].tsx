@@ -8,7 +8,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Household, ListItem, ShoppingList } from '@/lib/api';
+import type { Household, ItemSource, ListItem, ShoppingList } from '@/lib/api';
+import { shortDay, SLOT_LABEL } from '@/lib/dates';
 import {
   useAddItem,
   useDeleteItem,
@@ -63,7 +64,7 @@ function ListDetail() {
             Nothing to get. Add something above.
           </ThemedText>
         ) : (
-          open.map((item) => <ItemRow key={item.id} listId={id} item={item} />)
+          open.map((item) => <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />)
         )}
       </Card>
 
@@ -74,7 +75,7 @@ function ListDetail() {
           </ThemedText>
           <Card style={styles.items}>
             {done.map((item) => (
-              <ItemRow key={item.id} listId={id} item={item} />
+              <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />
             ))}
           </Card>
         </>
@@ -115,50 +116,117 @@ function AddItem({ listId }: { listId: string }) {
   );
 }
 
-function ItemRow({ listId, item }: { listId: string; item: ListItem }) {
+function ItemRow({ listId, item, myId }: { listId: string; item: ListItem; myId: string | null }) {
   const theme = useTheme();
   const tick = useTickItem(listId);
   const remove = useDeleteItem(listId);
+  const [open, setOpen] = useState(false);
   const amount = formatAmount(item.quantity, item.unit);
+  const sources = item.sources ?? [];
+  const summary = sourceSummary(sources, myId);
 
   return (
-    <View style={styles.itemRow}>
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: item.checked }}
-        accessibilityLabel={item.text}
-        onPress={() => tick(item)}
-        style={styles.itemMain}>
-        <View
-          style={[
-            styles.checkbox,
-            { borderColor: item.checked ? theme.tint : theme.textSecondary },
-            item.checked && { backgroundColor: theme.tint },
-          ]}>
-          {item.checked ? <ThemedText style={[styles.tick, { color: theme.onTint }]}>✓</ThemedText> : null}
-        </View>
-        <ThemedText
-          style={[styles.itemText, item.checked && styles.checkedText]}
-          themeColor={item.checked ? 'textSecondary' : 'text'}>
-          {item.text}
-        </ThemedText>
-        {amount ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            {amount}
+    <View>
+      <View style={styles.itemRow}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: item.checked }}
+          accessibilityLabel={item.text}
+          onPress={() => tick(item)}
+          style={styles.itemMain}>
+          <View
+            style={[
+              styles.checkbox,
+              { borderColor: item.checked ? theme.tint : theme.textSecondary },
+              item.checked && { backgroundColor: theme.tint },
+            ]}>
+            {item.checked ? <ThemedText style={[styles.tick, { color: theme.onTint }]}>✓</ThemedText> : null}
+          </View>
+          <ThemedText
+            style={[styles.itemText, item.checked && styles.checkedText]}
+            themeColor={item.checked ? 'textSecondary' : 'text'}>
+            {item.text}
           </ThemedText>
-        ) : null}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${item.text}`}
-        onPress={() => remove(item.id)}
-        hitSlop={8}>
-        <ThemedText type="small" themeColor="textSecondary">
-          ✕
-        </ThemedText>
-      </Pressable>
+          {amount ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {amount}
+            </ThemedText>
+          ) : null}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${item.text}`}
+          onPress={() => remove(item.id)}
+          hitSlop={8}>
+          <ThemedText type="small" themeColor="textSecondary">
+            ✕
+          </ThemedText>
+        </Pressable>
+      </View>
+      {summary ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`${open ? 'Hide' : 'Show'} where ${item.text} came from`}
+          onPress={() => setOpen(!open)}
+          style={styles.sourceToggle}>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={open ? undefined : 1}>
+            {summary} {open ? '▴' : '▾'}
+          </ThemedText>
+        </Pressable>
+      ) : null}
+      {open ? (
+        <View style={styles.sources}>
+          {sources.map((s, i) => (
+            <View key={i} style={styles.sourceRow}>
+              <View style={styles.flex}>
+                <ThemedText type="small">{sourceTitle(s)}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {sourceWho(s, myId)}
+                </ThemedText>
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">
+                {formatAmount(s.quantity, s.unit) || 'some'}
+              </ThemedText>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
+}
+
+function personName(s: ItemSource, myId: string | null): string {
+  if (s.addedBy && s.addedBy === myId) return 'you';
+  return s.addedByName?.split(' ')[0] ?? 'someone';
+}
+
+/** "Curry", "Weekly check-in" or "Typed in": what put this amount on the list. */
+function sourceTitle(s: ItemSource): string {
+  if (s.source === 'chat') return 'Weekly check-in';
+  if (s.source === 'manual') return 'Typed in';
+  const title = s.label ?? 'A recipe';
+  return s.day ? `${title} · ${shortDay(s.day)}${s.slot ? ` ${SLOT_LABEL[s.slot].toLowerCase()}` : ''}` : title;
+}
+
+/** Who asked for it, in the words of how they did. */
+function sourceWho(s: ItemSource, myId: string | null): string {
+  const who = personName(s, myId);
+  if (s.source === 'meal_plan') return `Planned by ${who}`;
+  if (s.source === 'chat') return `Asked for by ${who}`;
+  return `Added by ${who}`;
+}
+
+/** One line under the item, such as "From Curry, Salad · Robin, Sam". */
+function sourceSummary(sources: ItemSource[], myId: string | null): string | null {
+  if (sources.length === 0) return null;
+  // Your own typed-in line needs no explaining.
+  if (sources.length === 1 && sources[0]!.source === 'manual' && sources[0]!.addedBy === myId) return null;
+  const only = sources.length === 1 ? sources[0]! : null;
+  if (only?.source === 'manual') return `Added by ${personName(only, myId)}`;
+  const titles = [...new Set(sources.map((s) => (s.source === 'chat' ? 'check-in' : s.source === 'manual' ? 'typed in' : (s.label ?? 'a recipe'))))];
+  const people = [...new Set(sources.map((s) => personName(s, myId)))];
+  return `From ${titles.join(', ')} · ${people.join(', ')}`;
 }
 
 /** Says when edits are waiting for a connection, so nobody wonders why others can't see them. */
@@ -257,6 +325,9 @@ const styles = StyleSheet.create({
   tick: { fontSize: 14, lineHeight: 16, fontWeight: 700 },
   itemText: { flex: 1 },
   checkedText: { textDecorationLine: 'line-through' },
+  sourceToggle: { paddingLeft: 22 + Spacing.three, paddingBottom: Spacing.two, marginTop: -Spacing.two },
+  sources: { paddingLeft: 22 + Spacing.three, paddingBottom: Spacing.two, gap: Spacing.two },
+  sourceRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   banner: { paddingVertical: Spacing.two },
 });

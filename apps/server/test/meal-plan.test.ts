@@ -13,7 +13,8 @@ async function json<T>(res: Promise<Response>): Promise<T> {
 }
 
 interface Meal { id: string; day: string; slot: string; title: string; servings: number; recipeId: string | null; listedAt: string | null }
-interface Item { text: string; quantity: number | null; unit: string | null; source: string }
+interface Source { source: string; label: string | null; quantity: number | null; unit: string | null; addedByName: string | null; day: string | null }
+interface Item { text: string; quantity: number | null; unit: string | null; source: string; sources: Source[] }
 
 async function makeRecipe(user: TestUser, title: string, visibility: "private" | "household", ingredients: object[]) {
   const me = await json<{ households: { id: string }[] }>(user.request("/api/me"));
@@ -138,6 +139,34 @@ describe("meal plan", () => {
       salt: "1 tsp", // the curry's "salt" has no amount; the salad says how much
       "red onion": "1 piece", // half in the salad, half in the soup: one onion, not two
     });
+  });
+
+  it("shows which meals put each line on the list, how much each, and who planned it", async () => {
+    const list = await makeList(alice);
+    await bob.request(`/api/lists/${list.id}/items`, { method: "POST", body: { text: "olive oil", quantity: 1, unit: "tbsp" } });
+    const curry = await makeRecipe(alice, "Curry", "household", [{ quantity: 2, unit: "tbsp", name: "olive oil" }]);
+    const salad = await makeRecipe(bob, "Salad", "household", [{ quantity: 1, unit: "tbsp", name: "olive oil" }]);
+    await alice.request("/api/meal-plan", { method: "POST", body: { day: "2027-05-03", recipeId: curry.id, servings: 4 } });
+    await bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-05-04", slot: "lunch", recipeId: salad.id, servings: 2 } });
+    await alice.request("/api/meal-plan/to-list", { method: "POST", body: { from: "2027-05-03", to: "2027-05-09", listId: list.id } });
+
+    const [oil] = (await json<{ items: Item[] }>(bob.request(`/api/lists/${list.id}`))).items;
+    expect(`${oil!.quantity} ${oil!.unit}`).toBe("6 tbsp");
+    expect(oil!.sources.map((s) => [s.source, s.label, `${s.quantity} ${s.unit}`, s.addedByName, s.day])).toEqual([
+      ["manual", null, "1 tbsp", "bob", null],
+      ["meal_plan", "Curry", "4 tbsp", "alice", "2027-05-03"],
+      ["meal_plan", "Salad", "1 tbsp", "bob", "2027-05-04"],
+    ]);
+  });
+
+  it("leaves a private recipe's name off a shared list's breakdown", async () => {
+    const list = await makeList(alice);
+    const mine = await makeRecipe(alice, "Alice's secret stew", "private", [{ quantity: 500, unit: "g", name: "beef" }]);
+    await alice.request(`/api/recipes/${mine.id}/to-list`, { method: "POST", body: { listId: list.id, servings: 2 } });
+    const [beefForBob] = (await json<{ items: Item[] }>(bob.request(`/api/lists/${list.id}`))).items;
+    expect(beefForBob!.sources).toMatchObject([{ source: "recipe", label: null, quantity: 500, unit: "g", addedByName: "alice" }]);
+    const [beefForAlice] = (await json<{ items: Item[] }>(alice.request(`/api/lists/${list.id}`))).items;
+    expect(beefForAlice!.sources[0]!.label).toBe("Alice's secret stew");
   });
 
   it("keeps a private recipe's ingredients private, even on the shared plan", async () => {
