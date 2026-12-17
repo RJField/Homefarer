@@ -148,7 +148,6 @@ async function main() {
     [1, "dinner", { recipeId: curry.id }],
     [2, "dinner", { title: "Leftovers" }],
     [4, "dinner", { title: "Pizza night" }],
-    [5, "breakfast", { recipeId: pancakes.id }],
   ];
   for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, ...what });
 
@@ -172,12 +171,18 @@ async function main() {
   });
 
   // Chats.
-  const [householdChat] = await call<{ id: string }[]>("robin", "GET", "/api/chats");
+  const householdChat = (await call<{ id: string; kind: string }[]>("robin", "GET", "/api/chats")).find((c) => c.kind === "household");
   const say = (who: Key, chatId: string, body: string, attachment?: { type: "recipe" | "list"; id: string }) =>
     call(who, "POST", `/api/chats/${chatId}/messages`, { id: randomUUID(), body, ...(attachment ? { attachment } : {}) });
   await say("robin", householdChat!.id, "Meal plan for the week is up. Groceries are on the shared list.", { type: "list", id: groceries.id });
-  await say("alex", householdChat!.id, "Can we do pancakes on Saturday?", { type: "recipe", id: pancakes.id });
-  await say("sam", householdChat!.id, "Already on the plan!");
+  // Meal suggestions: everyone votes, the person who suggested it decides.
+  const pancakeIdea = await call<{ id: string }>("alex", "POST", "/api/meal-proposals", { recipeId: pancakes.id, day: day(5), slot: "breakfast", servings: 4 });
+  await call("sam", "POST", `/api/meal-proposals/${pancakeIdea.id}/vote`, { choice: "yes" });
+  await call("robin", "POST", `/api/meal-proposals/${pancakeIdea.id}/vote`, { choice: "yes" });
+  await call("alex", "POST", `/api/meal-proposals/${pancakeIdea.id}/accept`);
+  const curryAgain = await call<{ id: string }>("robin", "POST", "/api/meal-proposals", { recipeId: curry.id, day: day(7), slot: "dinner", servings: 4 });
+  await call("sam", "POST", `/api/meal-proposals/${curryAgain.id}/vote`, { choice: "yes" });
+  await call("alex", "POST", `/api/meal-proposals/${curryAgain.id}/vote`, { choice: "meh" });
   const direct = await call<{ id: string }>("robin", "POST", "/api/chats", { memberIds: [ids.get("sam")!] });
   await say("robin", direct.id, "Shall we start planning Alex's party? I put a reminder in the calendar, just for us.");
 

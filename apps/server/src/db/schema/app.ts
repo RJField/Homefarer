@@ -255,7 +255,7 @@ export const chatMessage = pgTable(
     authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     body: text("body").notNull(),
     /** A recipe or list shared into the chat. Shown only to people who can open it. */
-    attachment: jsonb("attachment").$type<{ type: "recipe" | "list"; id: string } | null>(),
+    attachment: jsonb("attachment").$type<{ type: "recipe" | "list" | "meal_proposal"; id: string } | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("chat_message_chat_idx").on(t.chatId, t.createdAt)],
@@ -332,6 +332,44 @@ export const serverKey = pgTable("server_key", {
   value: text("value").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const mealProposalStatus = pgEnum("meal_proposal_status", ["open", "accepted", "cancelled"]);
+export const mealVoteChoice = pgEnum("meal_vote_choice", ["yes", "meh", "no"]);
+
+/**
+ * A meal someone suggests for the household plan. It's posted in the
+ * household chat; everyone can vote, and the person who suggested it adds it
+ * to the plan or drops it. Votes are only advice.
+ */
+export const mealProposal = pgTable(
+  "meal_proposal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    proposedBy: text("proposed_by").notNull().references(() => user.id, { onDelete: "cascade" }),
+    /** The meal as it will be added: day, slot, recipe or title, servings, ingredients left out. */
+    meal: jsonb("meal").$type<{ day: string; slot: "breakfast" | "lunch" | "dinner"; recipeId: string | null; title: string | null; servings: number; skip: number[] }>().notNull(),
+    /** The meal's name when suggested, shown to everyone in the household. */
+    title: text("title").notNull(),
+    status: mealProposalStatus("status").notNull().default("open"),
+    /** The meal on the plan, once added. */
+    mealId: uuid("meal_id").references(() => mealPlanEntry.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("meal_proposal_household_idx").on(t.householdId)],
+);
+
+export const mealVote = pgTable(
+  "meal_vote",
+  {
+    proposalId: uuid("proposal_id").notNull().references(() => mealProposal.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    choice: mealVoteChoice("choice").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.proposalId, t.userId] })],
+);
 
 /**
  * A pet in the household. Pets have no account: they're a name on the

@@ -106,6 +106,20 @@
       "when": 1797537591775,
       "tag": "0014_household_pets_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797538017968,
+      "tag": "0015_meal_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797538018630,
+      "tag": "0016_meal_proposals_rls",
+      "breakpoints": true
     }
   ]
 }

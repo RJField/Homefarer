@@ -63,6 +63,39 @@ async function present(db: Db, viewer: AppEnv["Variables"]["viewer"], entries: E
   }));
 }
 
+/** Puts a meal on the plan. Undefined when the recipe isn't there or the person can't open it. */
+export async function addMeal(db: Db, viewer: AppEnv["Variables"]["viewer"], input: z.infer<typeof createMealSchema>): Promise<Entry | undefined> {
+  let title = input.title;
+  let skipKeys: string[] = [];
+  if (input.recipeId) {
+    const r = await db.query.recipe.findFirst({ where: eq(recipe.id, input.recipeId) });
+    if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return undefined;
+    title ??= r.title;
+    if (input.skip.length > 0) {
+      const ings = await db
+        .select({ name: recipeIngredient.name })
+        .from(recipeIngredient)
+        .where(eq(recipeIngredient.recipeId, r.id))
+        .orderBy(asc(recipeIngredient.position));
+      // Kept by name, so they still match if the recipe is edited later.
+      skipKeys = [...new Set(input.skip.flatMap((i) => (ings[i] ? [ingredientKey(ings[i].name)] : [])))];
+    }
+  }
+
+  // The family plans together: a meal goes on the household's plan unless the person keeps it to themselves.
+  const householdId = input.shared ? ([...viewer.memberships.keys()][0] ?? null) : null;
+  const [row] = await db
+    .insert(mealPlanEntry)
+    .values({
+      day: input.day, slot: input.slot, recipeId: input.recipeId, title: title!, servings: input.servings, skipKeys,
+      ownerId: viewer.userId, householdId, visibility: householdId ? "household" : "private",
+    })
+    .returning();
+  await announce(db, row!);
+  mealChanged(row!);
+  return row!;
+}
+
 export const mealPlan = new Hono<AppEnv>()
   /** Meals from `from` to `to` (inclusive), in day and slot order. */
   .get("/", async (c) => {
@@ -82,36 +115,9 @@ export const mealPlan = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const input = await parse(createMealSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-
-    let title = input.title;
-    let skipKeys: string[] = [];
-    if (input.recipeId) {
-      const r = await db.query.recipe.findFirst({ where: eq(recipe.id, input.recipeId) });
-      if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return c.json({ error: "Recipe not found" }, 404);
-      title ??= r.title;
-      if (input.skip.length > 0) {
-        const ings = await db
-          .select({ name: recipeIngredient.name })
-          .from(recipeIngredient)
-          .where(eq(recipeIngredient.recipeId, r.id))
-          .orderBy(asc(recipeIngredient.position));
-        // Kept by name, so they still match if the recipe is edited later.
-        skipKeys = [...new Set(input.skip.flatMap((i) => (ings[i] ? [ingredientKey(ings[i].name)] : [])))];
-      }
-    }
-
-    // The family plans together: a meal goes on the household's plan unless the person keeps it to themselves.
-    const householdId = input.shared ? ([...viewer.memberships.keys()][0] ?? null) : null;
-    const [row] = await db
-      .insert(mealPlanEntry)
-      .values({
-        day: input.day, slot: input.slot, recipeId: input.recipeId, title: title!, servings: input.servings, skipKeys,
-        ownerId: viewer.userId, householdId, visibility: householdId ? "household" : "private",
-      })
-      .returning();
-    await announce(db, row!);
-    mealChanged(row!);
-    return c.json((await present(db, viewer, [row!]))[0], 201);
+    const row = await addMeal(db, viewer, input);
+    if (!row) return c.json({ error: "Recipe not found" }, 404);
+    return c.json((await present(db, viewer, [row]))[0], 201);
   })
 
   /** Moves a meal to another day or slot, or changes how many it serves. */

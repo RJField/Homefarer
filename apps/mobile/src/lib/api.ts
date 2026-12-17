@@ -45,8 +45,28 @@ export interface ChatMessage {
   authorId: string | null;
   authorName: string | null;
   body: string;
-  attachment: { type: 'recipe' | 'list'; id: string; title: string | null; visible: boolean } | null;
+  attachment:
+    | { type: 'recipe' | 'list'; id: string; title: string | null; visible: boolean }
+    | { type: 'meal_proposal'; id: string; title: string | null; visible: boolean; proposal?: MealProposal }
+    | null;
   createdAt: string;
+}
+
+export type MealVote = 'yes' | 'meh' | 'no';
+
+/** A meal suggested in the household chat, waiting for the person who suggested it to decide. */
+export interface MealProposal {
+  id: string;
+  title: string;
+  day: string;
+  slot: MealSlot;
+  servings: number;
+  recipeId: string | null;
+  status: 'open' | 'accepted' | 'cancelled';
+  proposedBy: { id: string; name: string };
+  mine: boolean;
+  votes: { userId: string; name: string; choice: MealVote }[];
+  myVote: MealVote | null;
 }
 
 export interface ChatThread extends ChatSummary {
@@ -349,6 +369,10 @@ export const api = {
   sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
   planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
+  suggestMeal: (body: CreateMeal) => request<{ id: string; chatId: string }>('/api/meal-proposals', { method: 'POST', body }),
+  voteMeal: (id: string, choice: MealVote | null) => request<MealProposal>(`/api/meal-proposals/${id}/vote`, { method: 'POST', body: { choice } }),
+  acceptMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/accept`, { method: 'POST' }),
+  cancelMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/cancel`, { method: 'POST' }),
   updateMeal: (id: string, body: UpdateMeal) => request<Meal>(`/api/meal-plan/${id}`, { method: 'PATCH', body }),
   removeMeal: (id: string) => request<void>(`/api/meal-plan/${id}`, { method: 'DELETE' }),
   mealPlanToList: (body: { from: string; to: string; listId: string }) =>

@@ -14,7 +14,7 @@ import { api, type Recipe } from '@/lib/api';
 import { downloadCookbook } from '@/lib/cookbook';
 import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
-import { keys, newId, useIsOnline, useMe, useRecipe } from '@/lib/queries';
+import { keys, useIsOnline, useMe, useRecipe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function RecipeScreen() {
@@ -76,7 +76,7 @@ function RecipeDetail() {
         <Ingredients recipe={r} factor={factor} have={have} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
       </Card>
 
-      <AddToPlan recipe={r} servings={serves} skip={have} />
+      <AddToPlan recipe={r} servings={serves} skip={have} householdName={household?.name ?? null} />
 
       {r.prepSteps.length ? <MiseEnPlace steps={r.prepSteps} scaledFrom={serves === r.servings ? null : r.servings} /> : null}
 
@@ -112,7 +112,6 @@ function RecipeDetail() {
         ) : null}
         <Button kind="secondary" title="Download PDF" onPress={() => downloadCookbook([r.id])} style={styles.flex} />
       </View>
-      {household ? <ShareInChat recipeId={r.id} /> : null}
       {canManage ? <ShareLinkCard type="recipe" id={r.id} /> : null}
       {canManage ? <DeleteRecipe id={r.id} /> : null}
     </Screen>
@@ -197,23 +196,31 @@ function MiseEnPlace({ steps, scaledFrom }: { steps: string[]; scaledFrom: numbe
 }
 
 /**
- * Puts the recipe on the meal plan for a day and slot. Its ingredients go on
- * the grocery list from the plan, all the week's meals at once.
+ * Puts the recipe on the meal plan for a day and slot. In a household it's
+ * suggested in the household chat first: everyone votes, and the person who
+ * suggested it decides. Its ingredients go on the grocery list from the plan.
  */
-function AddToPlan({ recipe, servings, skip }: { recipe: Recipe; servings: number; skip: number[] }) {
+function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; servings: number; skip: number[]; householdName: string | null }) {
   const qc = useQueryClient();
   const online = useIsOnline();
   const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i));
   const [day, setDay] = useState(days[0]!);
   const [slot, setSlot] = useState<MealSlot>('dinner');
+  const meal = { recipeId: recipe.id, day, slot, servings, skip };
+  const suggest = useMutation({
+    mutationFn: () => api.suggestMeal(meal),
+    onSuccess: ({ chatId }) => router.push({ pathname: '/chats/[id]', params: { id: chatId } }),
+  });
+  // Without a household, or to keep it to yourself, the meal goes straight on your own plan.
   const plan = useMutation({
-    mutationFn: () => api.planMeal({ recipeId: recipe.id, day, slot, servings, skip }),
+    mutationFn: () => api.planMeal({ ...meal, shared: !householdName }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.plan }),
   });
+  const when = `${shortDay(day)} · ${SLOT_LABEL[slot]} · serves ${servings}`;
 
   return (
     <Card>
-      <ThemedText type="smallBold">Add to the meal plan</ThemedText>
+      <ThemedText type="smallBold">{householdName ? 'Suggest for the meal plan' : 'Add to the meal plan'}</ThemedText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayChips}>
         {days.map((d) => (
           <Chip key={d} label={shortDay(d)} selected={d === day} onPress={() => setDay(d)} />
@@ -224,12 +231,17 @@ function AddToPlan({ recipe, servings, skip }: { recipe: Recipe; servings: numbe
           <Chip key={s} label={SLOT_LABEL[s]} selected={s === slot} onPress={() => setSlot(s)} />
         ))}
       </View>
-      <Button
-        title={`Add to ${shortDay(day)} · ${SLOT_LABEL[slot]} · serves ${servings}`}
-        onPress={() => plan.mutate()}
-        busy={plan.isPending}
-        disabled={!online}
-      />
+      {householdName ? (
+        <>
+          <Button title={`Suggest for ${when}`} onPress={() => suggest.mutate()} busy={suggest.isPending} disabled={!online} />
+          <ThemedText type="small" themeColor="textSecondary">
+            It goes to the {householdName} chat. Everyone can vote yes, meh or no, and you decide whether it goes on the plan.
+          </ThemedText>
+          <Button kind="secondary" title="Just for me, add it now" onPress={() => plan.mutate()} busy={plan.isPending} disabled={!online} />
+        </>
+      ) : (
+        <Button title={`Add to ${when}`} onPress={() => plan.mutate()} busy={plan.isPending} disabled={!online} />
+      )}
       {plan.data ? (
         <Link href="/plan" asChild>
           <Pressable>
@@ -238,12 +250,12 @@ function AddToPlan({ recipe, servings, skip }: { recipe: Recipe; servings: numbe
             </ThemedText>
           </Pressable>
         </Link>
-      ) : (
+      ) : !householdName ? (
         <ThemedText type="small" themeColor="textSecondary">
           The ingredients go on your grocery list from the meal plan, for the whole week at once.
         </ThemedText>
-      )}
-      <ErrorText error={plan.error} />
+      ) : null}
+      <ErrorText error={suggest.error ?? plan.error} />
     </Card>
   );
 }
@@ -263,25 +275,6 @@ function Sharing({ recipe, householdId, householdName }: { recipe: Recipe; house
       </View>
       <ErrorText error={set.error} />
     </Card>
-  );
-}
-
-/** Shares the recipe in the household chat. People who can't open it only see that something was shared. */
-function ShareInChat({ recipeId }: { recipeId: string }) {
-  const share = useMutation({
-    mutationFn: async () => {
-      const chat = (await api.chats()).find((c) => c.kind === 'household');
-      if (!chat) throw new Error('No household chat');
-      await api.sendChatMessage(chat.id, { id: newId(), body: '', attachment: { type: 'recipe', id: recipeId } });
-      return chat.id;
-    },
-    onSuccess: (chatId) => router.push({ pathname: '/chats/[id]', params: { id: chatId } }),
-  });
-  return (
-    <>
-      <Button kind="secondary" title="Share in the household chat" onPress={() => share.mutate()} busy={share.isPending} />
-      <ErrorText error={share.error} />
-    </>
   );
 }
 
