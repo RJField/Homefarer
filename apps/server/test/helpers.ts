@@ -1,0 +1,42 @@
+import { randomUUID } from "node:crypto";
+import type { Role } from "@homefarer/shared";
+import { app } from "../src/app";
+import { db } from "../src/db";
+import { member, organization } from "../src/db/schema";
+
+export interface TestUser {
+  id: string;
+  request: (path: string, init?: { method?: string; body?: unknown }) => Promise<Response>;
+}
+
+/** Signs up a fresh user and returns a request helper that carries their session. */
+export async function signUp(name: string): Promise<TestUser> {
+  const res = await app.request("/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+    body: JSON.stringify({ name, email: `${name}-${randomUUID()}@example.test`, password: "correct horse battery" }),
+  });
+  if (!res.ok) throw new Error(`sign-up failed: ${res.status} ${await res.text()}`);
+  const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const body = (await res.json()) as { user: { id: string } };
+
+  return {
+    id: body.user.id,
+    request: (path, init = {}) =>
+      app.request(path, {
+        method: init.method ?? "GET",
+        headers: { Cookie: cookie, "Content-Type": "application/json", Origin: "http://localhost:3000" },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      }),
+  };
+}
+
+/** Creates a household with the given members, straight in the database. */
+export async function household(members: [TestUser, Role][]): Promise<string> {
+  const id = randomUUID();
+  await db.insert(organization).values({ id, name: "Test home", slug: `home-${id}`, createdAt: new Date() });
+  await db.insert(member).values(
+    members.map(([u, role]) => ({ id: randomUUID(), organizationId: id, userId: u.id, role, createdAt: new Date() })),
+  );
+  return id;
+}

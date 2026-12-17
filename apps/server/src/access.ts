@@ -1,0 +1,78 @@
+import { canEdit, canManage, canView, ROLES, type Role, type Shareable, type Viewer } from "@homefarer/shared";
+import { and, eq, exists, inArray, or, type SQL } from "drizzle-orm";
+import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import type { Db } from "./db";
+import { itemShare, member } from "./db/schema";
+
+/**
+ * Server side of the private-by-default rule. Every query for a shareable
+ * table goes through `visibleTo` (for lists of records) or `loadAccess` (for
+ * one record), so a route cannot forget the check.
+ */
+
+export async function loadViewer(db: Db, userId: string): Promise<Viewer> {
+  const rows = await db
+    .select({ householdId: member.organizationId, role: member.role })
+    .from(member)
+    .where(eq(member.userId, userId));
+  const memberships = new Map<string, Role>();
+  for (const r of rows) {
+    // Unknown roles get the least access.
+    memberships.set(r.householdId, (ROLES as readonly string[]).includes(r.role) ? (r.role as Role) : "child");
+  }
+  return { userId, memberships };
+}
+
+interface ShareableColumns {
+  id: PgColumn;
+  ownerId: PgColumn;
+  householdId: PgColumn;
+  visibility: PgColumn;
+}
+
+/** SQL condition: rows of `table` the viewer may see. Mirrors canView in @homefarer/shared. */
+export function visibleTo(db: Db, viewer: Viewer, itemType: string, table: PgTable & ShareableColumns): SQL {
+  const households = [...viewer.memberships.keys()];
+  const own = eq(table.ownerId, viewer.userId);
+  if (households.length === 0) return own;
+
+  const sharedWithViewer = exists(
+    db
+      .select({ one: itemShare.userId })
+      .from(itemShare)
+      .where(and(eq(itemShare.itemType, itemType), eq(itemShare.itemId, table.id), eq(itemShare.userId, viewer.userId))),
+  );
+
+  return or(
+    own,
+    and(
+      inArray(table.householdId, households),
+      or(eq(table.visibility, "household"), and(eq(table.visibility, "members"), sharedWithViewer)),
+    ),
+  )!;
+}
+
+export interface Access {
+  view: boolean;
+  edit: boolean;
+  manage: boolean;
+}
+
+/** Access to one record, with the "members" share list loaded when needed. */
+export async function loadAccess(
+  db: Db,
+  viewer: Viewer,
+  itemType: string,
+  item: Omit<Shareable, "sharedWith"> & { id: string },
+): Promise<Access> {
+  let sharedWith: string[] = [];
+  if (item.visibility === "members") {
+    const rows = await db
+      .select({ userId: itemShare.userId })
+      .from(itemShare)
+      .where(and(eq(itemShare.itemType, itemType), eq(itemShare.itemId, item.id)));
+    sharedWith = rows.map((r) => r.userId);
+  }
+  const full: Shareable = { ...item, sharedWith };
+  return { view: canView(viewer, full), edit: canEdit(viewer, full), manage: canManage(viewer, full) };
+}

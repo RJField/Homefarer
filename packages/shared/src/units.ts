@@ -1,0 +1,103 @@
+/**
+ * Unit handling for recipe amounts and shopping lists. Plain code, never AI:
+ * merging "200 g butter" and "0.5 kg butter" must always give 700 g.
+ */
+
+export type Dimension = "mass" | "volume" | "count";
+
+interface UnitDef {
+  dimension: Dimension;
+  /** Factor to the base unit of the dimension: grams, millilitres or pieces. */
+  toBase: number;
+}
+
+export const UNITS = {
+  g: { dimension: "mass", toBase: 1 },
+  kg: { dimension: "mass", toBase: 1000 },
+  oz: { dimension: "mass", toBase: 28.349523125 },
+  lb: { dimension: "mass", toBase: 453.59237 },
+  ml: { dimension: "volume", toBase: 1 },
+  l: { dimension: "volume", toBase: 1000 },
+  tsp: { dimension: "volume", toBase: 4.92892159375 },
+  tbsp: { dimension: "volume", toBase: 14.78676478125 },
+  cup: { dimension: "volume", toBase: 236.5882365 },
+  floz: { dimension: "volume", toBase: 29.5735295625 },
+  piece: { dimension: "count", toBase: 1 },
+} as const satisfies Record<string, UnitDef>;
+
+export type Unit = keyof typeof UNITS;
+
+const ALIASES: Record<string, Unit> = {
+  gram: "g", grams: "g", gr: "g",
+  kilogram: "kg", kilograms: "kg", kilo: "kg", kilos: "kg",
+  ounce: "oz", ounces: "oz",
+  pound: "lb", pounds: "lb", lbs: "lb",
+  milliliter: "ml", milliliters: "ml", millilitre: "ml", millilitres: "ml",
+  liter: "l", liters: "l", litre: "l", litres: "l",
+  teaspoon: "tsp", teaspoons: "tsp",
+  tablespoon: "tbsp", tablespoons: "tbsp",
+  cups: "cup",
+  "fl oz": "floz",
+  pc: "piece", pcs: "piece", pieces: "piece", x: "piece",
+};
+
+/** Normalises a written unit ("Tablespoons", "kg", "fl oz") to a known unit, or null. */
+export function parseUnit(raw: string): Unit | null {
+  const key = raw.trim().toLowerCase().replace(/\.$/, "");
+  if (key in UNITS) return key as Unit;
+  return ALIASES[key] ?? null;
+}
+
+export interface Amount {
+  quantity: number;
+  unit: Unit;
+}
+
+/** Converts an amount to another unit of the same dimension, or returns null. */
+export function convert(amount: Amount, to: Unit): Amount | null {
+  const from = UNITS[amount.unit];
+  const target = UNITS[to];
+  if (from.dimension !== target.dimension) return null;
+  return { quantity: (amount.quantity * from.toBase) / target.toBase, unit: to };
+}
+
+export type UnitSystem = "metric" | "us";
+
+/** Picks a readable unit for a base quantity, such as 1600 g -> 1.6 kg. */
+function display(baseQuantity: number, dimension: Dimension, system: UnitSystem): Amount {
+  if (dimension === "count") return { quantity: baseQuantity, unit: "piece" };
+  if (system === "metric") {
+    const unit: Unit = dimension === "mass"
+      ? baseQuantity >= 1000 ? "kg" : "g"
+      : baseQuantity >= 1000 ? "l" : "ml";
+    return { quantity: baseQuantity / UNITS[unit].toBase, unit };
+  }
+  const unit: Unit = dimension === "mass"
+    ? baseQuantity >= UNITS.lb.toBase ? "lb" : "oz"
+    : baseQuantity >= UNITS.cup.toBase / 4 ? "cup" : baseQuantity >= UNITS.tbsp.toBase ? "tbsp" : "tsp";
+  return { quantity: baseQuantity / UNITS[unit].toBase, unit };
+}
+
+/**
+ * Adds amounts of the same ingredient. Amounts of different dimensions (say
+ * 2 pieces and 300 g of onion) cannot be added, so one result per dimension
+ * comes back.
+ */
+export function sumAmounts(amounts: readonly Amount[], system: UnitSystem = "metric"): Amount[] {
+  const totals = new Map<Dimension, number>();
+  for (const a of amounts) {
+    const def = UNITS[a.unit];
+    totals.set(def.dimension, (totals.get(def.dimension) ?? 0) + a.quantity * def.toBase);
+  }
+  return [...totals].map(([dimension, base]) => roundAmount(display(base, dimension, system)));
+}
+
+/** Scales a recipe amount from the recipe's servings to the planned servings. */
+export function scaleAmount(amount: Amount, fromServings: number, toServings: number): Amount {
+  if (fromServings <= 0) throw new RangeError("fromServings must be positive");
+  return roundAmount({ quantity: (amount.quantity * toServings) / fromServings, unit: amount.unit });
+}
+
+function roundAmount(a: Amount): Amount {
+  return { quantity: Math.round(a.quantity * 100) / 100, unit: a.unit };
+}
