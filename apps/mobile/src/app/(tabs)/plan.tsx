@@ -1,6 +1,5 @@
-import { MEAL_SLOTS, type MealSlot } from '@homefarer/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, router } from 'expo-router';
+import { DEFAULT_PLAN_VIEW, PLAN_VIEWS, type PlanView } from '@homefarer/shared';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -9,9 +8,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type FamilyEvent, type Meal, type OwnEvent } from '@/lib/api';
-import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { keys, useCalendarStatus, useEvents, useIsOnline, useMealPlan, useOwnEvents } from '@/lib/queries';
+import { type FamilyEvent, type Meal, type OwnEvent } from '@/lib/api';
+import { addDays, eventTimeLabel, fromDay, longDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
+import { useCalendarStatus, useEvents, useMealPlan, useOwnEvents } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function PlanScreen() {
@@ -22,14 +21,8 @@ export default function PlanScreen() {
   );
 }
 
-type PlanView = 'all' | 'meals' | 'events';
-const VIEWS: { key: PlanView; label: string }[] = [
-  { key: 'all', label: 'Everything' },
-  { key: 'meals', label: 'Meals' },
-  { key: 'events', label: 'Events' },
-];
-/** Remembers the chosen view while the app is open. */
-let lastView: PlanView = 'all';
+/** Remembers the chosen view while the app is open. Meals and events stay separate: see PLAN_VIEWS. */
+let lastView: PlanView = DEFAULT_PLAN_VIEW;
 
 function Plan() {
   const theme = useTheme();
@@ -38,8 +31,8 @@ function Plan() {
     lastView = v;
     setViewState(v);
   };
-  const showMeals = view !== 'events';
-  const showEvents = view !== 'meals';
+  const showMeals = view === 'meals';
+  const showEvents = view === 'events';
   const [start, setStart] = useState(() => weekStart(today()));
   const end = addDays(start, 6);
   const plan = useMealPlan(start, end);
@@ -65,7 +58,7 @@ function Plan() {
         <Button kind="secondary" title="›" onPress={() => setStart(addDays(start, 7))} style={styles.arrow} />
       </View>
       <View style={styles.views} accessibilityRole="tablist">
-        {VIEWS.map((v) => (
+        {PLAN_VIEWS.map((v) => (
           <Chip key={v.key} label={v.label} selected={view === v.key} onPress={() => setView(v.key)} />
         ))}
       </View>
