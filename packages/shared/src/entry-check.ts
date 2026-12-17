@@ -37,6 +37,10 @@ const OTHER_WORDS = (
 const KNOWN = new Set<string>(
   [...Object.values(AISLE_WORDS).flat(), ...OTHER_WORDS, ...GROCERY_WORDS].flatMap((p) => p.toLowerCase().split(/\s+/)).map(singular),
 );
+/** The everyday words, preferred when a typo is as close to them as to something rarer. */
+const CORE = new Set<string>([...Object.values(AISLE_WORDS).flat(), ...OTHER_WORDS].flatMap((p) => p.toLowerCase().split(/\s+/)).map(singular));
+/** English words, preferred over the German ones in the store sections when both are as close. */
+const ENGLISH = new Set<string>([...OTHER_WORDS, ...GROCERY_WORDS].map(singular));
 const KNOWN_LIST = [...KNOWN];
 
 /** Edit distance where swapping two neighbouring letters counts as one. */
@@ -53,43 +57,72 @@ function distance(a: string, b: string): number {
   return d[a.length]![b.length]!;
 }
 
-/** The known word a misspelt word most likely meant, or null when none is clearly closest. */
-function closest(word: string, known: string[]): string | null {
-  const max = word.length <= 5 ? 1 : 2;
-  let best: string | null = null;
-  let bestDistance = max + 1;
+/**
+ * The known word a misspelt word most likely meant, or null when there's no
+ * clear winner. The word is tried as typed, made singular, and with stray
+ * trailing s's taken off ("Banansnss"). Longer words may be further off, and
+ * everyday words win over rarer ones that are just as close.
+ */
+function closest(lower: string, known: string[], core: Set<string>): string | null {
+  const variants = [...new Set([lower, singular(lower), lower.replace(/s+$/, "")])].filter((v) => v.length >= 3);
+  const max = lower.length <= 5 ? 1 : lower.length <= 7 ? 2 : 3;
+  let best: { word: string; score: number[] } | null = null;
   let tie = false;
   for (const k of known) {
-    if (Math.abs(k.length - word.length) > max) continue;
-    const dist = distance(word, k);
-    if (dist < bestDistance) [best, bestDistance, tie] = [k, dist, false];
-    else if (dist === bestDistance && k !== best) tie = true;
+    const isCore = core.has(k);
+    // Only everyday words may be three edits away.
+    const allowed = isCore ? max : Math.min(max, 2);
+    let dist = Infinity;
+    for (const v of variants) {
+      if (Math.abs(k.length - v.length) > allowed) continue;
+      dist = Math.min(dist, distance(v, k));
+    }
+    if (dist > allowed) continue;
+    const score = [dist, isCore ? 0 : 1, ENGLISH.has(k) ? 0 : 1, k[0] === lower[0] ? 0 : 1, Math.abs(k.length - lower.length)];
+    const cmp = best ? compare(score, best.score) : -1;
+    if (cmp < 0) [best, tie] = [{ word: k, score }, false];
+    else if (cmp === 0) tie = true;
   }
-  return best && !tie ? best : null;
+  return best && !tie ? best.word : null;
+}
+
+function compare(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  return 0;
 }
 
 function matchCase(typed: string, word: string): string {
   return typed[0] === typed[0]?.toUpperCase() ? word.charAt(0).toUpperCase() + word.slice(1) : word;
 }
 
+function plural(word: string): string {
+  if (word.endsWith("s")) return word;
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`;
+  if (/(?:ch|sh|x)$/.test(word)) return `${word}es`;
+  return `${word}s`;
+}
+
 /**
  * A corrected spelling for an item, or null when it looks fine or there's no
- * clear guess: "Banananas" gives "Bananas", "brocoli" gives "broccoli".
- * `alsoKnown` adds the family's own words, such as what's been on their lists.
+ * clear guess: "Banananas" and "Banansnss" give "Bananas", "brocoli" gives
+ * "broccoli". `alsoKnown` adds the family's own words, such as what's been on
+ * their lists or what they added under "Our words".
  */
 export function spellingSuggestion(text: string, alsoKnown: string[] = []): string | null {
   const extra = alsoKnown.flatMap((t) => t.toLowerCase().split(/[^\p{L}]+/u)).filter((w) => w.length > 0).map(singular);
   const known = new Set([...KNOWN, ...extra]);
   const words = [...KNOWN_LIST, ...extra.filter((w) => !KNOWN.has(w))];
+  // The family's own words count as everyday ones.
+  const core = new Set([...CORE, ...extra]);
   let changed = false;
   const fixed = text.replace(/\p{L}+/gu, (typed) => {
     const lower = typed.toLowerCase();
     if (lower.length < 4 || known.has(lower) || known.has(singular(lower))) return typed;
-    const plural = singular(lower) !== lower;
-    const guess = closest(plural ? singular(lower) : lower, words) ?? (plural ? closest(lower, words) : null);
+    const guess = closest(lower, words, core);
     if (!guess) return typed;
     changed = true;
-    return matchCase(typed, plural && !guess.endsWith("s") ? (guess.endsWith("y") ? `${guess.slice(0, -1)}ies` : `${guess}s`) : guess);
+    // "Banansnss" looked like many: so is the answer.
+    return matchCase(typed, lower.endsWith("s") ? plural(guess) : guess);
   });
   return changed && fixed !== text ? fixed : null;
 }

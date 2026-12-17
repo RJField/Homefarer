@@ -14,6 +14,9 @@ describe("tidyEntry", () => {
 describe("spellingSuggestion", () => {
   it.each([
     ["Banananas", "Bananas"],
+    ["Banansnss", "Bananas"],
+    ["Bananss", "Bananas"],
+    ["Bannanas", "Bananas"],
     ["brocoli", "broccoli"],
     ["oat mlik", "oat milk"],
     ["yoghrut", "yoghurt"],
