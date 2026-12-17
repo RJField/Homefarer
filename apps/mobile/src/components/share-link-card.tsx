@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Platform, Share, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText } from '@/components/ui';
+import { Button, Chip, CollapsibleCard, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 
@@ -69,9 +69,11 @@ export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: strin
     }
   }
 
+  // Folded away by default; the title still says when links are on, so none is forgotten.
+  const active = links.data?.length ?? 0;
+
   return (
-    <Card>
-      <ThemedText type="smallBold">Share a link</ThemedText>
+    <CollapsibleCard title="Share a link" summary={active ? `${active} ${active === 1 ? 'link' : 'links'} on` : undefined}>
       <ThemedText type="small" themeColor="textSecondary">
         Anyone with the link can see this {type === 'recipe' ? 'recipe' : 'list'}, without an account. They can&apos;t change it, and
         they won&apos;t see who you are.
@@ -107,7 +109,7 @@ export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: strin
         </View>
       ) : null}
       <ErrorText error={create.error ?? revoke.error} />
-    </Card>
+    </CollapsibleCard>
   );
 }
 
