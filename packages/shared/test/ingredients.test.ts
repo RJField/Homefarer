@@ -18,6 +18,10 @@ describe("parseIngredientLine", () => {
     ["Salt and pepper to taste", { quantity: null, unit: null, name: "Salt and pepper to taste", note: null }],
     ["- 500 ml stock", { quantity: 500, unit: "ml", name: "stock", note: null }],
     ["1,5 kg Kartoffeln", { quantity: 1.5, unit: "kg", name: "Kartoffeln", note: null }],
+    ["2 EL Speisestärke", { quantity: 2, unit: "tbsp", name: "Speisestärke", note: null }],
+    ["1 TL Vanillezucker", { quantity: 1, unit: "tsp", name: "Vanillezucker", note: null }],
+    ["1 Prise(n) Zimt", { quantity: 1, unit: null, name: "Prise(n) Zimt", note: null }],
+    ["4 strips bacon, chopped", { quantity: 4, unit: null, name: "strips bacon", note: "chopped" }],
   ])("reads %j", (line, expected) => {
     expect(parseIngredientLine(line)).toEqual(expected);
   });

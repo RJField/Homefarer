@@ -27,7 +27,10 @@ const WORD_NUMBERS: Record<string, number> = {
 const COUNT_WORDS = new Set([
   "clove", "cloves", "can", "cans", "tin", "tins", "slice", "slices", "pinch", "pinches", "bunch", "bunches",
   "sprig", "sprigs", "stalk", "stalks", "head", "heads", "handful", "handfuls", "packet", "packets", "jar", "jars",
-  "sheet", "sheets", "stick", "sticks", "dash", "dashes", "leaf", "leaves",
+  "sheet", "sheets", "stick", "sticks", "dash", "dashes", "leaf", "leaves", "strip", "strips",
+  // German: Prise, Zehe, Dose, Bund, Becher, Packung, Päckchen, Scheibe, Messerspitze.
+  "prise", "prisen", "zehe", "zehen", "dose", "dosen", "bund", "becher", "packung", "packungen", "päckchen", "pck",
+  "scheibe", "scheiben", "msp",
 ]);
 
 /** Number at the start: "1", "1.5", "1,5", "1/2", "1 1/2", "1½", "½", "1-2" (takes the higher). */
@@ -81,7 +84,8 @@ export function parseIngredientLine(raw: string): ParsedIngredient {
     text = text.replace(/^\([^)]*\)\s*/, "");
     text = text.replace(/^of\s+/i, "");
     if (!unit) {
-      const first = text.split(" ")[0]?.toLowerCase() ?? "";
+      // "Prise(n)" and "clove(s)" count the same as "Prise" and "clove".
+      const first = (text.split(" ")[0]?.toLowerCase() ?? "").replace(/\.$|\(\p{L}{1,2}\)$/u, "");
       unit = COUNT_WORDS.has(first) ? null : "piece";
     }
   }
