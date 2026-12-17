@@ -40,7 +40,12 @@ function HouseholdDetail() {
       <ErrorText error={me.error} />
       {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
       {household && household.role !== 'child' ? <Invite household={household} /> : null}
-      {me.data ? <CalendarCard /> : null}
+      {/* Below here is about you and this device, not the household. */}
+      <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
+        You
+      </ThemedText>
+      {/* Whoever runs the server can set up Google; only the owner needs to hear that it isn't. */}
+      {me.data ? <CalendarCard showUnavailable={!household || household.role === 'owner'} /> : null}
       {me.data ? <NotificationsCard /> : null}
       {me.data ? <PasskeysCard /> : null}
       <AppearanceCard />
@@ -378,6 +383,7 @@ function Account({ name, email }: { name: string; email: string }) {
 }
 
 const styles = StyleSheet.create({
+  section: { marginTop: Spacing.three },
   flex: { flex: 1 },
   member: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   avatar: { marginRight: Spacing.two },

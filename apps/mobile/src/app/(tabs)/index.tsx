@@ -56,7 +56,7 @@ function Home() {
 
   if (me.isPending) return <Loading />;
 
-  const header = <Greeting name={me.data?.user.name ?? ''} household={wide ? household : undefined} />;
+  const header = <Greeting name={me.data?.user.name ?? ''} myId={me.data?.user.id} household={household} wide={wide} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
   const needs = household ? <NeedsYou /> : null;
   const next = <NextMeal />;
@@ -133,7 +133,7 @@ function greetingFor(hour: number) {
   return 'Good evening';
 }
 
-function Greeting({ name, household }: { name: string; household?: Household }) {
+function Greeting({ name, myId, household, wide }: { name: string; myId?: string; household?: Household; wide: boolean }) {
   const first = name.split(' ')[0];
   return (
     <View style={styles.greetingRow}>
@@ -146,12 +146,27 @@ function Greeting({ name, household }: { name: string; household?: Household }) 
           {first ? `, ${first}` : ''}
         </ThemedText>
       </View>
-      {household ? <Family household={household} /> : null}
+      {household && wide ? <Family household={household} /> : <MeButton myId={myId} household={household} />}
     </View>
   );
 }
 
-/** Everyone in the household, pets too. Only on wide screens, where there's room. */
+/** Your avatar: the way into the household and your own settings. */
+function MeButton({ myId, household }: { myId?: string; household?: Household }) {
+  const theme = useTheme();
+  const meMember = household?.members.find((m) => m.userId === myId);
+  return (
+    <Pressable
+      onPress={() => router.push('/household')}
+      accessibilityRole="button"
+      accessibilityLabel="Household and your settings"
+      style={[styles.meButton, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}>
+      <AvatarView avatar={meMember?.avatar} fallbackKind={meMember ? personKind(meMember.role) : 'adult'} seed={myId ?? 'me'} size={44} />
+    </Pressable>
+  );
+}
+
+/** Everyone in the household, pets too. Only on wide screens, where there's room. Opens the household. */
 function Family({ household }: { household: Household }) {
   const theme = useTheme();
   const people = [
@@ -159,7 +174,7 @@ function Family({ household }: { household: Household }) {
     ...household.pets.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, kind: 'dog' as const })),
   ];
   return (
-    <View style={styles.family}>
+    <Pressable style={styles.family} onPress={() => router.push('/household')} accessibilityRole="button" accessibilityLabel="Household and your settings">
       {people.map((p) => (
         <View key={p.id} style={[styles.person, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
           <View style={[styles.personAvatar, { backgroundColor: theme.backgroundSelected }]}>
@@ -168,7 +183,7 @@ function Family({ household }: { household: Household }) {
           <ThemedText type="smallBold">{p.name.split(' ')[0]}</ThemedText>
         </View>
       ))}
-    </View>
+    </Pressable>
   );
 }
 
@@ -355,9 +370,12 @@ function NextMeal() {
       ) : (
         <>
           <ThemedText style={styles.mealTitle}>Nothing planned yet</ThemedText>
-          <Link href="/plan" asChild>
-            <Button kind="secondary" title="Plan it" onPress={() => {}} style={{ ...styles.alignStart, backgroundColor: theme.backgroundSelected }} />
-          </Link>
+          <Button
+            kind="secondary"
+            title="Plan it"
+            onPress={() => router.push({ pathname: '/plan/add', params: { day, slot } })}
+            style={{ ...styles.alignStart, backgroundColor: theme.backgroundSelected }}
+          />
         </>
       )}
     </Card>
@@ -574,8 +592,13 @@ function WeekCard() {
                 <Pressable
                   key={d}
                   accessibilityRole="button"
-                  accessibilityLabel={`${shortDay(d)} ${SLOT_LABEL[slot]}: ${here.length ? here.map((m) => m.title).join(', ') : 'open'}`}
-                  onPress={() => router.push('/plan')}
+                  accessibilityLabel={`${shortDay(d)} ${SLOT_LABEL[slot]}: ${here.length ? here.map((m) => m.title).join(', ') : 'open, add a meal'}`}
+                  // A planned meal opens; an open slot goes straight to adding one.
+                  onPress={() =>
+                    here[0]
+                      ? router.push({ pathname: '/plan/meal', params: { id: here[0].id, day: d } })
+                      : router.push({ pathname: '/plan/add', params: { day: d, slot } })
+                  }
                   style={[
                     styles.cell,
                     named && styles.cellWide,
@@ -656,6 +679,7 @@ const styles = StyleSheet.create({
   family: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   person: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: 1, borderRadius: 14, padding: 4, paddingRight: 12 },
   personAvatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
+  meButton: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   quickAddWrap: { gap: Spacing.one },
   quickAdd: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingLeft: Spacing.three, paddingRight: 6, minHeight: 52 },
   quickAddInput: { flex: 1, fontSize: 16, minHeight: 44, minWidth: 0 },
