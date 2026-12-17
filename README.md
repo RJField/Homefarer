@@ -39,6 +39,10 @@ Someone can also choose to see and change their own Google events in their week 
 
 Google tokens are stored encrypted with `BETTER_AUTH_SECRET`.
 
+### Email (optional)
+
+Set `SMTP_URL` (for example `smtps://user:password@mail.example.com:465`) and `MAIL_FROM` to have Homefarer email household invitations and "forgot password" links. Emails are plain text, with no tracking or remote images. Without email, invites still work: the app shows a link to pass on, and "Forgot password?" is hidden.
+
 ### Passkeys
 
 Passkeys work in the web app with no setup. They are tied to the host name in `PUBLIC_URL`, so pick that before people add passkeys: moving to another domain means everyone adds a new one. Homefarer keeps only the public half of each passkey. The phone apps will get passkeys in a later update.

@@ -7,16 +7,18 @@ import { member, organization } from "../src/db/schema";
 
 export interface TestUser {
   id: string;
+  email: string;
   cookie: string;
   request: (path: string, init?: { method?: string; body?: unknown }) => Promise<Response>;
 }
 
 /** Signs up a fresh user and returns a request helper that carries their session. */
 export async function signUp(name: string): Promise<TestUser> {
+  const email = `${name}-${randomUUID()}@example.test`;
   const res = await app.request("/api/auth/sign-up/email", {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
-    body: JSON.stringify({ name, email: `${name}-${randomUUID()}@example.test`, password: "correct horse battery" }),
+    body: JSON.stringify({ name, email, password: "correct horse battery" }),
   });
   if (!res.ok) throw new Error(`sign-up failed: ${res.status} ${await res.text()}`);
   const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
@@ -24,6 +26,7 @@ export async function signUp(name: string): Promise<TestUser> {
 
   return {
     id: body.user.id,
+    email,
     cookie,
     request: async (path, init = {}) =>
       app.request(path, {

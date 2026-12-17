@@ -7,6 +7,7 @@ import { appleClientSecret } from "./auth-providers/apple";
 import { db } from "./db";
 import * as schema from "./db/schema";
 import { env } from "./env";
+import { invitationMail, mailEnabled, resetPasswordMail, sendMail } from "./mail";
 import { householdAc, householdRoles } from "@homefarer/shared/household-roles";
 
 /**
@@ -41,7 +42,15 @@ const google =
     : null;
 
 /** Which ways to sign in this server offers, for the sign-in screen. */
-export const signInOptions = { password: true, passkey: true, google: Boolean(google), apple: Boolean(apple) };
+export const signInOptions = {
+  password: true,
+  passkey: true,
+  google: Boolean(google),
+  apple: Boolean(apple),
+  get email() {
+    return mailEnabled();
+  },
+};
 
 const publicUrl = new URL(env.PUBLIC_URL);
 export const auth = betterAuth({
@@ -50,7 +59,15 @@ export const auth = betterAuth({
   // homefarer:// is the mobile app's own scheme (app.json).
   trustedOrigins: [env.PUBLIC_URL, "homefarer://", ...env.TRUSTED_ORIGINS, ...(apple ? ["https://appleid.apple.com"] : [])],
   database: drizzleAdapter(db, { provider: "pg", schema }),
-  emailAndPassword: { enabled: true },
+  emailAndPassword: {
+    enabled: true,
+    // Only offered when email is set up; the app hides "Forgot password?" otherwise.
+    sendResetPassword: async ({ user, url }) => {
+      await sendMail(resetPasswordMail({ to: user.email, name: user.name, url }));
+    },
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+  },
   account: {
     // Google tokens are stored encrypted with BETTER_AUTH_SECRET.
     encryptOAuthTokens: true,
@@ -72,8 +89,19 @@ export const auth = betterAuth({
       creatorRole: "owner",
       // Households are small; this is a sanity limit, not a product rule.
       membershipLimit: 20,
-      // No email is sent yet: the app shows an invite link to pass on.
       invitationExpiresIn: 7 * 24 * 60 * 60,
+      // When email is set up the invite is emailed too; the app always shows the link as well.
+      sendInvitationEmail: async ({ id, email, role, organization, inviter }) => {
+        await sendMail(
+          invitationMail({
+            to: email,
+            inviterName: inviter.user.name,
+            householdName: organization.name,
+            role,
+            url: `${env.PUBLIC_URL}/invite/${id}`,
+          }),
+        );
+      },
     }),
   ],
 });

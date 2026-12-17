@@ -47,6 +47,7 @@ export default function RootLayout() {
           <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
           <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
           <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
+          <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
         </Stack>
       </ThemeProvider>
     </PersistQueryClientProvider>

@@ -1,5 +1,5 @@
 import type { Role } from '@homefarer/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -10,7 +10,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import type { Household } from '@/lib/api';
-import { authClient } from '@/lib/auth';
+import { authClient, signInOptions } from '@/lib/auth';
 import { keys, persister, useMe } from '@/lib/queries';
 import { serverUrl } from '@/lib/server';
 import { RequireSession } from '@/lib/session';
@@ -93,6 +93,9 @@ function Invite({ household }: { household: Household }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
+  const emails = options.data?.email ?? false;
 
   async function invite() {
     setBusy(true);
@@ -105,6 +108,7 @@ function Invite({ household }: { household: Household }) {
     setBusy(false);
     if (result.error || !result.data) return setError(result.error?.message ?? 'Could not create the invite');
     setLink(`${serverUrl()}/invite/${result.data.id}`);
+    setSentTo(emails ? email.trim() : null);
     setEmail('');
   }
 
@@ -112,7 +116,9 @@ function Invite({ household }: { household: Household }) {
     <Card>
       <ThemedText type="smallBold">Invite someone</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        They sign in with this email address and open the link. Invites last 7 days.
+        {emails
+          ? "We'll email them a link. They sign in with that address to join. Invites last 7 days."
+          : 'They sign in with this email address and open the link. Invites last 7 days.'}
       </ThemedText>
       <TextField
         placeholder="Their email"
@@ -131,10 +137,12 @@ function Invite({ household }: { household: Household }) {
           : 'Children can see shared lists and add to them, but not delete them.'}
       </ThemedText>
       <ErrorText error={error} />
-      <Button title="Create invite link" onPress={invite} busy={busy} disabled={!email.includes('@')} />
+      <Button title={emails ? 'Send invite' : 'Create invite link'} onPress={invite} busy={busy} disabled={!email.includes('@')} />
       {link ? (
         <View style={styles.link}>
-          <ThemedText type="small">Send them this link:</ThemedText>
+          <ThemedText type="small">
+            {sentTo ? `Invite emailed to ${sentTo}. If it doesn't arrive, send them this link:` : 'Send them this link:'}
+          </ThemedText>
           <ThemedText type="code" selectable>
             {link}
           </ThemedText>
