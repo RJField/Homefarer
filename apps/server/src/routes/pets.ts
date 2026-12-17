@@ -1,3 +1,4 @@
+import { avatarSchema, PET_KINDS } from "@homefarer/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -12,7 +13,8 @@ const addSchema = z.object({
 
 /**
  * Pets in a household. They have no account, no email and no invite: just a
- * name. The owner and adults add and remove them; everyone sees them in /api/me.
+ * name and an avatar. The owner and adults add and remove them and pick their
+ * avatar; everyone sees them in /api/me.
  */
 export const pets = new Hono<AppEnv>()
   .post("/", async (c) => {
@@ -26,8 +28,23 @@ export const pets = new Hono<AppEnv>()
     const [row] = await db
       .insert(householdPet)
       .values({ householdId, name, addedBy: viewer.userId })
-      .returning({ id: householdPet.id, name: householdPet.name });
+      .returning({ id: householdPet.id, name: householdPet.name, avatar: householdPet.avatar });
     return c.json(row, 201);
+  })
+
+  .put("/:id/avatar", async (c) => {
+    const { db, viewer } = c.var;
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
+    const input = avatarSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success || !(PET_KINDS as readonly string[]).includes(input.data.kind)) {
+      return c.json({ error: "A pet's avatar is a dog or a cat" }, 400);
+    }
+    const [pet] = await db.select({ householdId: householdPet.householdId }).from(householdPet).where(eq(householdPet.id, id));
+    if (!pet) return c.json({ error: "Not found" }, 404);
+    if (viewer.memberships.get(pet.householdId) === "child") return c.json({ error: "Only adults can change a pet's avatar" }, 403);
+    await db.update(householdPet).set({ avatar: input.data }).where(eq(householdPet.id, id));
+    return c.json({ avatar: input.data });
   })
 
   .delete("/:id", async (c) => {
