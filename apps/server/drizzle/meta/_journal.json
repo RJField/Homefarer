@@ -92,6 +92,20 @@
       "when": 1797535631304,
       "tag": "0012_web_push_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797537591276,
+      "tag": "0013_household_pets",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797537591775,
+      "tag": "0014_household_pets_rls",
+      "breakpoints": true
     }
   ]
 }
