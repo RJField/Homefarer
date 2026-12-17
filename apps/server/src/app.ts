@@ -3,7 +3,7 @@ import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { loadViewer } from "./access";
-import { auth } from "./auth";
+import { auth, signInOptions } from "./auth";
 import { db, type Db } from "./db";
 import { asUser } from "./db/request";
 import { env } from "./env";
@@ -40,6 +40,9 @@ app.use(
 app.get("/api/health", (c) => c.json({ ok: true }));
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+// The sign-in screen asks which ways in this server offers.
+app.get("/api/public/sign-in-options", (c) => c.json(signInOptions));
 
 // Read-only share links work without signing in (see routes/shares.ts).
 app.route("/api/public/shares", publicShares);

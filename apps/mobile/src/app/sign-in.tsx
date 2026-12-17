@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { authClient } from '@/lib/auth';
+import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
 
 export default function SignInScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
@@ -18,12 +18,33 @@ export default function SignInScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const session = authClient.useSession();
+  const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
 
   // Once signed in, go back to where the person was headed. Only in-app paths, never a full address.
-  if (session.data) {
-    const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
-    return <Redirect href={target as never} />;
+  if (session.data) return <Redirect href={target as never} />;
+
+  async function withPasskey() {
+    setBusy(true);
+    setError(null);
+    const result = await authClient.signIn.passkey();
+    setBusy(false);
+    if (result?.error) {
+      setError(result.error.message ?? "That passkey didn't work");
+      return;
+    }
+    queryClient.clear();
   }
+
+  async function withProvider(provider: 'google' | 'apple') {
+    setError(null);
+    // Goes to Google or Apple and comes back signed in.
+    const result = await authClient.signIn.social({ provider, callbackURL: target });
+    if (result?.error) setError(result.error.message ?? 'Something went wrong');
+  }
+
+  const others = options.data;
+  const showPasskey = mode === 'sign-in' && others?.passkey && passkeysSupported();
 
   async function submit() {
     setBusy(true);
@@ -87,10 +108,18 @@ export default function SignInScreen() {
         />
         {mode === 'sign-up' && (
           <ThemedText type="small" themeColor="textSecondary">
-            Passwords need at least 8 characters.
+            Passwords need at least 8 characters. Once you&apos;re in, you can add a passkey and skip the password next time.
           </ThemedText>
         )}
       </Card>
+      {showPasskey || others?.apple || others?.google ? (
+        <Card>
+          <ThemedText type="smallBold">Or</ThemedText>
+          {showPasskey ? <Button kind="secondary" title="Sign in with a passkey" onPress={withPasskey} busy={busy} /> : null}
+          {others?.apple ? <Button kind="secondary" title="Continue with Apple" onPress={() => withProvider('apple')} /> : null}
+          {others?.google ? <Button kind="secondary" title="Continue with Google" onPress={() => withProvider('google')} /> : null}
+        </Card>
+      ) : null}
     </Screen>
   );
 }

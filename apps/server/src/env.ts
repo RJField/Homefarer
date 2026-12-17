@@ -20,6 +20,13 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   /** Google Calendar API address. Only changed for tests. */
+  /** Sign in with Apple, all optional: the Services ID, Team ID, key ID and the .p8 key's text. */
+  APPLE_CLIENT_ID: blankIsUnset(z.string().optional()),
+  APPLE_TEAM_ID: blankIsUnset(z.string().optional()),
+  APPLE_KEY_ID: blankIsUnset(z.string().optional()),
+  APPLE_PRIVATE_KEY: blankIsUnset(z.string().optional()),
+  /** The iOS app's bundle id, for signing in with Apple natively on iPhone. */
+  APPLE_APP_BUNDLE_ID: blankIsUnset(z.string().optional()),
   GOOGLE_CALENDAR_API: z.url().default("https://www.googleapis.com/calendar/v3"),
   /**
    * AI for reading recipes. Off by default; without it imports use rules only.
