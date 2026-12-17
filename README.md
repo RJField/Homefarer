@@ -78,7 +78,7 @@ The add box on the Home screen works the same way. With AI on, it's a short chat
 | Setting | Use |
 | --- | --- |
 | `AI_PROVIDER=openai-compatible` | Your own model server (Ollama, llama.cpp, vLLM, LM Studio). Set `AI_BASE_URL` (such as `http://host.docker.internal:11434/v1`) and `AI_MODEL`. Recipe text stays on your hardware. |
-| `AI_PROVIDER=anthropic` | Claude. Set `AI_API_KEY`. `AI_MODEL` defaults to `claude-opus-5-5`. |
+| `AI_PROVIDER=anthropic` | Claude. Set `AI_API_KEY`. `AI_MODEL` defaults to `claude-opus-5-5`. `AI_BASE_URL` and a non-Claude `AI_MODEL` are ignored here, so settings left over from trying a local model don't get in the way. |
 
 ## Development
 
@@ -93,7 +93,7 @@ pnpm dev:app             # Expo dev server; press w for web, i for iOS, a for An
 pnpm demo                # optional: a sample household to click around in
 ```
 
-To try the AI features locally, add the AI settings to `apps/server/.env` and restart `pnpm dev:server`. With Claude: `AI_PROVIDER=anthropic` and `AI_API_KEY=sk-ant-...`. With a model on your own machine through [Ollama](https://ollama.com): `ollama pull qwen3:8b`, then `AI_PROVIDER=openai-compatible`, `AI_BASE_URL=http://localhost:11434/v1` and `AI_MODEL=qwen3:8b`.
+To try the AI features locally, add the AI settings to `apps/server/.env` (or the `.env` next to `docker-compose.yml` when running with Docker) and restart. If the AI doesn't answer, the Home add box says why, and so does the server log. With Claude: `AI_PROVIDER=anthropic` and `AI_API_KEY=sk-ant-...`. With a model on your own machine through [Ollama](https://ollama.com): `ollama pull qwen3:8b`, then `AI_PROVIDER=openai-compatible`, `AI_BASE_URL=http://localhost:11434/v1` and `AI_MODEL=qwen3:8b`.
 
 Set `EXPO_PUBLIC_SERVER_URL` when running the app on a phone, so it can reach your computer's server.
 

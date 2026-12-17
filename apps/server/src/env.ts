@@ -2,6 +2,17 @@ import { z } from "zod";
 
 /** docker compose passes unset variables as "", which means "not set" here. */
 const blankIsUnset = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" ? undefined : v), schema);
+/**
+ * Keys and names pasted into .env often pick up spaces, quotes or a Windows
+ * line ending ("sk-ant-...\r"), which the AI service then rejects. Those are
+ * never part of the value.
+ */
+const tidy = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => {
+    if (typeof v !== "string") return v;
+    const t = v.trim().replace(/^(['"])(.*)\1$/, "$2").trim();
+    return t === "" ? undefined : t;
+  }, schema);
 
 const envSchema = z.object({
   DATABASE_URL: z.string().url(),
@@ -63,10 +74,10 @@ const envSchema = z.object({
    * "anthropic" uses Claude (key in AI_API_KEY or ANTHROPIC_API_KEY).
    * "openai-compatible" uses any chat completions server, such as a local Ollama.
    */
-  AI_PROVIDER: z.enum(["off", "anthropic", "openai-compatible"]).default("off"),
-  AI_BASE_URL: blankIsUnset(z.url().optional()),
-  AI_API_KEY: blankIsUnset(z.string().optional()),
-  AI_MODEL: blankIsUnset(z.string().optional()),
+  AI_PROVIDER: tidy(z.enum(["off", "anthropic", "openai-compatible"]).default("off")),
+  AI_BASE_URL: tidy(z.url().optional()),
+  AI_API_KEY: tidy(z.string().optional()),
+  AI_MODEL: tidy(z.string().optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

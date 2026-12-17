@@ -1,4 +1,4 @@
-import { formatAmount } from "@homefarer/shared";
+import { formatAmount, ingredientKey } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
 
 import type { Db } from "../db";
@@ -63,6 +63,36 @@ export async function otherItems(db: Db, listId: string, skip: Set<string>): Pro
     .where(and(eq(listItem.listId, listId), eq(listItem.checked, false)))
     .orderBy(asc(listItem.createdAt));
   return rows.filter((r) => !skip.has(r.id)).map((r) => describe([r]));
+}
+
+const keyOf = (text: string) => ingredientKey(text.replace(/\s*\(.*\)\s*$/, ""));
+
+/**
+ * For the rules, which can't hold a conversation: things already on the list
+ * (unticked) are left off when no amount was given, so "banana" twice is one
+ * line. An amount is still added on top. The AI decides this for itself.
+ */
+export async function leaveOffListed(db: Db, listId: string, items: WantedItem[]): Promise<{ add: WantedItem[]; listed: string[] }> {
+  if (items.length === 0) return { add: [], listed: [] };
+  const rows = await db
+    .select({ text: listItem.text })
+    .from(listItem)
+    .where(and(eq(listItem.listId, listId), eq(listItem.checked, false)));
+  const onList = new Map(rows.map((r) => [keyOf(r.text), r.text]));
+  const add: WantedItem[] = [];
+  const listed: string[] = [];
+  for (const i of items) {
+    const there = onList.get(keyOf(i.text));
+    if (there && i.quantity === null) listed.push(there);
+    else add.push(i);
+  }
+  return { add, listed };
+}
+
+/** "Lemons is already on the list." */
+export function alreadyListed(names: string[]): string {
+  const text = `${listNames(names)} ${names.length === 1 ? "is" : "are"} already on the list.`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export interface Applied {

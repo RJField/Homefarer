@@ -2,10 +2,10 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { AiUnavailable } from "../ai";
+import { aiFailure } from "../ai";
 import { currentAi } from "../ai/current";
 import type { AppEnv } from "../app";
-import { applyReply, listNames, otherItems, ownItems, type OwnItem } from "../checkin/apply";
+import { alreadyListed, applyReply, leaveOffListed, listNames, otherItems, ownItems, type OwnItem } from "../checkin/apply";
 import { converseWithAi, type Reply, type Turn } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import type { Db } from "../db";
@@ -168,13 +168,16 @@ export const checkins = new Hono<AppEnv>()
         const history = await conversationWith(db, row.id, viewer.userId);
         reply = await converseWithAi(ai, { history, mine, others, message: body });
       } catch (e) {
-        if (!(e instanceof AiUnavailable)) console.error(`AI (${ai.name}) failed in the check-in:`, e);
+        aiFailure(ai, "in the check-in", e);
       }
     }
     const usedRules = reply === null;
+    let listed: string[] = [];
     if (!reply) {
       const extracted = extractWithRules(body);
-      reply = { say: "", add: extracted.items, change: [], remove: [], nothingNeeded: extracted.nothingNeeded };
+      const kept = await leaveOffListed(db, list.id, extracted.items);
+      listed = kept.listed;
+      reply = { say: "", add: kept.add, change: [], remove: [], nothingNeeded: extracted.nothingNeeded };
     }
 
     const people = await members(db, row.householdId);
@@ -196,9 +199,10 @@ export const checkins = new Hono<AppEnv>()
       }
 
       const parts: string[] = done.summary ? [done.summary] : [];
+      if (listed.length > 0) parts.push(alreadyListed(listed));
       if (r.say) parts.push(r.say);
       else if (r.nothingNeeded) parts.push("Got it, nothing for you this week.");
-      else if (!changed) {
+      else if (!changed && listed.length === 0) {
         parts.push(
           !usedRules
             ? "Got it."

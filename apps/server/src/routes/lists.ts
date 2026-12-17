@@ -5,9 +5,9 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
-import { AiUnavailable } from "../ai";
+import { aiFailure } from "../ai";
 import { currentAi } from "../ai/current";
-import { applyReply, otherItems, ownItems, type OwnItem } from "../checkin/apply";
+import { alreadyListed, applyReply, leaveOffListed, otherItems, ownItems, type OwnItem } from "../checkin/apply";
 import { converseWithAi, type Reply } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import { notify } from "../live";
@@ -268,17 +268,20 @@ export const lists = new Hono<AppEnv>()
 
     let reply: Reply | null = null;
     let mine: OwnItem[] = [];
+    let failure = "";
     try {
       mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: new Date(Date.now() - HOME_MEMORY_MS), label: "Home" });
       const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
       reply = await converseWithAi(ai, { history: input.data.history.slice(-12), mine, others, message: input.data.message, place: "home" });
     } catch (e) {
-      if (!(e instanceof AiUnavailable)) console.error(`AI (${ai.name}) failed in the Home assistant:`, e);
+      failure = aiFailure(ai, "in the Home assistant", e);
     }
     const fallback = reply === null;
+    let listed: string[] = [];
     if (!reply) {
-      const extracted = extractWithRules(input.data.message);
-      reply = { say: "", add: extracted.items, change: [], remove: [], nothingNeeded: false };
+      const extracted = await leaveOffListed(db, list.id, extractWithRules(input.data.message).items);
+      listed = extracted.listed;
+      reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false };
     }
     const r = reply;
     const done = await db.transaction((tx) =>
@@ -286,7 +289,16 @@ export const lists = new Hono<AppEnv>()
     );
     const changed = done.put.length > 0 || done.removed.length > 0;
     const parts = done.summary ? [done.summary] : [];
-    if (fallback) parts.push(changed ? "(The AI isn't answering right now, so I added it as typed.)" : "The AI isn't answering right now. Try a plain item, like \"2 lemons\".");
+    if (listed.length > 0) parts.push(alreadyListed(listed));
+    if (fallback) {
+      // Says why, so whoever runs the server can fix it. Never secret: no keys in these.
+      const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
+      parts.push(
+        changed || listed.length > 0
+          ? `The AI didn't answer${why}, so I went by what you typed.`
+          : `The AI didn't answer${why}. Try a plain item, like "2 lemons".`,
+      );
+    }
     else if (r.say) parts.push(r.say);
     else if (!changed) parts.push("Got it.");
     if (changed) await announce(db, list);

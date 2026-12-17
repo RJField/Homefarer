@@ -59,10 +59,16 @@ describe("Home assistant", () => {
     expect(seen[0]).toMatch(/<rest_of_list>\n6 bananas/);
   });
 
-  it("adds what it can read when the AI fails", async () => {
-    setAi(fakeAi(async () => Promise.reject(new AiUnavailable("down"))));
-    const r = await ask(sam, "2 lemons");
-    expect(r.body.reply).toMatch(/^Added 2 lemons to Groceries\. \(The AI isn't answering/);
+  it("adds what it can read when the AI fails, says why, and doesn't add things twice", async () => {
+    setAi(fakeAi(async () => Promise.reject(new AiUnavailable("The AI server answered 404: model not found"))));
+    let r = await ask(sam, "2 lemons");
+    expect(r.body.reply).toBe("Added 2 lemons to Groceries. The AI didn't answer (The AI server answered 404: model not found), so I went by what you typed.");
+    r = await ask(sam, "Lemon");
+    expect(r.body).toEqual({
+      reply: "Lemons is already on the list. The AI didn't answer (The AI server answered 404: model not found), so I went by what you typed.",
+      changed: false,
+    });
+    expect((await items()).filter((i) => i.text === "lemons")).toHaveLength(1);
   });
 });
 
@@ -81,5 +87,19 @@ describe("household words", () => {
     expect(await (await outsider.request("/api/words")).json()).toEqual([]);
     await sam.request("/api/words/pomelo", { method: "DELETE" });
     expect(await (await robin.request("/api/words")).json()).toEqual(["kombucha"]);
+  });
+});
+
+describe("AI settings", () => {
+  it("don't send Claude requests to a leftover local model server", async () => {
+    const { aiFromEnv } = await import("../src/ai");
+    const ai = aiFromEnv({ AI_PROVIDER: "anthropic", AI_BASE_URL: "http://host.docker.internal:11434/v1", AI_MODEL: "qwen3:8b", AI_API_KEY: "sk-test" });
+    expect(ai?.name).toBe("anthropic:claude-opus-5-5");
+  });
+
+  it("drop quotes, spaces and Windows line endings around values", async () => {
+    const { loadEnv } = await import("../src/env");
+    const env = loadEnv({ ...process.env, AI_PROVIDER: "anthropic\r", AI_API_KEY: '"sk-ant-abc"\r', AI_MODEL: " ", AI_BASE_URL: "" });
+    expect(env).toMatchObject({ AI_PROVIDER: "anthropic", AI_API_KEY: "sk-ant-abc", AI_MODEL: undefined, AI_BASE_URL: undefined });
   });
 });
