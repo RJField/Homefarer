@@ -71,6 +71,8 @@ With AI on, imports also work for pages and PDFs without that structure, and the
 
 The recipe check screen suggests tags as you type, from simple rules, with AI on or off. With AI on, it also asks the AI for ideas and shows those first. For that, the recipe's text and the tag names already used on recipes you can see are sent, so the AI reuses the family's words.
 
+The weekly check-in works either way, but it's much better with AI. With AI on, it's a real conversation: it understands what people mean ("some cold cuts, ham or salami maybe?" is one item), asks a follow-up when that helps the shopper, changes or takes off what it added when someone says "make that 3" or "skip the salami", and answers questions and chit-chat without putting them on the list. For that, it sends the person's own messages and its replies in this week's check-in, and the item names on the week's list, never names or other members' messages. Without AI, it only picks up plain lists like "oat milk, 2 lemons", and leaves out anything that reads like a sentence or a question.
+
 | Setting | Use |
 | --- | --- |
 | `AI_PROVIDER=openai-compatible` | Your own model server (Ollama, llama.cpp, vLLM, LM Studio). Set `AI_BASE_URL` (such as `http://host.docker.internal:11434/v1`) and `AI_MODEL`. Recipe text stays on your hardware. |
@@ -88,6 +90,8 @@ pnpm dev:server          # API on http://localhost:3000
 pnpm dev:app             # Expo dev server; press w for web, i for iOS, a for Android
 pnpm demo                # optional: a sample household to click around in
 ```
+
+To try the AI features locally, add the AI settings to `apps/server/.env` and restart `pnpm dev:server`. With Claude: `AI_PROVIDER=anthropic` and `AI_API_KEY=sk-ant-...`. With a model on your own machine through [Ollama](https://ollama.com): `ollama pull qwen3:8b`, then `AI_PROVIDER=openai-compatible`, `AI_BASE_URL=http://localhost:11434/v1` and `AI_MODEL=qwen3:8b`.
 
 Set `EXPO_PUBLIC_SERVER_URL` when running the app on a phone, so it can reach your computer's server.
 
