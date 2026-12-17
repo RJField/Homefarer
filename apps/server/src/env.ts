@@ -15,6 +15,11 @@ const envSchema = z.object({
     .string()
     .default("")
     .transform((s) => s.split(",").map((o) => o.trim()).filter(Boolean)),
+  /**
+   * Where this version's source code is, shown in the app. Required by the
+   * AGPL when you run a changed version for others.
+   */
+  SOURCE_URL: blankIsUnset(z.url().default("https://github.com/RJField/Homefarer")),
   /** Folder with the exported web app. Served at / when it exists. */
   WEB_DIST: z.string().default("../mobile/dist"),
   GOOGLE_CLIENT_ID: z.string().optional(),

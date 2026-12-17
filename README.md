@@ -97,4 +97,4 @@ After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a m
 
 ## License
 
-Not chosen yet. The plan is AGPL-3.0 once the repository goes public.
+Homefarer is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You can run, study, change and share it. If you run a changed version for other people over a network, you must offer them its source code too. The app links to the source from the Household tab; set `SOURCE_URL` to where your version's code lives.

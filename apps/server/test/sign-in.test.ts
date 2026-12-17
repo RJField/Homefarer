@@ -12,7 +12,7 @@ describe("ways to sign in", () => {
     const res = await app.request("/api/public/sign-in-options");
     expect(res.status).toBe(200);
     // The test server has no Google or Apple set up.
-    expect(await res.json()).toEqual({ password: true, passkey: true, google: false, apple: false, email: false });
+    expect(await res.json()).toEqual({ password: true, passkey: true, google: false, apple: false, email: false, sourceUrl: "https://github.com/RJField/Homefarer" });
   });
 
   it("offers a signed-in person to add a passkey for this server's address", async () => {
