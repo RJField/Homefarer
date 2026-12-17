@@ -1,14 +1,28 @@
-import { formatIngredient } from "@homefarer/shared";
+import { avatarShapes, formatIngredient, namesLabel, recipeHeaderArt, RECIPE_TITLE_INK, type CastMember } from "@homefarer/shared";
 import { zipSync } from "fflate";
 import PDFDocument from "pdfkit";
 
+import { drawShapes } from "./draw";
+
 /**
  * Cookbook export: one simple, printable PDF per recipe, zipped together.
- * Each PDF lists the ingredients, then the mise en place, then the cooking
- * steps, matching how the app shows a recipe.
+ * Each PDF opens with a header band: a stencil of the recipe's ingredients,
+ * with the family in a little scene in front of it. Then it lists the
+ * ingredients, the mise en place and the cooking steps, matching how the app
+ * shows a recipe, and ends with the family's avatars in a row.
  */
 
+/** Whose cookbook this is: drawn into the header and footer. */
+export interface CookbookFamily {
+  householdName: string | null;
+  cast: CastMember[];
+}
+
 export interface CookbookRecipe {
+  /** Keeps the header's colors and scene the same as in the app. */
+  id?: string;
+  /** Who added it: they're the one at the stove. */
+  ownerId?: string;
   title: string;
   description: string | null;
   servings: number;
@@ -33,24 +47,21 @@ function printable(s: string): string {
     .replace(/…/g, "...");
 }
 
-export function recipePdf(r: CookbookRecipe): Promise<Uint8Array> {
+const PAGE_WIDTH = 595.28; // A4
+const HEADER_HEIGHT = 230;
+const MARGIN = 56;
+
+export function recipePdf(r: CookbookRecipe, family: CookbookFamily = { householdName: null, cast: [] }): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: 56, info: { Title: printable(r.title), Creator: "Homefarer" } });
+    const doc = new PDFDocument({ size: "A4", margin: MARGIN, info: { Title: printable(r.title), Creator: "Homefarer" } });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
     doc.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))));
     doc.on("error", reject);
 
     const muted = "#555555";
-    doc.font("Helvetica-Bold").fontSize(22).text(printable(r.title));
-    const facts = [
-      `Serves ${r.servings}`,
-      r.prepMinutes ? `Prep ${r.prepMinutes} min` : null,
-      r.cookMinutes ? `Cook ${r.cookMinutes} min` : null,
-    ].filter(Boolean);
-    doc.moveDown(0.3).font("Helvetica").fontSize(10).fillColor(muted).text(facts.join("  ·  "));
-    if (r.tags.length) doc.text(printable(r.tags.join(", ")));
-    if (r.description) doc.moveDown(0.6).fontSize(11).fillColor("black").text(printable(r.description));
+    header(doc, r, family);
+    if (r.description) doc.fontSize(11).font("Helvetica").fillColor("black").text(printable(r.description));
 
     const heading = (t: string) => doc.moveDown(1).font("Helvetica-Bold").fontSize(13).fillColor("black").text(t).moveDown(0.3);
 
@@ -79,8 +90,91 @@ export function recipePdf(r: CookbookRecipe): Promise<Uint8Array> {
     if (r.sourceUrl) {
       doc.moveDown(1).fontSize(9).fillColor(muted).text(`Source: ${r.sourceUrl}`, { link: r.sourceUrl });
     }
+    footer(doc, family);
     doc.end();
   });
+}
+
+/** The colored band: ingredient stencil, title on the left, the family on the right. */
+function header(doc: PDFKit.PDFDocument, r: CookbookRecipe, family: CookbookFamily) {
+  const withScene = family.cast.length > 0;
+  const art = recipeHeaderArt({
+    width: PAGE_WIDTH,
+    height: HEADER_HEIGHT,
+    ingredients: r.ingredients.map((i) => i.name),
+    cast: family.cast,
+    scene: withScene ? { x: 300, y: 52, width: PAGE_WIDTH - 300 - 24, height: 164 } : null,
+    cookId: r.ownerId ?? null,
+    seed: r.id ?? r.title,
+  });
+  // The stencil tiles past the band's edges; keep it inside.
+  doc.save();
+  doc.rect(0, 0, PAGE_WIDTH, HEADER_HEIGHT).clip();
+  drawShapes(doc, art.nodes);
+  doc.restore();
+
+  const x = 40;
+  const width = withScene ? 250 : PAGE_WIDTH - 80;
+  const kicker = [family.householdName, r.tags[0]].filter(Boolean).join("  ·  ");
+  const kickerY = 42;
+  const titleY = kicker ? kickerY + 18 : kickerY;
+  // The title goes into the file first, so text readers (our own PDF import
+  // included) find it before the small line above it.
+  const title = printable(r.title);
+  doc.font("Helvetica-Bold").fillColor(RECIPE_TITLE_INK);
+  // Long titles step down a size or two so they stay on the band.
+  let size = 28;
+  while (size > 16 && doc.fontSize(size).heightOfString(title, { width }) > 120) size -= 2;
+  doc.text(title, x, titleY, { width, height: 130, ellipsis: true });
+  const afterTitle = doc.y;
+  if (kicker) {
+    doc.font("Helvetica-Bold").fontSize(8.5).fillColor(art.tint.ink);
+    doc.text(printable(kicker).toUpperCase(), x, kickerY, { width, characterSpacing: 1, lineBreak: false, ellipsis: true });
+  }
+  doc.y = afterTitle;
+  const facts = [
+    `Serves ${r.servings}`,
+    r.prepMinutes ? `Prep ${r.prepMinutes} min` : null,
+    r.cookMinutes ? `Cook ${r.cookMinutes} min` : null,
+  ].filter(Boolean);
+  doc.font("Helvetica").fontSize(10).fillColor("#4A505B");
+  doc.moveDown(0.8).text(facts.join("  ·  "), x, doc.y, { width });
+  if (r.tags.length > 1) doc.text(printable(r.tags.join(", ")), { width, lineBreak: false, ellipsis: true });
+
+  doc.x = MARGIN;
+  doc.y = HEADER_HEIGHT + 24;
+  if (art.names.length) {
+    // The scene is a picture; say who is in it for screen readers and search.
+    doc.info.Subject = `${namesLabel(art.names)} with ${r.title}`;
+  }
+}
+
+/** The household in a row at the end, like a signature. */
+function footer(doc: PDFKit.PDFDocument, family: CookbookFamily) {
+  if (family.cast.length === 0) return;
+  const size = 40;
+  const bottom = doc.page.height - doc.page.margins.bottom;
+  if (doc.y + size + 24 > bottom) doc.addPage();
+  const top = doc.y + 24;
+  doc.moveTo(MARGIN, top).lineTo(PAGE_WIDTH - MARGIN, top).lineWidth(0.5).stroke("#E2E4EA");
+  let x = MARGIN - 8;
+  const ground = top + 8 + size;
+  let lastWasPet = false;
+  for (const m of family.cast.slice(0, 8)) {
+    const pet = m.avatar.kind === "dog" || m.avatar.kind === "cat";
+    // A little room where the people end and the pets begin.
+    if (pet && !lastWasPet) x += size * 0.14;
+    lastWasPet = pet;
+    const k = (size / 120) * (pet ? 0.72 : 1);
+    doc.save();
+    doc.translate(x, ground - 116 * k).scale(k, k, { origin: [0, 0] });
+    drawShapes(doc, avatarShapes(m.avatar, { mood: "happy" }));
+    doc.restore();
+    x += pet ? size * 0.62 : size * 0.5;
+  }
+  const from = family.householdName ? `From the ${family.householdName} kitchen, with Homefarer` : "Made with Homefarer";
+  doc.font("Helvetica").fontSize(9).fillColor("#5A606B");
+  doc.text(printable(from), x + 12, ground - 14, { width: PAGE_WIDTH - MARGIN - x - 12, align: "right", lineBreak: false });
 }
 
 /** "Tomato pasta!" -> "tomato-pasta"; repeats get a number. */
@@ -94,9 +188,12 @@ function fileNames(titles: string[]): string[] {
   });
 }
 
-export async function cookbookZip(recipes: CookbookRecipe[]): Promise<Uint8Array> {
+export async function cookbookZip(
+  recipes: CookbookRecipe[],
+  familyOf: (r: CookbookRecipe) => CookbookFamily | undefined = () => undefined,
+): Promise<Uint8Array> {
   const names = fileNames(recipes.map((r) => r.title));
-  const pdfs = await Promise.all(recipes.map(recipePdf));
+  const pdfs = await Promise.all(recipes.map((r) => recipePdf(r, familyOf(r))));
   const files: Record<string, Uint8Array> = {};
   names.forEach((name, i) => (files[`cookbook/${name}`] = pdfs[i]!));
   return zipSync(files, { level: 0 }); // PDFs are already compressed.

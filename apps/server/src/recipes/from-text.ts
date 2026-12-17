@@ -52,6 +52,17 @@ const words = (s: string) =>
     .filter(Boolean)
     .map((w) => w.replace(/s$/, ""));
 
+/**
+ * A letter-spaced label in capitals above a title, such as "V E G E TA R I A N"
+ * or a household's name on our own exports. Text readers split those letters
+ * apart, so most of its pieces are one or two letters long.
+ */
+function isSpacedLabel(line: string): boolean {
+  if (/\p{Ll}/u.test(line)) return false;
+  const pieces = line.split(" ").filter((w) => /\p{L}/u.test(w));
+  return pieces.length >= 4 && pieces.filter((w) => w.length <= 2).length / pieces.length >= 0.6;
+}
+
 /** Running headers and footers: page numbers, print dates, or the title again as "… Recipe". */
 function isPageFurniture(line: string, title: string): boolean {
   if (PAGE_FURNITURE.some((re) => re.test(line))) return true;
@@ -84,17 +95,27 @@ export function recipeFromText(text: string): RecipeDraft | null {
   let methodAt = lines.findIndex((l, i) => i > ingAt && METHOD.test(l));
 
   const before = lines.slice(0, ingAt).filter((l) => !PAGE_FURNITURE.some((re) => re.test(l)));
-  const candidates = before.filter((l) => l.length >= 3 && l.length <= 120 && !/^(serves|servings|makes|prep|cook)/i.test(l));
+  const candidates = before.filter(
+    (l) => l.length >= 3 && l.length <= 120 && !/^(serves|servings|makes|prep|cook)/i.test(l) && !isSpacedLabel(l),
+  );
   // A browser's print header ("Site: Pasta by someone") holds the real title, printed again below it.
   let title = candidates[0];
   if (!title) return null;
   const inner = candidates.slice(1).find((l) => l !== title && title!.includes(l) && /\p{L}{3}/u.test(l));
   if (inner) title = inner;
   const titleAt = before.indexOf(title);
+  // A long title wraps onto the next line or two, which carry on in lower case.
+  let titleEnd = titleAt;
+  for (let i = titleAt + 1; !inner && i < before.length; i++) {
+    const next = before[i]!;
+    if (!/^\p{Ll}/u.test(next) || /[.!?:]$/.test(next) || next.length > 60 || title.length + next.length > 200) break;
+    title = `${title} ${next}`;
+    titleEnd = i;
+  }
 
   // Blocks of text before the ingredients.
   const blocks: string[][] = [[]];
-  for (const l of before.slice(titleAt + 1)) {
+  for (const l of before.slice(titleEnd + 1)) {
     if (!l) blocks.push([]);
     else blocks[blocks.length - 1]!.push(l);
   }
@@ -105,7 +126,7 @@ export function recipeFromText(text: string): RecipeDraft | null {
   if (methodAt < 0) methodAt = lines.length;
 
   // A sentence or two under the title, before the facts, describes the dish.
-  const intro = methodBefore ? [] : before.slice(titleAt + 1).filter((l) => l && !FACT.test(l) && /\p{Ll}/u.test(l) && l.split(" ").length >= 5);
+  const intro = methodBefore ? [] : before.slice(titleEnd + 1).filter((l) => l && !FACT.test(l) && /\p{Ll}/u.test(l) && l.split(" ").length >= 5);
   const header = before.join(" ");
   const servingsMatch = /\b(?:serves|servings:?|makes)\s*(\d{1,3})|(\d{1,3})\s*(?:servings|portions|portionen|personen)/i.exec(
     lines.slice(0, Math.min(methodAt, ingAt + 1)).join(" "),
