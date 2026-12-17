@@ -1,0 +1,43 @@
+import { eq, inArray } from "drizzle-orm";
+
+import type { AppEnv } from "../app";
+import type { Db } from "../db";
+import { householdSetting } from "../db/schema";
+import { currentAi } from "./current";
+import type { Ai } from "./provider";
+
+type Viewer = AppEnv["Variables"]["viewer"];
+
+/** Whether each household lets the app use AI. On unless an adult turned it off. */
+export async function aiEnabledFor(db: Db, householdIds: string[]): Promise<Map<string, boolean>> {
+  const result = new Map(householdIds.map((id) => [id, true]));
+  if (householdIds.length === 0) return result;
+  const rows = await db
+    .select({ householdId: householdSetting.householdId, aiEnabled: householdSetting.aiEnabled })
+    .from(householdSetting)
+    .where(inArray(householdSetting.householdId, householdIds));
+  for (const r of rows) result.set(r.householdId, r.aiEnabled);
+  return result;
+}
+
+/**
+ * The AI to use for something in this household, or null when the server
+ * has none or the household turned it off.
+ */
+export async function aiForHousehold(db: Db, householdId: string | null | undefined): Promise<Ai | null> {
+  const ai = currentAi();
+  if (!ai || !householdId) return ai;
+  const [row] = await db
+    .select({ aiEnabled: householdSetting.aiEnabled })
+    .from(householdSetting)
+    .where(eq(householdSetting.householdId, householdId));
+  return row?.aiEnabled === false ? null : ai;
+}
+
+/**
+ * The AI to use for something the person does on their own (importing a
+ * recipe, a private list): their household's choice applies to them too.
+ */
+export function aiForViewer(db: Db, viewer: Viewer): Promise<Ai | null> {
+  return aiForHousehold(db, [...viewer.memberships.keys()][0]);
+}

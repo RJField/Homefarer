@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { aiFailure } from "../ai";
-import { currentAi } from "../ai/current";
+import { aiForHousehold } from "../ai/household";
 import type { AppEnv } from "../app";
 import { alreadyListed, applyReply, leaveOffListed, listNames, otherItems, ownItems, type OwnItem } from "../checkin/apply";
 import { converseWithAi, type Reply, type Turn } from "../checkin/converse";
@@ -45,6 +45,7 @@ async function weeklyList(db: Db, householdId: string, ownerId: string) {
 }
 
 async function view(db: Db, c: Checkin) {
+  const ai = (await aiForHousehold(db, c.householdId)) !== null;
   const people = await members(db, c.householdId);
   const messages = await db
     .select()
@@ -59,7 +60,7 @@ async function view(db: Db, c: Checkin) {
     weekStart: c.weekStart,
     list: list ? { id: list.id, name: list.name } : null,
     /** Whether the app can hold a real conversation; without AI it only picks up plain lists. */
-    ai: currentAi() !== null,
+    ai,
     members: people.map((p) => ({ userId: p.userId, name: p.name, answered: answered.has(p.userId) })),
     messages: messages.map((m) => ({
       id: m.id,
@@ -158,7 +159,7 @@ export const checkins = new Hono<AppEnv>()
       await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
     }
 
-    const ai = currentAi();
+    const ai = await aiForHousehold(db, row.householdId);
     let reply: Reply | null = null;
     let mine: OwnItem[] = [];
     if (ai) {

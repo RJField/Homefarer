@@ -285,13 +285,17 @@ export interface Household {
   role: Role;
   members: HouseholdMember[];
   pets: HouseholdPet[];
+  /** The household lets the app use AI (adults can turn it off). */
+  aiEnabled: boolean;
 }
 
 export interface Me {
   user: { id: string; name: string; email: string; avatar: Avatar | null; dietary: DietaryNeeds };
   households: Household[];
-  /** Whether the server has an AI set up, for features such as tag ideas. */
+  /** Whether AI is on for this person: the server has one and their household hasn't turned it off. */
   ai: boolean;
+  /** Whether the server has an AI set up at all. */
+  aiAvailable: boolean;
 }
 
 export interface ShoppingListSummary {
@@ -390,6 +394,8 @@ export const api = {
   /** The Home screen's add box, as a chat with the assistant. Needs AI on. */
   askAssistant: (listId: string, message: string, history: AssistantTurn[]) =>
     request<{ reply: string; changed: boolean }>(`/api/lists/${listId}/assistant`, { method: 'POST', body: { message, history } }),
+  setHouseholdAi: (householdId: string, aiEnabled: boolean) =>
+    request<{ aiEnabled: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiEnabled } }),
   addPet: (householdId: string, name: string) =>
     request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
   removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),

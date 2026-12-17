@@ -15,7 +15,7 @@ import { notify } from "../live";
 import { mealChanged } from "../calendar/sync";
 import { mealConflicts } from "../dietary";
 import { dietNuggets, nuggetMeals } from "../diet-nuggets";
-import { currentAi } from "../ai/current";
+import { aiForViewer } from "../ai/household";
 
 const ITEM_TYPE = "meal_plan";
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -132,7 +132,7 @@ export const mealPlan = new Hono<AppEnv>()
     if (!from.success) return c.json({ error: "Give from as a date" }, 400);
     const to = addDays(from.data, NUGGET_DAYS - 1);
     const meals = await nuggetMeals(db, viewer, from.data, to);
-    const result = await dietNuggets(currentAi(), from.data, meals, c.req.query("fresh") === "1");
+    const result = await dietNuggets(await aiForViewer(db, viewer), from.data, meals, c.req.query("fresh") === "1");
     return c.json({ from: from.data, to, ...result });
   })
 

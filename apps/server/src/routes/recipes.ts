@@ -15,8 +15,8 @@ import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
 import { exportFamilies } from "../recipes/family";
 import { recipeFromHtml } from "../recipes/schema-org";
-import { aiFailure, AiUnavailable, MAX_RECIPE_TEXT } from "../ai";
-import { currentAi } from "../ai/current";
+import { aiFailure, AiUnavailable, MAX_RECIPE_TEXT, type Ai } from "../ai";
+import { aiForViewer } from "../ai/household";
 import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
 import { structureRecipe, toDraft } from "../ai/recipe-format";
@@ -130,7 +130,7 @@ export const recipes = new Hono<AppEnv>()
     }
     const ruled = recipeFromHtml(page.text, page.url);
     const text = ruled ? draftToText(ruled) : pageText(page.text);
-    const result = await withAi(ruled, text, page.url, ruled?.imageUrl ?? null);
+    const result = await withAi(await aiForViewer(c.var.db, c.var.viewer), ruled, text, page.url, ruled?.imageUrl ?? null);
     if (!result) {
       return c.json({ error: "No recipe found on that page. Try the PDF import, or type it in." }, 422);
     }
@@ -157,7 +157,7 @@ export const recipes = new Hono<AppEnv>()
       return c.json({ error: "That PDF has no text to read. Scanned pages aren't supported yet." }, 422);
     }
     if (text.length > MAX_RECIPE_TEXT) return c.json({ error: "That PDF has too much text for one recipe" }, 413);
-    const result = await withAi(recipeFromText(text), text, null, null);
+    const result = await withAi(await aiForViewer(c.var.db, c.var.viewer), recipeFromText(text), text, null, null);
     if (!result) {
       return c.json({ error: "No recipe found in that PDF. Try typing it in instead." }, 422);
     }
@@ -175,7 +175,7 @@ export const recipes = new Hono<AppEnv>()
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     const recipeText = { ...input, ingredients: input.ingredients.filter(Boolean), steps: input.steps.filter(Boolean) };
     const ruled = suggestTags(recipeText, input.tags);
-    const ai = currentAi();
+    const ai = await aiForViewer(db, viewer);
     const size = input.title.length + recipeText.ingredients.join("").length + recipeText.steps.join("").length;
     if (!ai || !input.title || size > MAX_RECIPE_TEXT) return c.json({ tags: ruled, suggestedWith: "rules" as const });
 
@@ -334,8 +334,9 @@ type ImportResult = RecipeDraft & { importedWith: "ai" | "rules"; notice: string
  * house format with the prep moved up front. Falls back to what the rules
  * read when there is no AI or it fails.
  */
-async function withAi(ruled: RecipeDraft | null, text: string, sourceUrl: string | null, imageUrl: string | null): Promise<ImportResult | null> {
-  const ai = currentAi();
+async function withAi(
+  ai: Ai | null, ruled: RecipeDraft | null, text: string, sourceUrl: string | null, imageUrl: string | null,
+): Promise<ImportResult | null> {
   if (ai && text.length <= MAX_RECIPE_TEXT) {
     try {
       const draft = toDraft(await structureRecipe(ai, text), sourceUrl, imageUrl);

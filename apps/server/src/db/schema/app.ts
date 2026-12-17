@@ -493,3 +493,15 @@ export const householdWord = pgTable(
   },
   (t) => [primaryKey({ columns: [t.householdId, t.word] })],
 );
+
+/**
+ * Household-wide settings, changed by the owner and adults. A household with
+ * no row has the defaults.
+ */
+export const householdSetting = pgTable("household_setting", {
+  householdId: text("household_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  /** Use the server's AI, when it has one. Off keeps everything on the rules. */
+  aiEnabled: boolean("ai_enabled").notNull().default(true),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -64,8 +64,9 @@ function Checkin() {
 
       {c.ai ? null : (
         <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
-          AI is off on this server, so I only pick up plain lists like &quot;oat milk, 2 lemons&quot;. With AI on, I can
-          ask follow-ups, answer questions and change what I added.
+          {me.data?.aiAvailable ? 'AI is turned off for your household' : 'AI is off on this server'}, so I only pick
+          up plain lists like &quot;oat milk, 2 lemons&quot;. With AI on, I can ask follow-ups, answer questions and change
+          what I added.
         </ThemedText>
       )}
 
