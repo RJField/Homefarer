@@ -1,4 +1,4 @@
-import { formatAmount, parseQuickEntry, type Visibility } from '@homefarer/shared';
+import { addAmounts, formatAmount, parseQuickEntry, UNITS, type Amount, type Unit, type Visibility } from '@homefarer/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -8,7 +8,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Household, ListItem, ShoppingList } from '@/lib/api';
+import type { Household, ItemSource, ListItem, ShoppingList } from '@/lib/api';
+import { shortDay, SLOT_LABEL } from '@/lib/dates';
 import {
   useAddItem,
   useDeleteItem,
@@ -63,7 +64,7 @@ function ListDetail() {
             Nothing to get. Add something above.
           </ThemedText>
         ) : (
-          open.map((item) => <ItemRow key={item.id} listId={id} item={item} />)
+          open.map((item) => <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />)
         )}
       </Card>
 
@@ -74,7 +75,7 @@ function ListDetail() {
           </ThemedText>
           <Card style={styles.items}>
             {done.map((item) => (
-              <ItemRow key={item.id} listId={id} item={item} />
+              <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />
             ))}
           </Card>
         </>
@@ -119,50 +120,165 @@ function AddItem({ listId }: { listId: string }) {
   );
 }
 
-function ItemRow({ listId, item }: { listId: string; item: ListItem }) {
+function ItemRow({ listId, item, myId }: { listId: string; item: ListItem; myId: string | null }) {
   const theme = useTheme();
   const tick = useTickItem(listId);
   const remove = useDeleteItem(listId);
+  const [open, setOpen] = useState(false);
   const amount = formatAmount(item.quantity, item.unit);
+  const sources = item.sources ?? [];
+  const summary = sourceSummary(sources, myId);
 
   return (
-    <View style={styles.itemRow}>
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: item.checked }}
-        accessibilityLabel={item.text}
-        onPress={() => tick(item)}
-        style={styles.itemMain}>
-        <View
-          style={[
-            styles.checkbox,
-            { borderColor: item.checked ? theme.tint : theme.textSecondary },
-            item.checked && { backgroundColor: theme.tint },
-          ]}>
-          {item.checked ? <ThemedText style={[styles.tick, { color: theme.onTint }]}>✓</ThemedText> : null}
-        </View>
-        <ThemedText
-          style={[styles.itemText, item.checked && styles.checkedText]}
-          themeColor={item.checked ? 'textSecondary' : 'text'}>
-          {item.text}
-        </ThemedText>
-        {amount ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            {amount}
+    <View>
+      <View style={styles.itemRow}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: item.checked }}
+          accessibilityLabel={item.text}
+          onPress={() => tick(item)}
+          style={styles.itemMain}>
+          <View
+            style={[
+              styles.checkbox,
+              { borderColor: item.checked ? theme.tint : theme.textSecondary },
+              item.checked && { backgroundColor: theme.tint },
+            ]}>
+            {item.checked ? <ThemedText style={[styles.tick, { color: theme.onTint }]}>✓</ThemedText> : null}
+          </View>
+          <ThemedText
+            style={[styles.itemText, item.checked && styles.checkedText]}
+            themeColor={item.checked ? 'textSecondary' : 'text'}>
+            {item.text}
           </ThemedText>
-        ) : null}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Remove ${item.text}`}
-        onPress={() => remove(item.id)}
-        hitSlop={8}>
-        <ThemedText type="small" themeColor="textSecondary">
-          ✕
-        </ThemedText>
-      </Pressable>
+          {amount ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {amount}
+            </ThemedText>
+          ) : null}
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${item.text}`}
+          onPress={() => remove(item.id)}
+          hitSlop={8}>
+          <ThemedText type="small" themeColor="textSecondary">
+            ✕
+          </ThemedText>
+        </Pressable>
+      </View>
+      {summary ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`${open ? 'Hide' : 'Show'} where ${item.text} came from`}
+          onPress={() => setOpen(!open)}
+          style={styles.sourceToggle}>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.summaryText}>
+            {summary}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {open ? '▴' : '▾'}
+          </ThemedText>
+        </Pressable>
+      ) : null}
+      {open ? (
+        <View style={[styles.sources, { borderLeftColor: theme.textSecondary }]}>
+          {groupSources(sources).map((g) => (
+            <View key={g.key} style={styles.sourceGroup}>
+              <View style={styles.sourceRow}>
+                <ThemedText type="small" style={[styles.flex, styles.groupTitle]}>
+                  {g.title}
+                </ThemedText>
+                <ThemedText type="small" style={styles.groupTitle}>
+                  {g.total}
+                </ThemedText>
+              </View>
+              {g.parts.map((s, i) => (
+                <View key={i} style={styles.sourceRow}>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                    {sourceDetail(s, myId)}
+                  </ThemedText>
+                  {g.parts.length > 1 ? (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {formatAmount(s.quantity, s.unit) || 'some'}
+                    </ThemedText>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
+}
+
+function personName(s: ItemSource, myId: string | null): string {
+  if (s.addedBy && s.addedBy === myId) return 'you';
+  return s.addedByName?.split(' ')[0] ?? 'someone';
+}
+
+/** "Curry", "Weekly check-in" or "Typed in": what put this amount on the list. */
+function sourceTitle(s: ItemSource): string {
+  if (s.source === 'chat') return 'Weekly check-in';
+  if (s.source === 'manual') return 'Typed in';
+  return s.label ?? 'A recipe';
+}
+
+/** When and who, such as "Mon 14 dinner · planned by Sam". */
+function sourceDetail(s: ItemSource, myId: string | null): string {
+  const who = personName(s, myId);
+  const verb = s.source === 'meal_plan' ? 'planned' : s.source === 'chat' ? 'asked for' : 'added';
+  const when = s.day ? `${shortDay(s.day)}${s.slot ? ` ${SLOT_LABEL[s.slot].toLowerCase()}` : ''} · ` : '';
+  return `${when}${verb} by ${who}`;
+}
+
+interface SourceGroup {
+  key: string;
+  title: string;
+  /** What this recipe adds in all, such as "3 tbsp"; empty when the units differ. */
+  total: string;
+  parts: ItemSource[];
+}
+
+/** One group per recipe (or check-in, or typed in), so a recipe planned twice reads as one. */
+function groupSources(sources: ItemSource[]): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>();
+  for (const s of sources) {
+    const key = `${s.source === 'meal_plan' ? 'recipe' : s.source}:${s.recipeId ?? s.label ?? ''}`;
+    const g = groups.get(key) ?? { key, title: sourceTitle(s), total: '', parts: [] };
+    g.parts.push(s);
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) {
+    let total: Amount | null = null;
+    for (const p of g.parts) {
+      const unit = p.unit && p.unit in UNITS ? (p.unit as Unit) : null;
+      const amount = p.quantity !== null && unit ? { quantity: p.quantity, unit } : null;
+      total = !amount ? null : !total ? amount : addAmounts(total, amount);
+      if (!total) break;
+    }
+    g.total = total ? formatAmount(total.quantity, total.unit) : '';
+  }
+  return [...groups.values()];
+}
+
+/** One line under the item: "From Curry", "2 meals · Curry", "3 recipes · Curry, Salad, Soup". */
+function sourceSummary(sources: ItemSource[], myId: string | null): string | null {
+  if (sources.length === 0) return null;
+  // Your own typed-in line needs no explaining.
+  if (sources.length === 1 && sources[0]!.source === 'manual' && sources[0]!.addedBy === myId) return null;
+  const only = sources.length === 1 ? sources[0]! : null;
+  if (only?.source === 'manual') return `Added by ${personName(only, myId)}`;
+  const groups = groupSources(sources);
+  if (groups.length === 1) {
+    const meals = groups[0]!.parts.length;
+    return meals > 1 ? `${meals} meals · ${groups[0]!.title}` : `From ${groups[0]!.title}`;
+  }
+  // The count first, so it still shows when the names are cut short.
+  const allRecipes = groups.every((g) => g.parts[0]!.source === 'recipe' || g.parts[0]!.source === 'meal_plan');
+  return `${groups.length} ${allRecipes ? 'recipes' : 'sources'} · ${groups.map((g) => g.title).join(', ')}`;
 }
 
 /** Says when edits are waiting for a connection, so nobody wonders why others can't see them. */
@@ -261,6 +377,25 @@ const styles = StyleSheet.create({
   tick: { fontSize: 14, lineHeight: 16, fontWeight: 700 },
   itemText: { flex: 1 },
   checkedText: { textDecorationLine: 'line-through' },
+  sourceToggle: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+    paddingLeft: 22 + Spacing.three,
+    paddingRight: 24,
+    paddingBottom: Spacing.two,
+    marginTop: -Spacing.two,
+  },
+  summaryText: { flexShrink: 1 },
+  sources: {
+    marginLeft: 22 + Spacing.three,
+    marginBottom: Spacing.two,
+    paddingLeft: Spacing.three,
+    borderLeftWidth: 2,
+    gap: Spacing.three,
+  },
+  sourceGroup: { gap: 2 },
+  sourceRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
+  groupTitle: { fontWeight: 600 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   banner: { paddingVertical: Spacing.two },
 });
