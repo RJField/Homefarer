@@ -49,12 +49,17 @@ if (Platform.OS !== 'web') {
 
 export const keys = {
   me: ['me'] as const,
+  recipes: ['recipes'] as const,
+  recipe: (id: string) => ['recipes', id] as const,
   lists: ['lists'] as const,
   list: (id: string) => ['lists', id] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
+export const useRecipe = (id: string | undefined) =>
+  useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });
 
 /** One list with its items. Live updates refresh it; a slow poll covers a dropped connection. */
 export const useList = (id: string) =>

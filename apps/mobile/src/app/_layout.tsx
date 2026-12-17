@@ -26,9 +26,11 @@ export default function RootLayout() {
       <Live />
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <Stack screenOptions={{ headerShadowVisible: false }}>
-          <Stack.Screen name="index" options={{ title: 'Shopping lists' }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
           <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />
-          <Stack.Screen name="household" options={{ title: 'Household' }} />
+          <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
+          <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
+          <Stack.Screen name="recipes/edit" options={{ title: 'Check the recipe' }} />
           <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
           <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
         </Stack>

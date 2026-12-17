@@ -1,4 +1,13 @@
-import type { CreateListItem, CreateShoppingList, Role, UpdateListItem, Visibility } from '@homefarer/shared';
+import type {
+  CreateListItem,
+  CreateShoppingList,
+  RecipeDraft,
+  RecipeIngredient,
+  RecipeInput,
+  Role,
+  UpdateListItem,
+  Visibility,
+} from '@homefarer/shared';
 import { Platform } from 'react-native';
 
 import { sessionCookie } from './auth';
@@ -13,12 +22,14 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (Platform.OS !== 'web') headers.Cookie = sessionCookie();
+function authHeaders(): Record<string, string> {
+  return Platform.OS === 'web' ? {} : { Cookie: sessionCookie() };
+}
+
+async function raw(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
   const res = await fetch(`${serverUrl()}${path}`, {
     method: init.method ?? 'GET',
-    headers,
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     credentials: Platform.OS === 'web' ? 'include' : 'omit',
   });
@@ -26,8 +37,14 @@ async function request<T>(path: string, init: { method?: string; body?: unknown 
     const body = (await res.json().catch(() => ({}))) as { error?: unknown };
     throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Request failed (${res.status})`);
   }
+  return res;
+}
+
+async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await raw(path, init);
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
+
 
 export interface HouseholdMember {
   userId: string;
@@ -78,6 +95,28 @@ export interface Sharing {
   sharedWith: string[];
 }
 
+export interface RecipeSummary {
+  id: string;
+  title: string;
+  servings: number;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  tags: string[];
+  imageUrl: string | null;
+  ownerId: string;
+  householdId: string | null;
+  visibility: Visibility;
+}
+
+export interface Recipe extends RecipeSummary {
+  description: string | null;
+  sourceUrl: string | null;
+  ingredients: RecipeIngredient[];
+  prepSteps: string[];
+  steps: string[];
+  sharedWith: string[];
+}
+
 export const api = {
   me: () => request<Me>('/api/me'),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
@@ -92,4 +131,19 @@ export const api = {
     request<ListItem>(`/api/lists/${listId}/items/${itemId}`, { method: 'PATCH', body }),
   deleteItem: (listId: string, itemId: string) =>
     request<void>(`/api/lists/${listId}/items/${itemId}`, { method: 'DELETE' }),
+
+  recipes: () => request<RecipeSummary[]>('/api/recipes'),
+  recipe: (id: string) => request<Recipe>(`/api/recipes/${id}`),
+  importRecipeUrl: (url: string) => request<RecipeDraft>('/api/recipes/import/url', { method: 'POST', body: { url } }),
+  createRecipe: (body: Partial<RecipeInput> & { title: string }) =>
+    request<Recipe>('/api/recipes', { method: 'POST', body }),
+  updateRecipe: (id: string, body: RecipeDraft) => request<Recipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
+  deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
+  setRecipeSharing: (id: string, body: Sharing) =>
+    request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+  recipeToList: (id: string, body: { listId: string; servings: number; skip: number[] }) =>
+    request<{ added: number; merged: number }>(`/api/recipes/${id}/to-list`, { method: 'POST', body }),
+  /** Address of the cookbook zip: all recipes, or the ones picked. */
+  cookbookPath: (ids?: string[]) => `/api/recipes/export${ids?.length ? `?ids=${ids.join(',')}` : ''}`,
+  cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
 };

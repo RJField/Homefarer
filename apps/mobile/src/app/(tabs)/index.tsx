@@ -1,4 +1,4 @@
-import { Link, Stack } from 'expo-router';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -12,15 +12,6 @@ import { RequireSession } from '@/lib/session';
 export default function ListsScreen() {
   return (
     <RequireSession>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Link href="/household" style={styles.headerLink}>
-              <ThemedText type="linkPrimary">Household</ThemedText>
-            </Link>
-          ),
-        }}
-      />
       <Lists />
     </RequireSession>
   );
@@ -118,7 +109,6 @@ function NewList({ householdId, householdName }: { householdId: string | null; h
 }
 
 const styles = StyleSheet.create({
-  headerLink: { marginRight: Spacing.three },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   rowText: { flex: 1, gap: Spacing.half },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

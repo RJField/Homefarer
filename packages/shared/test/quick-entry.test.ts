@@ -21,7 +21,8 @@ describe("formatAmount", () => {
   });
 
   it("shows other units", () => {
-    expect(formatAmount(1.5, "kg")).toBe("1.5 kg");
+    expect(formatAmount(1.5, "kg")).toBe("1½ kg");
+    expect(formatAmount(2.25, "cup")).toBe("2¼ cup");
   });
 
   it("is empty without a quantity", () => {
