@@ -5,8 +5,14 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch or PR cancels the run still going for the
+# older one. Runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  check:
+  test:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -28,9 +34,21 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
       - run: pnpm test
         env:
           TEST_DATABASE_URL: postgres://homefarer:homefarer@localhost:5432/homefarer_test
+
+  # Runs alongside the tests, since neither needs the other.
+  typecheck-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
       - name: Build the web app
         run: pnpm --filter @homefarer/mobile exec expo export --platform web
