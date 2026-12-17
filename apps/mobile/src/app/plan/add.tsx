@@ -9,7 +9,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type RecipeSummary } from '@/lib/api';
-import { addDays, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
+import { addDays, longDay, maxDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
 import { keys, useIsOnline, useMe, useRecipes } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -36,14 +36,16 @@ function AddMeal() {
   const online = useIsOnline();
   const household = me.data?.households[0];
 
-  const [day, setDay] = useState(params.day ?? today());
+  // Meals are planned from today on, so a link to an earlier day opens on today.
+  const [day, setDay] = useState(() => maxDay(params.day ?? today(), today()));
   const [slot, setSlot] = useState<MealSlot>(isSlot(params.slot) ? params.slot : 'dinner');
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<RecipeSummary | null>(null);
   const [name, setName] = useState('');
   const [servings, setServings] = useState(4);
 
-  const days = weekDays(weekStart(day));
+  const days = weekDays(weekStart(day)).filter((d) => d >= today());
+  const thisWeek = weekStart(day) <= today();
   const meal: CreateMeal = picked
     ? { day, slot, recipeId: picked.id, servings, shared: true }
     : { day, slot, title: name.trim(), servings, shared: true };
@@ -70,7 +72,9 @@ function AddMeal() {
       <Card>
         <ThemedText type="smallBold">{longDay(day)}</ThemedText>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          <Chip label="‹" selected={false} accessibilityLabel="Week before" onPress={() => setDay(addDays(day, -7))} />
+          {thisWeek ? null : (
+            <Chip label="‹" selected={false} accessibilityLabel="Week before" onPress={() => setDay(maxDay(addDays(day, -7), today()))} />
+          )}
           {days.map((d) => (
             <Chip key={d} label={shortDay(d)} selected={d === day} onPress={() => setDay(d)} />
           ))}

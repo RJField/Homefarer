@@ -663,11 +663,14 @@ function WeekCard() {
             </ThemedText>
             {days.map((d) => {
               const here = at(d, slot);
+              // Past open slots stay empty: meals are planned from today on.
+              const gone = !here.length && d < today();
               return (
                 <Pressable
                   key={d}
                   accessibilityRole="button"
-                  accessibilityLabel={`${shortDay(d)} ${SLOT_LABEL[slot]}: ${here.length ? here.map((m) => m.title).join(', ') : 'open, add a meal'}`}
+                  accessibilityLabel={`${shortDay(d)} ${SLOT_LABEL[slot]}: ${here.length ? here.map((m) => m.title).join(', ') : gone ? 'nothing planned' : 'open, add a meal'}`}
+                  disabled={gone}
                   // A planned meal opens; an open slot goes straight to adding one.
                   onPress={() =>
                     here[0]
@@ -680,6 +683,7 @@ function WeekCard() {
                     here.length
                       ? { backgroundColor: named ? theme.backgroundSelected : theme.tint }
                       : { borderColor: theme.textSecondary, borderWidth: 1, borderStyle: 'dashed' },
+                    gone && styles.cellGone,
                   ]}>
                   {named && here.length ? (
                     <ThemedText type="small" numberOfLines={2}>
@@ -789,5 +793,6 @@ const styles = StyleSheet.create({
   gridHead: { flex: 1, textAlign: 'center', fontSize: 12 },
   cell: { flex: 1, height: 28, borderRadius: 7 },
   cellWide: { height: 48, borderRadius: 10, padding: 6, justifyContent: 'center' },
+  cellGone: { opacity: 0.35 },
   when: { width: 72 },
 });
