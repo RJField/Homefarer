@@ -155,6 +155,20 @@
       "when": 1797542914952,
       "tag": "0021_shopping_trips_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797545074398,
+      "tag": "0022_dietary_needs",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797545074911,
+      "tag": "0023_dietary_needs_rls",
+      "breakpoints": true
     }
   ]
 }

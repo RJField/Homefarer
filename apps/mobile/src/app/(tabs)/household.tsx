@@ -7,6 +7,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { AppearanceCard } from '@/components/appearance-card';
 import { AvatarView, personKind } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
+import { dietarySummary } from '@/components/dietary';
 import { NotificationsCard } from '@/components/notifications-card';
 import { PasskeysCard } from '@/components/passkeys-card';
 import { ThemedText } from '@/components/themed-text';
@@ -136,7 +137,14 @@ function Members({ household, selfId }: { household: Household; selfId: string }
               editLabel={m.userId === selfId ? 'Change your avatar' : undefined}
               onEdit={m.userId === selfId ? () => router.push('/avatar') : undefined}
             />
-            <ThemedText style={styles.flex}>{m.name}</ThemedText>
+            <View style={styles.flex}>
+              <ThemedText>{m.name}</ThemedText>
+              {dietarySummary(m.dietary) ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {dietarySummary(m.dietary)}
+                </ThemedText>
+              ) : null}
+            </View>
             {isOwner && m.userId !== selfId ? (
               <ThemedText
                 type="small"
@@ -185,6 +193,7 @@ function Members({ household, selfId }: { household: Household; selfId: string }
         </View>
       ))}
       <ErrorText error={error} />
+      <Button kind="secondary" title="Your dietary needs" onPress={() => router.push('/dietary')} />
     </Card>
   );
 }

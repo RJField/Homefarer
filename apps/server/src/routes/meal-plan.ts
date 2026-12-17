@@ -13,6 +13,7 @@ import { addIngredientsToList, type IngredientBatch } from "../lists/add-ingredi
 import { addMealToList, removeMealFromList } from "../lists/meal-groceries";
 import { notify } from "../live";
 import { mealChanged } from "../calendar/sync";
+import { mealConflicts } from "../dietary";
 
 const ITEM_TYPE = "meal_plan";
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -36,7 +37,8 @@ async function announce(db: Db, ...entries: Entry[]) {
 
 /**
  * What the app gets for each meal. The recipe id is only given to people who
- * can open that recipe; everyone on the plan sees the title.
+ * can open that recipe; everyone on the plan sees the title. Each meal says
+ * whose dietary needs it clashes with, and with which ingredients.
  */
 async function present(db: Db, viewer: AppEnv["Variables"]["viewer"], entries: Entry[]) {
   const recipeIds = [...new Set(entries.map((e) => e.recipeId).filter((id): id is string => id !== null))];
@@ -50,6 +52,7 @@ async function present(db: Db, viewer: AppEnv["Variables"]["viewer"], entries: E
             .where(and(inArray(recipe.id, recipeIds), visibleTo(db, viewer, "recipe", recipe)))
         ).map((r) => r.id),
   );
+  const conflicts = await mealConflicts(db, entries);
   return entries.map((e) => ({
     id: e.id,
     day: e.day,
@@ -61,6 +64,7 @@ async function present(db: Db, viewer: AppEnv["Variables"]["viewer"], entries: E
     listedAt: e.listedAt,
     listId: e.listId,
     ownerId: e.ownerId,
+    conflicts: conflicts.get(e.id) ?? [],
   }));
 }
 

@@ -3,6 +3,8 @@ import type {
   CreateListItem,
   CreateChat,
   CreateMeal,
+  DietaryConflict,
+  DietaryNeeds,
   SendChatMessage,
   MealSlot,
   UpdateMeal,
@@ -158,6 +160,14 @@ export interface Meal {
   listedAt: string | null;
   listId: string | null;
   ownerId: string;
+  /** Whose dietary needs the meal clashes with: everyone it's planned for. */
+  conflicts: PersonConflict[];
+}
+
+/** A clash between a meal or recipe and one person's dietary needs. */
+export interface PersonConflict extends DietaryConflict {
+  userId: string;
+  name: string;
 }
 
 export interface FamilyEvent {
@@ -245,6 +255,8 @@ export interface HouseholdMember {
   role: Role;
   /** Their own avatar, or null until they make one. */
   avatar: Avatar | null;
+  /** Diets, allergies and ingredients they avoid. */
+  dietary: DietaryNeeds;
 }
 
 /** A pet: a name and an avatar, no account. */
@@ -263,7 +275,7 @@ export interface Household {
 }
 
 export interface Me {
-  user: { id: string; name: string; email: string; avatar: Avatar | null };
+  user: { id: string; name: string; email: string; avatar: Avatar | null; dietary: DietaryNeeds };
   households: Household[];
   /** Whether the server has an AI set up, for features such as tag ideas. */
   ai: boolean;
@@ -338,6 +350,8 @@ export interface Recipe extends RecipeSummary {
   prepSteps: string[];
   steps: string[];
   sharedWith: string[];
+  /** Who in the family it clashes with. */
+  conflicts: PersonConflict[];
 }
 
 export interface PushDevice {
@@ -351,6 +365,7 @@ export const api = {
   addPet: (householdId: string, name: string) =>
     request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
   removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),
+  setMyDietary: (needs: DietaryNeeds) => request<{ dietary: DietaryNeeds }>('/api/me/dietary', { method: 'PUT', body: needs }),
   setMyAvatar: (avatar: Avatar) => request<{ avatar: Avatar }>('/api/me/avatar', { method: 'PUT', body: avatar }),
   setPetAvatar: (id: string, avatar: Avatar) =>
     request<{ avatar: Avatar }>(`/api/pets/${id}/avatar`, { method: 'PUT', body: avatar }),

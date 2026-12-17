@@ -5,6 +5,7 @@ import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ConflictNotes } from '@/components/dietary';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
@@ -75,6 +76,13 @@ function RecipeDetail() {
         </ThemedText>
         <Ingredients recipe={r} factor={factor} have={have} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
       </Card>
+
+      {r.conflicts?.length ? (
+        <Card>
+          <ThemedText type="smallBold">Dietary needs in your family</ThemedText>
+          <ConflictNotes conflicts={r.conflicts} />
+        </Card>
+      ) : null}
 
       <AddToPlan recipe={r} servings={serves} skip={have} householdName={household?.name ?? null} />
 

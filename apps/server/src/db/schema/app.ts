@@ -2,7 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar } from "@homefarer/shared";
+import type { Avatar, DietaryNeeds } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -462,5 +462,17 @@ export const notificationSetting = pgTable("notification_setting", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   /** Someone in the household started or finished a shopping trip. */
   shoppingTrips: boolean("shopping_trips").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Each person's dietary needs: diets, allergies and faith rules they follow,
+ * and single ingredients they avoid, each a must or a preference. One per
+ * person, shown in every household they're in, so meals on the shared plan
+ * can be checked against everyone who eats them. Only they change it.
+ */
+export const dietaryNeed = pgTable("dietary_need", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  needs: jsonb("needs").$type<DietaryNeeds>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

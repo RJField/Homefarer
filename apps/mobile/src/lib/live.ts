@@ -6,7 +6,7 @@ import { sessionCookie } from './auth';
 import { keys } from './queries';
 import { serverUrl } from './server';
 
-type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'events' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string } | { type: 'household' } | { type: 'trips' };
+type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'events' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string } | { type: 'household' } | { type: 'trips' } | { type: 'dietary' };
 
 /**
  * Keeps a live connection to the server while signed in and the app is in
@@ -64,6 +64,13 @@ export function useLiveUpdates(enabled: boolean) {
         }
         if (message.type === 'events') {
           qc.invalidateQueries({ queryKey: keys.events });
+          return;
+        }
+        if (message.type === 'dietary') {
+          // Someone's dietary needs changed: the household list, the plan's warnings and recipes' warnings follow.
+          qc.invalidateQueries({ queryKey: keys.me });
+          qc.invalidateQueries({ queryKey: keys.plan });
+          qc.invalidateQueries({ queryKey: keys.recipes });
           return;
         }
         if (message.type === 'plan') {
