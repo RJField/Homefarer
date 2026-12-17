@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ShoppingCard } from '@/components/shopping-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { visibilityLabel } from '@/components/visibility-label';
@@ -67,6 +68,7 @@ function Lists() {
         </Card>
       ) : null}
 
+      {household ? <ShoppingCard /> : null}
       {household ? <CheckinCard /> : null}
 
       <NewList householdId={household?.id ?? null} householdName={household?.name} />

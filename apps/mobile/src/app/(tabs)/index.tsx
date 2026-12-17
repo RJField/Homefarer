@@ -1,5 +1,5 @@
 import { MEAL_SLOTS, parseQuickEntry, type MealSlot } from '@homefarer/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvatarView, personKind } from '@/components/avatar';
 import { MealProposalCard } from '@/components/meal-proposal-card';
+import { ShoppingCard } from '@/components/shopping-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, ErrorText, Loading } from '@/components/ui';
@@ -19,7 +20,6 @@ import {
   useAddItem,
   useChats,
   useEvents,
-  useIsOnline,
   useLists,
   useMe,
   useMealPlan,
@@ -60,8 +60,8 @@ function Home() {
   const needs = household ? <NeedsYou /> : null;
   const next = <NextMeal />;
   const chats = household ? <ChatsCard /> : null;
-  const listsCard = <ListsCard lists={lists.data} error={lists.error} target={target} householdName={household?.name} />;
-  const week = <WeekCard target={target} />;
+  const listsCard = <ListsCard lists={lists.data} error={lists.error} householdName={household?.name} />;
+  const week = <WeekCard />;
   const coming = <ComingUp />;
   const setup = household ? null : (
     <Card>
@@ -451,12 +451,10 @@ function timeLabel(iso: string): string {
 function ListsCard({
   lists,
   error,
-  target,
   householdName,
 }: {
   lists: ShoppingListSummary[] | undefined;
   error: unknown;
-  target: ShoppingListSummary | undefined;
   householdName?: string;
 }) {
   const theme = useTheme();
@@ -503,12 +501,7 @@ function ListsCard({
           Nothing left to get. Nice.
         </ThemedText>
       ) : null}
-      {target && target.openItems > 0 ? (
-        // The combined shopping trip is coming; until then this opens the main list.
-        <Link href={{ pathname: '/lists/[id]', params: { id: target.id } }} asChild>
-          <Button title="I'm going shopping" onPress={() => {}} />
-        </Link>
-      ) : null}
+      {householdName ? <ShoppingCard /> : null}
     </Card>
   );
 }
@@ -532,9 +525,8 @@ function ListRow({ list }: { list: ShoppingListSummary }) {
 const SLOT_SHORT: Record<MealSlot, string> = { breakfast: 'B', lunch: 'L', dinner: 'D' };
 
 /** The week's 21 meal slots at a glance: which are planned and which are still open. */
-function WeekCard({ target }: { target: ShoppingListSummary | undefined }) {
+function WeekCard() {
   const theme = useTheme();
-  const online = useIsOnline();
   const start = weekStart(today());
   const end = addDays(start, 6);
   const days = weekDays(start);
@@ -545,9 +537,7 @@ function WeekCard({ target }: { target: ShoppingListSummary | undefined }) {
   const at = (day: string, slot: MealSlot) => meals.filter((m) => m.day === day && m.slot === slot);
   const filled = days.reduce((n, d) => n + MEAL_SLOTS.filter((s) => at(d, s).length).length, 0);
   const total = days.length * MEAL_SLOTS.length;
-  const toList = useMutation({
-    mutationFn: () => api.mealPlanToList({ from: today(), to: end, listId: target!.id }),
-  });
+
 
   return (
     <Card style={styles.cardGap}>
@@ -602,26 +592,6 @@ function WeekCard({ target }: { target: ShoppingListSummary | undefined }) {
           </View>
         ))}
       </View>
-      {target && filled ? (
-        <View style={styles.buttons}>
-          <Button
-            kind="secondary"
-            title={`Add the rest of the week to ${target.name}`}
-            onPress={() => toList.mutate()}
-            busy={toList.isPending}
-            disabled={!online}
-            style={{ backgroundColor: theme.backgroundSelected }}
-          />
-        </View>
-      ) : null}
-      {toList.data ? (
-        <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
-          {toList.data.added || toList.data.merged
-            ? `Added ${toList.data.added} new and topped up ${toList.data.merged} on ${target?.name}.`
-            : `Everything was already on ${target?.name}.`}
-        </ThemedText>
-      ) : null}
-      <ErrorText error={toList.error} />
     </Card>
   );
 }

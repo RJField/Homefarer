@@ -1,10 +1,11 @@
 import { and, desc, eq, ne } from "drizzle-orm";
 import { Hono } from "hono";
+import { notificationSettingsSchema } from "@homefarer/shared";
 import { z } from "zod";
 
 import type { AppEnv } from "../app";
 import { systemDb } from "../db/request";
-import { pushSubscription } from "../db/schema";
+import { notificationSetting, pushSubscription } from "../db/schema";
 import { isPushService, pushTo, vapidKeys } from "../push";
 
 const subscribeSchema = z.object({
@@ -59,6 +60,24 @@ export const push = new Hono<AppEnv>()
     if (!z.uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
     const gone = await db.delete(pushSubscription).where(eq(pushSubscription.id, id)).returning({ id: pushSubscription.id });
     return gone.length ? c.body(null, 204) : c.json({ error: "Not found" }, 404);
+  })
+
+  /** Which kinds of notification this person wants. Everything is on until they turn it off. */
+  .get("/settings", async (c) => {
+    const { db, viewer } = c.var;
+    const row = await db.query.notificationSetting.findFirst({ where: eq(notificationSetting.userId, viewer.userId) });
+    return c.json({ shoppingTrips: row?.shoppingTrips ?? true });
+  })
+
+  .put("/settings", async (c) => {
+    const { db, viewer } = c.var;
+    const input = notificationSettingsSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Those aren't notification settings" }, 400);
+    await db
+      .insert(notificationSetting)
+      .values({ userId: viewer.userId, ...input.data })
+      .onConflictDoUpdate({ target: notificationSetting.userId, set: { ...input.data, updatedAt: new Date() } });
+    return c.json(input.data);
   })
 
   /** Sends a test notification to this person's devices. */

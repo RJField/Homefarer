@@ -6,7 +6,7 @@ import { sessionCookie } from './auth';
 import { keys } from './queries';
 import { serverUrl } from './server';
 
-type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'events' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string } | { type: 'household' };
+type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'events' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string } | { type: 'household' } | { type: 'trips' };
 
 /**
  * Keeps a live connection to the server while signed in and the app is in
@@ -54,6 +54,10 @@ export function useLiveUpdates(enabled: boolean) {
           qc.invalidateQueries({ queryKey: keys.proposals });
           return;
         }
+        if (message.type === 'trips') {
+          qc.invalidateQueries({ queryKey: keys.trips });
+          return;
+        }
         if (message.type === 'checkin') {
           qc.invalidateQueries({ queryKey: keys.checkins });
           return;
@@ -72,7 +76,11 @@ export function useLiveUpdates(enabled: boolean) {
           return;
         }
         qc.invalidateQueries({ queryKey: keys.lists, exact: true });
-        if (message.type === 'list') qc.invalidateQueries({ queryKey: keys.list(message.id) });
+        if (message.type === 'list') {
+          qc.invalidateQueries({ queryKey: keys.list(message.id) });
+          // A trip's progress counts the list's ticks.
+          qc.invalidateQueries({ queryKey: keys.trips });
+        }
       };
       socket.onclose = () => {
         socket = null;

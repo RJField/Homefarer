@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MealProposalCard } from '@/components/meal-proposal-card';
+import { ShoppingTripCard } from '@/components/shopping-trip-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, ErrorText, Loading, Screen, TextField } from '@/components/ui';
@@ -73,7 +74,7 @@ function Chat() {
         </ThemedText>
       ) : null}
       {chat.data.messages.map((m) => (
-        <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} showName={chat.data.kind !== 'direct'} chatId={id} />
+        <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} myId={me.data?.user.id} showName={chat.data.kind !== 'direct'} chatId={id} />
       ))}
       <Card>
         <TextField placeholder="Message" value={text} onChangeText={setText} onSubmitEditing={submit} multiline />
@@ -87,10 +88,31 @@ function Chat() {
   );
 }
 
-function Bubble({ message, mine, showName, chatId }: { message: ChatMessage; mine: boolean; showName: boolean; chatId: string }) {
+function Bubble({ message, mine, myId, showName, chatId }: { message: ChatMessage; mine: boolean; myId?: string; showName: boolean; chatId: string }) {
   const theme = useTheme();
   const color = mine ? { color: theme.onTint } : undefined;
   const a = message.attachment;
+  // An item ticked off on a shopping trip: a quiet line, not a message.
+  if (a?.type === 'shopping_tick') {
+    return (
+      <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+        {mine ? 'You' : (message.authorName ?? 'Someone')} ticked {message.body.replace(/^✓\s*/, '')}
+      </ThemedText>
+    );
+  }
+  // A shopping trip: who is shopping, the lists, and how far along.
+  if (a?.type === 'shopping_trip') {
+    return (
+      <>
+        {message.body ? <Bubble message={{ ...message, attachment: null }} mine={mine} myId={myId} showName={showName} chatId={chatId} /> : null}
+        {a.trip ? (
+          <View style={[styles.row, mine && styles.mine]}>
+            <ShoppingTripCard trip={a.trip} myId={myId} />
+          </View>
+        ) : null}
+      </>
+    );
+  }
   // A meal suggestion is a card of its own, with votes and the decision.
   if (a?.type === 'meal_proposal' && a.proposal) {
     return (

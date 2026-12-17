@@ -229,3 +229,19 @@ export type UpdateEvent = z.input<typeof updateEventSchema>;
 
 /** Events that touch any day from `from` to `to`. */
 export const eventRangeSchema = mealPlanRangeSchema;
+
+// ---- Shopping trips ---------------------------------------------------------------------
+
+export const startShoppingTripSchema = z.object({
+  /** The lists the shopper is shopping for, at least one. */
+  listIds: z.array(z.uuid()).min(1).max(20),
+  /** Send the rest of the household a notification. The trip's chat is made either way. */
+  announce: z.boolean().default(true),
+});
+export type StartShoppingTrip = z.infer<typeof startShoppingTripSchema>;
+
+export const notificationSettingsSchema = z.object({
+  /** Hear when someone in the household goes shopping. */
+  shoppingTrips: z.boolean(),
+});
+export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
