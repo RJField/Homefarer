@@ -68,6 +68,8 @@ export const keys = {
   chat: (id: string) => ['chats', id] as const,
   checkin: (week: string) => ['checkin', week] as const,
   planRange: (from: string, to: string) => ['plan', from, to] as const,
+  // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
+  nuggets: (from: string) => ['plan', 'nuggets', from] as const,
   proposals: ['mealProposals'] as const,
 };
 
@@ -84,6 +86,8 @@ export const usePeekCheckin = (week: string) =>
   useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
 export const useMealPlan = (from: string, to: string) =>
   useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
+export const useDietNuggets = (from: string) =>
+  useQuery({ queryKey: keys.nuggets(from), queryFn: () => api.dietNuggets(from), staleTime: 30 * 60_000 });
 export const useEvents = (from: string, to: string) =>
   useQuery({ queryKey: keys.eventRange(from, to), queryFn: () => api.events(from, to) });
 export const useCalendarStatus = () => useQuery({ queryKey: keys.calendar, queryFn: api.calendarStatus });

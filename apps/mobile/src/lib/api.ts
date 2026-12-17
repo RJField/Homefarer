@@ -166,6 +166,17 @@ export interface Meal {
   conflicts: PersonConflict[];
 }
 
+/** Three short notes about the next 7 days of meals, for Home. */
+export interface DietNuggets {
+  from: string;
+  to: string;
+  nuggets: { emoji: string; text: string }[];
+  /** "ai" when the AI wrote them, "facts" when they're simple facts from the rules. */
+  source: 'ai' | 'facts';
+  /** How many meals they're about. */
+  meals: number;
+}
+
 /** A clash between a meal or recipe and one person's dietary needs. */
 export interface PersonConflict extends DietaryConflict {
   userId: string;
@@ -471,6 +482,9 @@ export const api = {
   peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),
   sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
+  /** Notes on the 7 days from `from`. `fresh` asks for new ones. */
+  dietNuggets: (from: string, fresh = false) =>
+    request<DietNuggets>(`/api/meal-plan/nuggets?from=${from}${fresh ? '&fresh=1' : ''}`),
   planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
   suggestMeal: (body: CreateMeal) => request<{ id: string; chatId: string }>('/api/meal-proposals', { method: 'POST', body }),
   /** Meal suggestions still waiting for a decision, in the person's households. */

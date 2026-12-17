@@ -1,5 +1,5 @@
 import {
-  createMealSchema, ingredientKey, MEAL_SLOTS, mealPlanRangeSchema, mealPlanToListSchema, updateMealSchema,
+  createMealSchema, ingredientKey, MEAL_SLOTS, NUGGET_DAYS, mealPlanRangeSchema, mealPlanToListSchema, updateMealSchema,
 } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
@@ -14,6 +14,8 @@ import { addMealToList, removeMealFromList } from "../lists/meal-groceries";
 import { notify } from "../live";
 import { mealChanged } from "../calendar/sync";
 import { mealConflicts } from "../dietary";
+import { dietNuggets, nuggetMeals } from "../diet-nuggets";
+import { currentAi } from "../ai/current";
 
 const ITEM_TYPE = "meal_plan";
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -116,6 +118,22 @@ export const mealPlan = new Hono<AppEnv>()
       .orderBy(asc(mealPlanEntry.day), asc(mealPlanEntry.createdAt));
     rows.sort((a, b) => a.day.localeCompare(b.day) || MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot));
     return c.json(await present(db, viewer, rows));
+  })
+
+  /**
+   * Three short notes about what's planned for the 7 days from `from` (the
+   * person's today): from the AI when it's on, cached per plan, else simple
+   * facts. `fresh=1` asks for new ones. Only meal titles, tags and
+   * ingredient names are looked at, never who eats what.
+   */
+  .get("/nuggets", async (c) => {
+    const { db, viewer } = c.var;
+    const from = z.iso.date().safeParse(c.req.query("from"));
+    if (!from.success) return c.json({ error: "Give from as a date" }, 400);
+    const to = addDays(from.data, NUGGET_DAYS - 1);
+    const meals = await nuggetMeals(db, viewer, from.data, to);
+    const result = await dietNuggets(currentAi(), from.data, meals, c.req.query("fresh") === "1");
+    return c.json({ from: from.data, to, ...result });
   })
 
   .post("/", async (c) => {
@@ -234,3 +252,10 @@ export const mealPlan = new Hono<AppEnv>()
     const { done: _done, ...counts } = result;
     return c.json(counts);
   });
+
+/** The day `n` days after `day`, both as YYYY-MM-DD. */
+function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
