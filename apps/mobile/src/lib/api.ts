@@ -89,6 +89,8 @@ export interface ShoppingTrip {
   otherLists: number;
   total: number;
   done: number;
+  /** The last thing in the basket on this trip, on lists this person can open. */
+  lastTicked: { text: string; at: string; byShopper: boolean } | null;
   startedAt: string;
   endedAt: string | null;
 }

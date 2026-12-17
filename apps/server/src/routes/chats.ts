@@ -17,7 +17,7 @@ type Chat = typeof chat.$inferSelect;
 type Viewer = AppEnv["Variables"]["viewer"];
 
 /** The household chat, made the first time anyone looks. */
-async function householdChat(db: Db, householdId: string): Promise<Chat> {
+export async function householdChat(db: Db, householdId: string): Promise<Chat> {
   const found = await db.query.chat.findFirst({ where: and(eq(chat.householdId, householdId), eq(chat.kind, "household")) });
   if (found) return found;
   await db.insert(chat).values({ householdId, kind: "household" }).onConflictDoNothing();

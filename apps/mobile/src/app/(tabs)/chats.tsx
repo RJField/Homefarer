@@ -1,6 +1,7 @@
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { CheckinCard } from '@/components/checkin-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -35,6 +36,7 @@ function Chats() {
   return (
     <Screen>
       <ErrorText error={chats.error} />
+      <CheckinCard />
       {chats.data?.map((c) => (
         <Link key={c.id} href={{ pathname: '/chats/[id]', params: { id: c.id } }} asChild>
           <Pressable>

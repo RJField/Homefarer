@@ -7,39 +7,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { visibilityLabel } from '@/components/visibility-label';
 import { Spacing } from '@/constants/theme';
-import { today, weekStart } from '@/lib/dates';
-import { useCreateList, useIsOnline, useLists, useMe, usePeekCheckin } from '@/lib/queries';
+import { useCreateList, useIsOnline, useLists, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
-
-/** The weekly check-in, where everyone says what they need. */
-function CheckinCard() {
-  const me = useMe();
-  const checkin = usePeekCheckin(weekStart(today()));
-  const c = checkin.data;
-  const answered = c?.members.filter((m) => m.answered).length ?? 0;
-  const iAnswered = c?.members.some((m) => m.userId === me.data?.user.id && m.answered);
-  return (
-    <Link href="/checkin" asChild>
-      <Pressable>
-        <Card style={styles.row}>
-          <View style={styles.rowText}>
-            <ThemedText type="smallBold">This week&apos;s check-in</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {c
-                ? iAnswered
-                  ? `${answered} of ${c.members.length} have said what they need`
-                  : 'What do you need this week? Tell the family here.'
-                : 'Everyone says what they need for the week'}
-            </ThemedText>
-          </View>
-          <ThemedText type="small" themeColor="textSecondary">
-            ›
-          </ThemedText>
-        </Card>
-      </Pressable>
-    </Link>
-  );
-}
 
 export default function ListsScreen() {
   return (
@@ -69,15 +38,12 @@ function Lists() {
       ) : null}
 
       {household ? <ShoppingCard /> : null}
-      {household ? <CheckinCard /> : null}
-
-      <NewList householdId={household?.id ?? null} householdName={household?.name} />
 
       {lists.isPending ? <Loading /> : null}
       {lists.data ? null : <ErrorText error={lists.error} />}
       {lists.data?.length === 0 ? (
         <ThemedText themeColor="textSecondary" style={styles.empty}>
-          No lists yet. Create your first one above.
+          No lists yet. Create your first one below.
         </ThemedText>
       ) : null}
       {lists.data?.map((list) => (
@@ -99,6 +65,9 @@ function Lists() {
           </Pressable>
         </Link>
       ))}
+
+      {/* Your lists first; making a new one is the rarer job. */}
+      <NewList householdId={household?.id ?? null} householdName={household?.name} />
     </Screen>
   );
 }

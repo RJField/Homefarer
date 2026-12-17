@@ -22,29 +22,30 @@ export default function PlanScreen() {
   );
 }
 
-type PlanView = 'meals' | 'events';
+type PlanView = 'all' | 'meals' | 'events';
 const VIEWS: { key: PlanView; label: string }[] = [
-  { key: 'meals', label: 'Meal plan' },
+  { key: 'all', label: 'Everything' },
+  { key: 'meals', label: 'Meals' },
   { key: 'events', label: 'Events' },
 ];
 /** Remembers the chosen view while the app is open. */
-let lastView: PlanView = 'meals';
+let lastView: PlanView = 'all';
 
 function Plan() {
+  const theme = useTheme();
   const [view, setViewState] = useState<PlanView>(lastView);
   const setView = (v: PlanView) => {
     lastView = v;
     setViewState(v);
   };
-  const showMeals = view === 'meals';
-  const showEvents = view === 'events';
+  const showMeals = view !== 'events';
+  const showEvents = view !== 'meals';
   const [start, setStart] = useState(() => weekStart(today()));
   const end = addDays(start, 6);
   const plan = useMealPlan(start, end);
   const events = useEvents(start, end);
   const calendar = useCalendarStatus();
   const own = useOwnEvents(start, end, Boolean(calendar.data?.ownCalendars));
-  const [selected, setSelected] = useState<string | null>(null);
   const days = weekDays(start);
 
   const label =
@@ -68,13 +69,6 @@ function Plan() {
           <Chip key={v.key} label={v.label} selected={view === v.key} onPress={() => setView(v.key)} />
         ))}
       </View>
-      {showEvents ? (
-        <Button
-          kind="secondary"
-          title="Add to the family calendar"
-          onPress={() => router.push({ pathname: '/events/edit', params: { day: start <= today() && today() <= end ? today() : start } })}
-        />
-      ) : null}
 
       {plan.isPending ? <Loading /> : <ErrorText error={plan.error ?? events.error} />}
       {plan.data
@@ -84,32 +78,31 @@ function Plan() {
             const happening = showEvents ? (events.data ?? []).filter(touches) : [];
             const mine = showEvents ? (own.data ?? []).filter(touches) : [];
             const heading = day === today() ? `Today, ${longDay(day)}` : longDay(day);
-            if (meals.length === 0 && happening.length === 0 && mine.length === 0) {
-              return (
-                <View key={day} style={styles.emptyDay}>
-                  <ThemedText type="small">{heading}</ThemedText>
+            const empty = meals.length === 0 && happening.length === 0 && mine.length === 0;
+            const past = day < today();
+            return (
+              <Card key={day} style={past ? styles.past : undefined}>
+                <ThemedText type="smallBold" style={day === today() ? { color: theme.tint } : undefined}>
+                  {heading}
+                </ThemedText>
+                {empty ? (
                   <ThemedText type="small" themeColor="textSecondary">
                     Nothing planned
                   </ThemedText>
-                </View>
-              );
-            }
-            return (
-              <Card key={day}>
-                <ThemedText type="smallBold">{heading}</ThemedText>
+                ) : null}
                 {[...happening.map((e) => ({ own: false as const, e })), ...mine.map((e) => ({ own: true as const, e }))]
                   // All-day first, then by start time, family and own events together.
                   .sort((a, b) => (a.e.startTime ?? '').localeCompare(b.e.startTime ?? ''))
                   .map((row) => (row.own ? <OwnRow key={`own-${row.e.id}`} event={row.e} /> : <EventRow key={row.e.id} event={row.e} />))}
                 {meals.map((m) => (
-                  <MealRow
-                    key={m.id}
-                    meal={m}
-                    days={days}
-                    open={selected === m.id}
-                    onToggle={() => setSelected(selected === m.id ? null : m.id)}
-                  />
+                  <MealRow key={m.id} meal={m} />
                 ))}
+                {past ? null : (
+                  <View style={styles.addRow}>
+                    {showMeals ? <AddLink label="+ Meal" onPress={() => router.push({ pathname: '/plan/add', params: { day } })} /> : null}
+                    {showEvents ? <AddLink label="+ Event" onPress={() => router.push({ pathname: '/events/edit', params: { day } })} /> : null}
+                  </View>
+                )}
               </Card>
             );
           })
@@ -117,14 +110,6 @@ function Plan() {
 
       {own.error ? <ErrorText error={own.error} /> : null}
 
-      {showMeals ? (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-          Add meals from any recipe&apos;s page.{' '}
-          <ThemedText type="small" style={styles.link} onPress={() => router.navigate('/recipes')}>
-            Go to recipes ›
-          </ThemedText>
-        </ThemedText>
-      ) : null}
     </Screen>
   );
 }
@@ -182,74 +167,51 @@ function OwnRow({ event }: { event: OwnEvent }) {
   );
 }
 
-function MealRow({ meal, days, open, onToggle }: { meal: Meal; days: string[]; open: boolean; onToggle: () => void }) {
-  const qc = useQueryClient();
-  const online = useIsOnline();
-  // Removing a meal also takes its ingredients off the grocery list.
-  const done = () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]);
-  const move = useMutation({
-    mutationFn: (body: { day?: string; slot?: MealSlot }) => api.updateMeal(meal.id, body),
-    onSuccess: done,
-  });
-  const remove = useMutation({ mutationFn: () => api.removeMeal(meal.id), onSuccess: done });
-
+/** A planned meal. Tapping it opens the meal, the same way an event opens. */
+function MealRow({ meal }: { meal: Meal }) {
   return (
-    <View style={styles.meal}>
-      <Pressable onPress={onToggle} style={styles.mealRow} accessibilityRole="button" accessibilityLabel={`${meal.title}, change`}>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.slot}>
-          {SLOT_LABEL[meal.slot]}
+    <Pressable
+      onPress={() => router.push({ pathname: '/plan/meal', params: { id: meal.id, day: meal.day } })}
+      style={styles.mealRow}
+      accessibilityRole="button"
+      accessibilityLabel={`${meal.title}, open`}>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.slot}>
+        {SLOT_LABEL[meal.slot]}
+      </ThemedText>
+      <View style={styles.flex}>
+        <ThemedText>{meal.title}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Serves {meal.servings}
+          {meal.listedAt ? ' · on the grocery list' : ''}
+          {meal.shared ? '' : ' · only you'}
         </ThemedText>
-        <View style={styles.flex}>
-          <ThemedText>{meal.title}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Serves {meal.servings}
-            {meal.listedAt ? ' · on the grocery list' : ''}
-            {meal.shared ? '' : ' · only you'}
-          </ThemedText>
-          <ConflictNotes conflicts={meal.conflicts ?? []} />
-        </View>
-        <ThemedText themeColor="textSecondary">{open ? '⌃' : '⌄'}</ThemedText>
-      </Pressable>
-      {open ? (
-        <View style={styles.actions}>
-          <View style={styles.chips}>
-            {days.map((d) => (
-              <Chip key={d} label={shortDay(d)} selected={d === meal.day} onPress={() => move.mutate({ day: d })} />
-            ))}
-          </View>
-          <View style={styles.chips}>
-            {MEAL_SLOTS.map((s) => (
-              <Chip key={s} label={SLOT_LABEL[s]} selected={s === meal.slot} onPress={() => move.mutate({ slot: s })} />
-            ))}
-          </View>
-          <View style={styles.row}>
-            {meal.recipeId ? (
-              <Link href={{ pathname: '/recipes/[id]', params: { id: meal.recipeId } }} asChild>
-                <Button kind="secondary" title="Open recipe" onPress={() => {}} style={styles.flex} />
-              </Link>
-            ) : null}
-            <Button kind="danger" title="Remove" onPress={() => remove.mutate()} busy={remove.isPending} disabled={!online} style={styles.flex} />
-          </View>
-          <ErrorText error={move.error ?? remove.error} />
-        </View>
-      ) : null}
-    </View>
+        <ConflictNotes conflicts={meal.conflicts ?? []} />
+      </View>
+      <ThemedText themeColor="textSecondary">›</ThemedText>
+    </Pressable>
+  );
+}
+
+function AddLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={[styles.add, { borderColor: theme.border }]}>
+      <ThemedText type="smallBold" style={{ color: theme.tint }}>
+        {label}
+      </ThemedText>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   views: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
-  emptyDay: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
+  past: { opacity: 0.65 },
+  addRow: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
+  add: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 999, paddingVertical: Spacing.one, paddingHorizontal: Spacing.three, minHeight: 36, justifyContent: 'center' },
   weekBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   weekLabel: { flex: 1, textAlign: 'center' },
   arrow: { minWidth: 48 },
-  meal: { gap: Spacing.two },
   mealRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.one },
   slot: { width: 72 },
   flex: { flex: 1 },
-  actions: { gap: Spacing.two, paddingBottom: Spacing.two },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  row: { flexDirection: 'row', gap: Spacing.two },
-  hint: { textAlign: 'center' },
-  link: { textDecorationLine: 'underline' },
 });

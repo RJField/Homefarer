@@ -6,6 +6,7 @@ import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 
 import { AppTabBar } from '@/components/app-tab-bar';
+import { TripBar } from '@/components/trip-bar';
 import { useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
 import { authClient } from '@/lib/auth';
@@ -88,6 +89,8 @@ function Root() {
             <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
           </Stack>
         </View>
+        {/* While you're shopping, the way back to your list stays on every screen. */}
+        <TripBar />
         {/* The main menu stays under every screen, not just the five tabs. */}
         <AppTabBar />
       </ThemeProvider>

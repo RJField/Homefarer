@@ -15,7 +15,8 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * Google Calendar: puts the meal plan and family events in a "Homefarer" calendar in the
  * person's own Google account. Google only lets the app see calendars it made.
  */
-export function CalendarCard() {
+/** showUnavailable: say that Google isn't set up on this server, for whoever can do something about it. */
+export function CalendarCard({ showUnavailable = true }: { showUnavailable?: boolean }) {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['calendar'], queryFn: api.calendarStatus });
   const params = useLocalSearchParams<{ calendar?: string }>();
@@ -76,6 +77,7 @@ export function CalendarCard() {
   }, [params.calendar, status.data, enable, enableOwn]);
 
   if (!status.data) return null;
+  if (!status.data.available && !showUnavailable) return null;
   const s = status.data;
   const times = `breakfast ${s.slotTimes.breakfast.start}, lunch ${s.slotTimes.lunch.start}, dinner ${s.slotTimes.dinner.start}`;
 

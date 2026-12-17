@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { router, usePathname, type Href } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
@@ -5,6 +6,9 @@ import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/hooks/use-theme';
+import { api } from '@/lib/api';
+import { authClient } from '@/lib/auth';
+import { keys } from '@/lib/queries';
 
 type Tab = {
   href: Href;
@@ -14,20 +18,20 @@ type Tab = {
   owns: (path: string) => boolean;
 };
 
-const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+export const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
 
 const TABS: Tab[] = [
   {
     href: '/',
     label: 'Home',
-    icon: { ios: 'sun.max', android: 'today', web: 'today' },
+    icon: { ios: 'house', android: 'home', web: 'home' },
     owns: (p) => p === '/',
   },
   {
     href: '/lists',
     label: 'Lists',
     icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
-    owns: (p) => under(p, '/lists', '/checkin', '/shop'),
+    owns: (p) => under(p, '/lists', '/shop'),
   },
   {
     href: '/plan',
@@ -45,24 +49,20 @@ const TABS: Tab[] = [
     href: '/chats',
     label: 'Chats',
     icon: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
-    owns: (p) => under(p, '/chats'),
-  },
-  {
-    href: '/household',
-    label: 'Household',
-    icon: { ios: 'house', android: 'home', web: 'home' },
-    owns: (p) => under(p, '/household', '/avatar'),
+    owns: (p) => under(p, '/chats', '/checkin'),
   },
 ];
 
 /** Screens for people outside the app, or not signed in yet: no menu there. */
-const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
+export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
 
+// Household is a tab screen too, opened from your avatar on Home, but has no button here.
 const TAB_PATHS = new Set(['/', '/lists', '/plan', '/recipes', '/chats', '/household']);
 
 /**
- * The app's main menu. It sits under every screen, not only the six tab
+ * The app's main menu. It sits under every screen, not only the five tab
  * screens, so it stays in place when a list, recipe or chat is open.
+ * Household and your own settings open from your avatar on Home.
  */
 export function AppTabBar() {
   const theme = useTheme();
@@ -70,6 +70,9 @@ export function AppTabBar() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const keyboard = useKeyboardShown();
+  const signedIn = Boolean(authClient.useSession().data);
+  const chats = useQuery({ queryKey: keys.chats, queryFn: api.chats, enabled: signedIn });
+  const unread = (chats.data ?? []).reduce((n, c) => n + c.unread, 0);
 
   if (keyboard || under(path, ...WITHOUT_TAB_BAR)) return null;
 
@@ -91,10 +94,17 @@ export function AppTabBar() {
             key={tab.label}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            accessibilityLabel={tab.label}
+            accessibilityLabel={tab.href === '/chats' && unread > 0 ? `${tab.label}, ${unread} unread` : tab.label}
             onPress={() => open(tab.href, path)}
             style={[styles.tab, wide && styles.tabWide]}>
-            <SymbolView name={tab.icon} tintColor={color} size={24} />
+            <View>
+              <SymbolView name={tab.icon} tintColor={color} size={24} />
+              {tab.href === '/chats' && unread > 0 ? (
+                <View style={[styles.badge, { backgroundColor: theme.accent }]} accessibilityLabel={`${unread} unread`}>
+                  <Text style={[styles.badgeText, { color: theme.onTint }]}>{unread > 99 ? '99+' : unread}</Text>
+                </View>
+              ) : null}
+            </View>
             <Text numberOfLines={1} style={[styles.label, wide && styles.labelWide, { color }]}>
               {tab.label}
             </Text>
@@ -112,7 +122,7 @@ function open(href: Href, path: string) {
 }
 
 /** On phones the keyboard covers the bottom of the screen: give the space to what's being typed. */
-function useKeyboardShown() {
+export function useKeyboardShown() {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -143,6 +153,21 @@ const styles = StyleSheet.create({
   tabWide: {
     flexDirection: 'row',
     gap: 8,
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   label: {
     fontSize: 10,
