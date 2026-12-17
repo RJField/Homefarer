@@ -1,0 +1,199 @@
+/**
+ * Fills an empty Homefarer with a sample household to click around in:
+ * three people, recipes, shopping lists, a week's meal plan, family events
+ * and chats. Everything goes through the real API, so it follows the same
+ * rules as the app. Run once: `pnpm demo` (or, with Docker,
+ * `docker compose exec server pnpm demo`).
+ */
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+
+import { app } from "./app";
+import { db } from "./db";
+import { member, user } from "./db/schema";
+import { env } from "./env";
+
+const PASSWORD = "homefarer demo";
+const people = [
+  { key: "robin", name: "Robin", email: "robin@demo.test", role: "owner" },
+  { key: "sam", name: "Sam", email: "sam@demo.test", role: "adult" },
+  { key: "alex", name: "Alex", email: "alex@demo.test", role: "child" },
+] as const;
+type Key = (typeof people)[number]["key"];
+
+const origin = new URL(env.PUBLIC_URL).origin;
+const cookies = new Map<Key, string>();
+const ids = new Map<Key, string>();
+
+async function call<T = unknown>(who: Key | null, method: string, path: string, body?: unknown): Promise<T> {
+  const res = await app.request(path, {
+    method,
+    headers: { "Content-Type": "application/json", Origin: origin, ...(who ? { Cookie: cookies.get(who)! } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${method} ${path} failed: ${res.status} ${await res.text()}`);
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+async function signUp(p: (typeof people)[number]) {
+  const res = await app.request("/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ name: p.name, email: p.email, password: PASSWORD }),
+  });
+  if (!res.ok) throw new Error(`sign-up failed for ${p.name}: ${res.status} ${await res.text()}`);
+  cookies.set(p.key, res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "));
+  ids.set(p.key, ((await res.json()) as { user: { id: string } }).user.id);
+}
+
+/** A day this week, Monday = 0, as YYYY-MM-DD. */
+function day(offset: number): string {
+  const now = new Date();
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));
+  monday.setUTCDate(monday.getUTCDate() + offset);
+  return monday.toISOString().slice(0, 10);
+}
+
+async function main() {
+  const existing = await db.query.user.findFirst({ where: eq(user.email, people[0].email) });
+  if (existing) {
+    console.log("The demo household is already here. Sign in with the accounts below.");
+    printAccounts();
+    return;
+  }
+
+  for (const p of people) await signUp(p);
+  const home = await call<{ id: string }>("robin", "POST", "/api/auth/organization/create", { name: "Field family", slug: `field-family-${randomUUID().slice(0, 8)}` });
+  for (const p of people.slice(1)) {
+    await db.insert(member).values({ id: randomUUID(), organizationId: home.id, userId: ids.get(p.key)!, role: p.role, createdAt: new Date() });
+  }
+  const householdId = home.id;
+
+  // Recipes, with mise en place first.
+  const shared = { householdId, visibility: "household" };
+  const pasta = await call<{ id: string }>("robin", "POST", "/api/recipes", {
+    ...shared,
+    title: "Weeknight tomato pasta",
+    description: "Pantry pasta for busy evenings.",
+    servings: 4,
+    prepMinutes: 10,
+    cookMinutes: 20,
+    tags: ["quick", "vegetarian"],
+    ingredients: [
+      { quantity: 400, unit: "g", name: "spaghetti" },
+      { quantity: 2, unit: "tbsp", name: "olive oil" },
+      { quantity: 3, unit: "piece", name: "garlic cloves", note: "thinly sliced" },
+      { quantity: 800, unit: "g", name: "canned tomatoes" },
+      { quantity: 1, unit: "piece", name: "basil bunch" },
+      { quantity: 50, unit: "g", name: "parmesan", note: "grated" },
+    ],
+    prepSteps: ["Slice the garlic.", "Pick the basil leaves.", "Grate the parmesan.", "Put a large pot of salted water on to boil."],
+    steps: [
+      "Warm the oil and garlic in a wide pan until the garlic just turns golden.",
+      "Add the tomatoes, crush them with a spoon and simmer for 15 minutes.",
+      "Cook the spaghetti until al dente, then toss it with the sauce and a splash of pasta water.",
+      "Serve with basil and parmesan.",
+    ],
+  });
+  const curry = await call<{ id: string }>("sam", "POST", "/api/recipes", {
+    ...shared,
+    title: "Chickpea and spinach curry",
+    servings: 4,
+    prepMinutes: 15,
+    cookMinutes: 25,
+    tags: ["vegan", "batch cooking"],
+    ingredients: [
+      { quantity: 1, unit: "piece", name: "onion", note: "diced" },
+      { quantity: 2, unit: "tbsp", name: "curry paste" },
+      { quantity: 800, unit: "g", name: "chickpeas", note: "drained" },
+      { quantity: 400, unit: "ml", name: "coconut milk" },
+      { quantity: 200, unit: "g", name: "spinach" },
+      { quantity: 300, unit: "g", name: "rice" },
+    ],
+    prepSteps: ["Dice the onion.", "Drain and rinse the chickpeas.", "Rinse the rice."],
+    steps: [
+      "Cook the rice.",
+      "Soften the onion, then stir in the curry paste for a minute.",
+      "Add chickpeas and coconut milk and simmer for 15 minutes.",
+      "Stir in the spinach until it wilts.",
+    ],
+  });
+  const pancakes = await call<{ id: string }>("alex", "POST", "/api/recipes", {
+    ...shared,
+    title: "Saturday pancakes",
+    servings: 4,
+    prepMinutes: 10,
+    cookMinutes: 20,
+    tags: ["breakfast", "kids cook"],
+    ingredients: [
+      { quantity: 200, unit: "g", name: "flour" },
+      { quantity: 2, unit: "piece", name: "eggs" },
+      { quantity: 300, unit: "ml", name: "milk" },
+      { quantity: 1, unit: "tbsp", name: "sugar" },
+      { quantity: 1, unit: "tsp", name: "baking powder" },
+    ],
+    prepSteps: ["Measure the flour, sugar and baking powder into a bowl.", "Crack the eggs into the milk."],
+    steps: ["Whisk everything into a smooth batter.", "Cook ladlefuls in a hot buttered pan, flipping once."],
+  });
+  await call("robin", "POST", "/api/recipes", {
+    title: "Grandma's apple cake (secret)",
+    servings: 8,
+    ingredients: [{ quantity: 4, unit: "piece", name: "apples" }],
+    steps: ["Robin's private recipe: only Robin can see it."],
+  });
+
+  // A week of meals, and the groceries for it.
+  const meals: [number, "breakfast" | "dinner", { recipeId?: string; title?: string }][] = [
+    [0, "dinner", { recipeId: pasta.id }],
+    [1, "dinner", { recipeId: curry.id }],
+    [2, "dinner", { title: "Leftovers" }],
+    [4, "dinner", { title: "Pizza night" }],
+    [5, "breakfast", { recipeId: pancakes.id }],
+  ];
+  for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, ...what });
+
+  const groceries = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Weekly groceries", kind: "household", householdId, visibility: "household" });
+  await call("robin", "POST", "/api/meal-plan/to-list", { from: day(0), to: day(6), listId: groceries.id });
+  for (const text of ["Coffee", "Dish soap"]) await call("sam", "POST", `/api/lists/${groceries.id}/items`, { text });
+  await call("alex", "POST", `/api/lists/${groceries.id}/items`, { text: "Strawberries" });
+  const hardware = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Hardware store", kind: "store" });
+  for (const text of ["Picture hooks", "AA batteries"]) await call("robin", "POST", `/api/lists/${hardware.id}/items`, { text });
+
+  // The family calendar, including a surprise Alex can't see.
+  await call("sam", "POST", "/api/events", { title: "Football practice", day: day(1), startTime: "16:30", endTime: "18:00", location: "Riverside fields" });
+  await call("robin", "POST", "/api/events", { title: "Dentist (Alex)", day: day(3), startTime: "09:15", location: "Main Street Dental" });
+  await call("robin", "POST", "/api/events", {
+    title: "Plan Alex's surprise party",
+    day: day(5),
+    startTime: "20:00",
+    visibility: "members",
+    sharedWith: [ids.get("sam")!],
+    notes: "Only Robin and Sam can see this.",
+  });
+
+  // Chats.
+  const [householdChat] = await call<{ id: string }[]>("robin", "GET", "/api/chats");
+  const say = (who: Key, chatId: string, body: string, attachment?: { type: "recipe" | "list"; id: string }) =>
+    call(who, "POST", `/api/chats/${chatId}/messages`, { id: randomUUID(), body, ...(attachment ? { attachment } : {}) });
+  await say("robin", householdChat!.id, "Meal plan for the week is up. Groceries are on the shared list.", { type: "list", id: groceries.id });
+  await say("alex", householdChat!.id, "Can we do pancakes on Saturday?", { type: "recipe", id: pancakes.id });
+  await say("sam", householdChat!.id, "Already on the plan!");
+  const direct = await call<{ id: string }>("robin", "POST", "/api/chats", { memberIds: [ids.get("sam")!] });
+  await say("robin", direct.id, "Shall we start planning Alex's party? I put a reminder in the calendar, just for us.");
+
+  console.log("Demo household ready.");
+  printAccounts();
+}
+
+function printAccounts() {
+  console.log(`\nOpen ${env.PUBLIC_URL} and sign in as any of them (password: "${PASSWORD}"):`);
+  for (const p of people) console.log(`  ${p.name.padEnd(6)} ${p.email.padEnd(17)} ${p.role}`);
+  console.log("\nTry signing in as Alex, the child, and see what's hidden.");
+}
+
+await main()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });

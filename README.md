@@ -25,6 +25,8 @@ docker compose up -d
 
 The app is then at http://localhost:3000. Database migrations run on start.
 
+To try it with a sample household (three people, recipes, lists, a meal plan, events and chats), run `docker compose exec app pnpm demo` once and sign in with the accounts it prints. Leave this out on a real install: the demo accounts share a known password.
+
 Private data is guarded twice: every route checks access, and Postgres row-level security checks it again. Each signed-in request runs as a restricted database role (`homefarer_app`) that only sees the rows that person may see, and can't read passwords or sign-in tokens at all. The first migration that sets this up creates that role, so the database user in `DATABASE_URL` needs to be able to create roles (the Docker setup's user can). On a managed database, create the role once yourself with `CREATE ROLE homefarer_app NOLOGIN;` before upgrading.
 
 ### Google sign-in and Calendar (optional)
@@ -82,6 +84,7 @@ cp apps/server/.env.example apps/server/.env   # point DATABASE_URL at your Post
 pnpm db:migrate
 pnpm dev:server          # API on http://localhost:3000
 pnpm dev:app             # Expo dev server; press w for web, i for iOS, a for Android
+pnpm demo                # optional: a sample household to click around in
 ```
 
 Set `EXPO_PUBLIC_SERVER_URL` when running the app on a phone, so it can reach your computer's server.

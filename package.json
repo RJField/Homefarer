@@ -12,7 +12,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @homefarer/server db:generate",
-    "db:migrate": "pnpm --filter @homefarer/server db:migrate"
+    "db:migrate": "pnpm --filter @homefarer/server db:migrate",
+    "demo": "pnpm --filter @homefarer/server demo"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
