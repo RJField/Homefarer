@@ -43,12 +43,14 @@ export interface SignInOptions {
   password: boolean;
   passkey: boolean;
   google: boolean;
+  /** The server can send email: invites are emailed and "Forgot password?" works. */
+  email: boolean;
   apple: boolean;
 }
 
 /** Which ways in this server offers. Asked without signing in. */
 export async function signInOptions(): Promise<SignInOptions> {
   const res = await fetch(`${serverUrl()}/api/public/sign-in-options`, { credentials: 'omit' });
-  if (!res.ok) return { password: true, passkey: false, google: false, apple: false };
+  if (!res.ok) return { password: true, passkey: false, google: false, apple: false, email: false };
   return (await res.json()) as SignInOptions;
 }

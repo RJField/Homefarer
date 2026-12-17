@@ -7,11 +7,13 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
+import { serverUrl } from '@/lib/server';
 
 export default function SignInScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
+  const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'forgot'>('sign-in');
+  const [resetSent, setResetSent] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -45,6 +47,58 @@ export default function SignInScreen() {
 
   const others = options.data;
   const showPasskey = mode === 'sign-in' && others?.passkey && passkeysSupported();
+
+  async function sendReset() {
+    setBusy(true);
+    setError(null);
+    // The emailed link opens the web app's reset page, which works from any device.
+    const result = await authClient.requestPasswordReset({ email: email.trim(), redirectTo: `${serverUrl()}/reset-password` });
+    setBusy(false);
+    if (result.error) return setError(result.error.message ?? 'Something went wrong');
+    setResetSent(true);
+  }
+
+  if (mode === 'forgot') {
+    return (
+      <Screen>
+        <Card>
+          <ThemedText type="smallBold">Forgot your password?</ThemedText>
+          {resetSent ? (
+            <ThemedText>
+              If there&apos;s an account for {email.trim()}, we&apos;ve emailed it a link to choose a new password. The link lasts an hour.
+            </ThemedText>
+          ) : (
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                We&apos;ll email you a link to choose a new one.
+              </ThemedText>
+              <TextField
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoComplete="email"
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                onSubmitEditing={sendReset}
+              />
+              <ErrorText error={error} />
+              <Button title="Email me a link" onPress={sendReset} busy={busy} disabled={!email.includes('@')} />
+            </>
+          )}
+          <Button
+            kind="secondary"
+            title="Back to sign in"
+            onPress={() => {
+              setMode('sign-in');
+              setResetSent(false);
+              setError(null);
+            }}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   async function submit() {
     setBusy(true);
@@ -106,6 +160,16 @@ export default function SignInScreen() {
             setError(null);
           }}
         />
+        {mode === 'sign-in' && others?.email ? (
+          <Button
+            kind="secondary"
+            title="Forgot password?"
+            onPress={() => {
+              setMode('forgot');
+              setError(null);
+            }}
+          />
+        ) : null}
         {mode === 'sign-up' && (
           <ThemedText type="small" themeColor="textSecondary">
             Passwords need at least 8 characters. Once you&apos;re in, you can add a passkey and skip the password next time.
