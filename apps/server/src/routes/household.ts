@@ -1,0 +1,118 @@
+import { and, eq, gte, inArray, or } from "drizzle-orm";
+import { Hono } from "hono";
+
+import { viewersOf } from "../access";
+import type { AppEnv } from "../app";
+import { calendarAccessLost } from "../calendar/sync";
+import type { Db } from "../db";
+import { systemDb } from "../db/request";
+import { chat, chatMember, householdEvent, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
+import { notify } from "../live";
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** The shareable tables, with the item type their shares are filed under. */
+const SHAREABLE = [
+  { type: "shopping_list", table: shoppingList },
+  { type: "recipe", table: recipe },
+  { type: "meal_plan", table: mealPlanEntry },
+  { type: "event", table: householdEvent },
+] as const;
+
+/**
+ * What the removed person had in the household. Anything the household owner
+ * could already see stays with the family, now owned by the owner. Anything
+ * else (private, or shared only with picked people who don't include the
+ * owner) goes back to the removed person, private. Nobody ends up seeing
+ * something they couldn't see before.
+ */
+async function handOver(tx: Tx, householdId: string, removedId: string, ownerId: string) {
+  for (const { type, table } of SHAREABLE) {
+    const theirs = await tx
+      .select({ id: table.id, visibility: table.visibility })
+      .from(table)
+      .where(and(eq(table.ownerId, removedId), eq(table.householdId, householdId)));
+
+    if (theirs.length > 0) {
+      const ids = theirs.map((r) => r.id);
+      const ownerShares = await tx
+        .select({ itemId: itemShare.itemId })
+        .from(itemShare)
+        .where(and(eq(itemShare.itemType, type), eq(itemShare.userId, ownerId), inArray(itemShare.itemId, ids)));
+      const sharedWithOwner = new Set(ownerShares.map((s) => s.itemId));
+      const keep = theirs.filter((r) => r.visibility === "household" || (r.visibility === "members" && sharedWithOwner.has(r.id))).map((r) => r.id);
+      const back = ids.filter((id) => !keep.includes(id));
+
+      if (keep.length > 0) {
+        await tx.update(table).set({ ownerId }).where(inArray(table.id, keep));
+        // The owner owns these now, so they no longer need to be on the share list.
+        await tx.delete(itemShare).where(and(eq(itemShare.itemType, type), eq(itemShare.userId, ownerId), inArray(itemShare.itemId, keep)));
+      }
+      if (back.length > 0) {
+        await tx.update(table).set({ householdId: null, visibility: "private" }).where(inArray(table.id, back));
+        await tx.delete(itemShare).where(and(eq(itemShare.itemType, type), inArray(itemShare.itemId, back)));
+      }
+    }
+
+    // Take them off the share lists of the family's things.
+    const familyItems = tx.select({ id: table.id }).from(table).where(eq(table.householdId, householdId));
+    await tx.delete(itemShare).where(and(eq(itemShare.itemType, type), eq(itemShare.userId, removedId), inArray(itemShare.itemId, familyItems)));
+  }
+
+  const chats = tx.select({ id: chat.id }).from(chat).where(eq(chat.householdId, householdId));
+  await tx.delete(chatMember).where(and(eq(chatMember.userId, removedId), inArray(chatMember.chatId, chats)));
+  await tx.delete(member).where(and(eq(member.organizationId, householdId), eq(member.userId, removedId)));
+}
+
+/** Meals and family events in the household that may be in someone's Google calendar, with who sees them now. */
+async function calendarItems(db: Db, householdId: string) {
+  const since = new Date();
+  since.setUTCDate(since.getUTCDate() - 7);
+  const from = since.toISOString().slice(0, 10);
+  const [meals, events] = await Promise.all([
+    db.select().from(mealPlanEntry).where(and(eq(mealPlanEntry.householdId, householdId), gte(mealPlanEntry.day, from))),
+    db
+      .select()
+      .from(householdEvent)
+      .where(and(eq(householdEvent.householdId, householdId), or(gte(householdEvent.day, from), gte(householdEvent.endDay, from)))),
+  ]);
+  return {
+    meals: await Promise.all(meals.map(async (m) => ({ id: m.id, viewers: await viewersOf(db, "meal_plan", m) }))),
+    events: await Promise.all(events.map(async (e) => ({ id: e.id, viewers: await viewersOf(db, "event", e) }))),
+  };
+}
+
+/**
+ * The household's people. The owner is the one family admin: only they can
+ * remove someone. Adults can invite; children take part.
+ */
+export const household = new Hono<AppEnv>().delete("/:householdId/members/:userId", async (c) => {
+  const { viewer } = c.var;
+  const householdId = c.req.param("householdId");
+  const userId = c.req.param("userId");
+
+  const role = viewer.memberships.get(householdId);
+  if (!role) return c.json({ error: "Not found" }, 404);
+  if (role !== "owner") return c.json({ error: "Only the household owner can remove people" }, 403);
+  if (userId === viewer.userId) return c.json({ error: "The owner can't remove themselves" }, 400);
+
+  // The removal and the hand-over touch other people's rows, so they run as
+  // the server, in one transaction, after the owner check above.
+  const result = await systemDb.transaction(async (tx) => {
+    const [target] = await tx
+      .select({ userId: member.userId })
+      .from(member)
+      .where(and(eq(member.organizationId, householdId), eq(member.userId, userId)));
+    if (!target) return null;
+    const before = await calendarItems(tx as unknown as Db, householdId);
+    await handOver(tx, householdId, userId, viewer.userId);
+    const remaining = await tx.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
+    return { before, remaining: remaining.map((m) => m.userId) };
+  });
+  if (!result) return c.json({ error: "Not found" }, 404);
+
+  calendarAccessLost(result.before);
+  // Everyone's screens change: the member list, and what the removed person sees.
+  notify([...result.remaining, userId], { type: "household" });
+  return c.body(null, 204);
+});

@@ -35,7 +35,7 @@ function HouseholdDetail() {
   return (
     <Screen>
       <ErrorText error={me.error} />
-      {household ? <Members household={household} /> : <CreateHousehold />}
+      {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
       {household && household.role !== 'child' ? <Invite household={household} /> : null}
       {me.data ? <CalendarCard /> : null}
       {me.data ? <NotificationsCard /> : null}
@@ -74,10 +74,28 @@ function CreateHousehold() {
   );
 }
 
-function Members({ household }: { household: Household }) {
+function Members({ household, selfId }: { household: Household; selfId: string }) {
   const qc = useQueryClient();
   const canManage = household.role !== 'child';
+  const isOwner = household.role === 'owner';
   const [error, setError] = useState<unknown>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function removeMember(userId: string) {
+    setError(null);
+    setBusy(true);
+    try {
+      await api.removeMember(household.id, userId);
+      setConfirming(null);
+      // Shared things may have changed hands, so refresh everything.
+      await qc.invalidateQueries();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function removePet(id: string) {
     setError(null);
@@ -92,14 +110,42 @@ function Members({ household }: { household: Household }) {
   return (
     <Card>
       <ThemedText type="smallBold">{household.name}</ThemedText>
-      {household.members.map((m) => (
-        <View key={m.userId} style={styles.member}>
-          <ThemedText style={styles.flex}>{m.name}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {ROLE_LABEL[m.role] ?? m.role}
-          </ThemedText>
-        </View>
-      ))}
+      {household.members.map((m) =>
+        confirming === m.userId ? (
+          <View key={m.userId} style={styles.confirm}>
+            <ThemedText type="smallBold">Remove {m.name} from {household.name}?</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {m.name} loses access to the family's lists, recipes, plan and chats. What they shared with the family
+              stays here, and becomes yours. Their private things go with them. You can invite them again later.
+            </ThemedText>
+            <View style={styles.confirmButtons}>
+              <Button kind="secondary" title="Cancel" onPress={() => setConfirming(null)} disabled={busy} />
+              <Button kind="danger" title={`Remove ${m.name}`} onPress={() => removeMember(m.userId)} busy={busy} />
+            </View>
+          </View>
+        ) : (
+          <View key={m.userId} style={styles.member}>
+            <ThemedText style={styles.flex}>{m.name}</ThemedText>
+            {isOwner && m.userId !== selfId ? (
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                style={styles.remove}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${m.name}`}
+                onPress={() => {
+                  setError(null);
+                  setConfirming(m.userId);
+                }}>
+                Remove
+              </ThemedText>
+            ) : null}
+            <ThemedText type="small" themeColor="textSecondary">
+              {ROLE_LABEL[m.role] ?? m.role}
+            </ThemedText>
+          </View>
+        ),
+      )}
       {(household.pets ?? []).map((p) => (
         <View key={p.id} style={styles.member}>
           <ThemedText style={styles.flex}>{p.name}</ThemedText>
@@ -127,7 +173,7 @@ function Members({ household }: { household: Household }) {
 type MemberKind = 'adult' | 'child' | 'pet';
 
 const KIND_HINT: Record<MemberKind, string> = {
-  adult: 'Adults can invite others and manage shared lists.',
+  adult: 'Adults can invite others and manage shared lists. Only the owner can remove people.',
   child: 'Children can see shared lists and add to them, but not delete them.',
   pet: "Pets don't get an account or an invite. They're just part of the family.",
 };
@@ -281,4 +327,6 @@ const styles = StyleSheet.create({
   link: { gap: Spacing.one },
   linkText: { textDecorationLine: 'underline' },
   remove: { marginRight: Spacing.three, textDecorationLine: 'underline' },
+  confirm: { gap: Spacing.two, paddingVertical: Spacing.two },
+  confirmButtons: { flexDirection: 'row', gap: Spacing.two, justifyContent: 'flex-end' },
 });
