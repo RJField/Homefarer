@@ -300,6 +300,8 @@ export const api = {
   addPet: (householdId: string, name: string) =>
     request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
   removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),
+  removeMember: (householdId: string, userId: string) =>
+    request<void>(`/api/household/${householdId}/members/${userId}`, { method: 'DELETE' }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
   list: (id: string) => request<ShoppingList>(`/api/lists/${id}`),
   createList: (body: Partial<CreateShoppingList> & { name: string }) =>

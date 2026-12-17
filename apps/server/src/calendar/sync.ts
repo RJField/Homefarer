@@ -180,6 +180,34 @@ export function familyEventChanged(
   });
 }
 
+/**
+ * After a change to who can see many meals and family events at once (someone
+ * left the household), takes them out of the calendars of people who can't
+ * see them any more. `before` is each item's viewers before the change.
+ */
+export function calendarAccessLost(before: { meals: { id: string; viewers: string[] }[]; events: { id: string; viewers: string[] }[] }): void {
+  background(async (db) => {
+    const mealIds = before.meals.map((m) => m.id);
+    const eventIds = before.events.map((e) => e.id);
+    const [meals, events] = await Promise.all([
+      mealIds.length ? db.select().from(mealPlanEntry).where(inArray(mealPlanEntry.id, mealIds)) : [],
+      eventIds.length ? db.select().from(householdEvent).where(inArray(householdEvent.id, eventIds)) : [],
+    ]);
+    const lost: { userId: string; googleId: string }[] = [];
+    const now = new Map<string, string[]>();
+    for (const m of meals) now.set(m.id, await viewersOf(db, "meal_plan", m));
+    for (const e of events) now.set(e.id, await viewersOf(db, "event", e));
+    for (const m of before.meals) for (const u of m.viewers) if (!now.get(m.id)?.includes(u)) lost.push({ userId: u, googleId: eventId(m.id) });
+    for (const e of before.events) for (const u of e.viewers) if (!now.get(e.id)?.includes(u)) lost.push({ userId: u, googleId: familyEventId(e.id) });
+    if (lost.length === 0) return;
+
+    const links = await db.select().from(calendarLink).where(inArray(calendarLink.userId, [...new Set(lost.map((l) => l.userId))]));
+    for (const link of links) {
+      for (const l of lost) if (l.userId === link.userId) await push(db, link, l.googleId, null);
+    }
+  });
+}
+
 /** Puts a person's visible meals and family events from a week ago to eight weeks ahead into their calendar. */
 export async function backfill(db: Db, link: Link, today: string): Promise<{ meals: number; events: number }> {
   const viewer = await loadViewer(db, link.userId);

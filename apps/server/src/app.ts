@@ -14,6 +14,7 @@ import { checkins } from "./routes/checkins";
 import { lists } from "./routes/lists";
 import { me } from "./routes/me";
 import { events } from "./routes/events";
+import { household } from "./routes/household";
 import { mealPlan } from "./routes/meal-plan";
 import { mealProposals } from "./routes/meal-proposals";
 import { pets } from "./routes/pets";
@@ -41,6 +42,12 @@ app.use(
 );
 
 app.get("/api/health", (c) => c.json({ ok: true }));
+
+// People leave a household only through DELETE /api/household/:id/members/:userId,
+// which hands their shared things over to the family. Better Auth's own
+// removal routes would skip that, so they're closed.
+app.post("/api/auth/organization/remove-member", (c) => c.json({ error: "Not found" }, 404));
+app.post("/api/auth/organization/leave", (c) => c.json({ error: "Not found" }, 404));
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
@@ -95,3 +102,4 @@ app.route("/api/chats", chats);
 app.route("/api/shares", shares);
 app.route("/api/push", push);
 app.route("/api/pets", pets);
+app.route("/api/household", household);
