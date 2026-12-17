@@ -13,6 +13,7 @@ import { conflictsAmong, loadNeeds } from "../dietary";
 import { notify } from "../live";
 import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
+import { exportFamilies } from "../recipes/family";
 import { recipeFromHtml } from "../recipes/schema-org";
 import { AiUnavailable, MAX_RECIPE_TEXT } from "../ai";
 import { currentAi } from "../ai/current";
@@ -91,6 +92,7 @@ export const recipes = new Hono<AppEnv>()
   /**
    * Cookbook export: a zip with one PDF per recipe. Without ids, every recipe
    * the person can see; with ids, just those (any they can't see are skipped).
+   * Each PDF's header shows the recipe's household (or the viewer's) cooking it.
    */
   .get("/export", async (c) => {
     const { db, viewer } = c.var;
@@ -104,8 +106,8 @@ export const recipes = new Hono<AppEnv>()
       : visibleTo(db, viewer, ITEM_TYPE, recipe);
     const rows = await db.select().from(recipe).where(where).orderBy(asc(recipe.title));
     if (rows.length === 0) return c.json({ error: "No recipes to export" }, 404);
-    const full = await Promise.all(rows.map((r) => withIngredients(db, r)));
-    const zip = await cookbookZip(full);
+    const [full, familyOf] = await Promise.all([Promise.all(rows.map((r) => withIngredients(db, r))), exportFamilies(db, viewer)]);
+    const zip = await cookbookZip(full, familyOf);
     const date = new Date().toISOString().slice(0, 10);
     return c.body(zip as Uint8Array<ArrayBuffer>, 200, {
       "Content-Type": "application/zip",

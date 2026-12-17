@@ -63,6 +63,12 @@ async function uploadPdf(user: TestUser, bytes: Uint8Array, name = "recipe.pdf")
 }
 
 describe("PDF import", () => {
+  it("reads back a long title that wraps in our own header", async () => {
+    const title = "Grandma's slow-roasted tomato and garlic soup with crunchy croutons";
+    const res = await uploadPdf(alice, await recipePdf({ ...stew, title }, { householdName: "Field family", cast: [] }));
+    expect(((await res.json()) as { title: string }).title).toBe(title);
+  });
+
   it("reads a recipe PDF with rules when AI is off", async () => {
     const res = await uploadPdf(alice, await recipePdf(stew));
     expect(res.status).toBe(200);
@@ -143,6 +149,15 @@ describe("recipeFromText", () => {
     expect(d.ingredients.map((i) => i.group)).toEqual(["For the cake", "For the cake", "For the topping"]);
     expect(d.steps).toEqual(["Mix the flour with the apples.", "Bake 40 minutes."]);
     expect(d.prepSteps[0]).toMatch(/apples/);
+  });
+
+  it("skips a letter-spaced label above the title", () => {
+    const d = recipeFromText(
+      ["F I E L D FA M I LY · Q U I C K", "Weeknight tomato", "pasta", "Serves 4", "Ingredients", "400 g spaghetti", "Method", "1. Boil."].join("\n"),
+    )!;
+    expect(d.title).toBe("Weeknight tomato pasta");
+    // A title in plain capitals is still a title.
+    expect(recipeFromText(["SUNDAY ROAST", "Ingredients", "1 chicken", "Method", "1. Roast."].join("\n"))!.title).toBe("SUNDAY ROAST");
   });
 
   it("gives up on text without the headings", () => {

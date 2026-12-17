@@ -7,4 +7,6 @@ export * from "./mise-en-place";
 export * from "./tag-suggestions";
 export * from "./avatar";
 export * from "./aisles";
+export * from "./recipe-art";
+export * from "./stencil-motifs";
 export * from "./dietary";
