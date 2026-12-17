@@ -476,3 +476,20 @@ export const dietaryNeed = pgTable("dietary_need", {
   needs: jsonb("needs").$type<DietaryNeeds>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * A household's own words for things it buys, such as "pomelo" or "Oma's
+ * cake", so the spelling check on lists doesn't question them. Everyone in
+ * the household can add and remove them.
+ */
+export const householdWord = pgTable(
+  "household_word",
+  {
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** Lowercase. */
+    word: text("word").notNull(),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.word] })],
+);

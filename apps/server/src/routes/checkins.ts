@@ -1,16 +1,15 @@
-import { formatAmount } from "@homefarer/shared";
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { AiUnavailable } from "../ai";
 import { currentAi } from "../ai/current";
 import type { AppEnv } from "../app";
-import { converseWithAi, type MyItem, type Reply, type Turn } from "../checkin/converse";
+import { applyReply, listNames, otherItems, ownItems, type OwnItem } from "../checkin/apply";
+import { converseWithAi, type Reply, type Turn } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import type { Db } from "../db";
-import { checkin, checkinMessage, listItem, listItemContribution, member, shoppingList, user } from "../db/schema";
-import { addIngredientsToList, recomputeItems } from "../lists/add-ingredients";
+import { checkin, checkinMessage, member, shoppingList, user } from "../db/schema";
 import { notify, type LiveMessage } from "../live";
 
 const weekSchema = z.iso.date().refine((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1, "week must be a Monday");
@@ -28,14 +27,6 @@ async function members(db: Db, householdId: string) {
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
-
-function listNames(names: string[]): string {
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-function describe(items: { text: string; quantity: number | null; unit: string | null }[]): string {
-  return listNames(items.map((i) => [formatAmount(i.quantity, i.unit), i.text].filter(Boolean).join(" ")));
-}
 
 /** The household's list for the week: its most recently used shared list, or a new one. */
 async function weeklyList(db: Db, householdId: string, ownerId: string) {
@@ -83,50 +74,6 @@ async function view(db: Db, c: Checkin) {
 
 function tell(people: { userId: string }[], message: LiveMessage) {
   notify(people.map((p) => p.userId), message);
-}
-
-/**
- * What this person put on the list through this week's check-in and could
- * still change: unticked lines with a part they said in the chat.
- */
-async function myItems(db: Db, c: Checkin, listId: string, userId: string) {
-  const rows = await db
-    .select({
-      contributionId: listItemContribution.id, itemId: listItem.id, text: listItem.text,
-      quantity: listItemContribution.quantity, unit: listItemContribution.unit,
-    })
-    .from(listItemContribution)
-    .innerJoin(listItem, eq(listItem.id, listItemContribution.listItemId))
-    .where(
-      and(
-        eq(listItem.listId, listId), eq(listItem.checked, false), eq(listItemContribution.source, "chat"),
-        eq(listItemContribution.addedBy, userId), gte(listItemContribution.createdAt, c.createdAt),
-      ),
-    )
-    .orderBy(asc(listItemContribution.createdAt));
-  const items: (MyItem & { itemId: string; contributionIds: string[] })[] = [];
-  for (const r of rows) {
-    const same = items.find((i) => i.itemId === r.itemId);
-    if (!same) {
-      items.push({ ref: String(items.length + 1), itemId: r.itemId, text: r.text, quantity: r.quantity, unit: r.unit, contributionIds: [r.contributionId] });
-      continue;
-    }
-    same.contributionIds.push(r.contributionId);
-    // Several parts in the same unit add up; otherwise the amount is left out.
-    if (same.quantity !== null && r.quantity !== null && same.unit === r.unit) same.quantity += r.quantity;
-    else same.quantity = same.unit = null;
-  }
-  return items;
-}
-
-/** The rest of the list, unticked, as a shopper reads it. No names. */
-async function otherItems(db: Db, listId: string, skip: Set<string>) {
-  const rows = await db
-    .select({ id: listItem.id, text: listItem.text, quantity: listItem.quantity, unit: listItem.unit })
-    .from(listItem)
-    .where(and(eq(listItem.listId, listId), eq(listItem.checked, false)))
-    .orderBy(asc(listItem.createdAt));
-  return rows.filter((r) => !skip.has(r.id)).map((r) => describe([r]));
 }
 
 /** This person's messages in the check-in and the app's replies to them, most recent last. */
@@ -213,10 +160,10 @@ export const checkins = new Hono<AppEnv>()
 
     const ai = currentAi();
     let reply: Reply | null = null;
-    let mine: (MyItem & { itemId: string; contributionIds: string[] })[] = [];
+    let mine: OwnItem[] = [];
     if (ai) {
       try {
-        mine = await myItems(db, row, list.id, viewer.userId);
+        mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: row.createdAt, label: null });
         const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
         const history = await conversationWith(db, row.id, viewer.userId);
         reply = await converseWithAi(ai, { history, mine, others, message: body });
@@ -238,39 +185,20 @@ export const checkins = new Hono<AppEnv>()
     const answered = new Set([...before.map((b) => b.authorId), viewer.userId]);
     const waiting = people.filter((p) => !answered.has(p.userId)).map((p) => firstName(p.name));
     const wasWaiting = people.some((p) => p.userId === viewer.userId) && !before.some((b) => b.authorId === viewer.userId);
-
-    const byRef = new Map(mine.map((m) => [m.ref, m]));
-    const changed = reply.change.flatMap((ch) => {
-      const was = byRef.get(ch.ref);
-      return was ? [{ was, now: ch.item }] : [];
-    });
-    const removed = reply.remove.flatMap((ref) => byRef.get(ref) ?? []);
-    const toAdd = [...reply.add, ...changed.map((ch) => ch.now)];
-    const listChanged = toAdd.length > 0 || removed.length > 0;
     const r = reply;
 
-    await db.transaction(async (tx) => {
-      // A change takes this person's part off the line, then adds the new version.
-      const takeOff = [...removed, ...changed.map((ch) => ch.was)];
-      if (takeOff.length > 0) {
-        await tx.delete(listItemContribution).where(inArray(listItemContribution.id, takeOff.flatMap((m) => m.contributionIds)));
-        await recomputeItems(tx, takeOff.map((m) => m.itemId));
-      }
-      await tx.insert(checkinMessage).values({ checkinId: row.id, authorId: viewer.userId, body, added: toAdd });
-      if (toAdd.length > 0) {
-        await addIngredientsToList(tx, {
-          listId: list.id, userId: viewer.userId, source: "chat",
-          batches: [{ ingredients: toAdd.map((i) => ({ name: i.text, quantity: i.quantity, unit: i.unit })), fromServings: 1, toServings: 1, origin: { addedBy: viewer.userId } }],
-        });
+    const listChanged = await db.transaction(async (tx) => {
+      const [said] = await tx.insert(checkinMessage).values({ checkinId: row.id, authorId: viewer.userId, body }).returning({ id: checkinMessage.id });
+      const done = await applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: null });
+      const changed = done.put.length > 0 || done.removed.length > 0;
+      if (done.put.length > 0) {
+        await tx.update(checkinMessage).set({ added: done.put }).where(eq(checkinMessage.id, said!.id));
       }
 
-      const parts: string[] = [];
-      if (r.add.length > 0) parts.push(`Added ${describe(r.add)} to ${list.name}.`);
-      if (changed.length > 0) parts.push(`Changed ${listNames(changed.map((ch) => `${describe([ch.was])} to ${describe([ch.now])}`))}.`);
-      if (removed.length > 0) parts.push(`Took ${describe(removed)} off the list.`);
+      const parts: string[] = done.summary ? [done.summary] : [];
       if (r.say) parts.push(r.say);
       else if (r.nothingNeeded) parts.push("Got it, nothing for you this week.");
-      else if (!listChanged) {
+      else if (!changed) {
         parts.push(
           !usedRules
             ? "Got it."
@@ -279,7 +207,7 @@ export const checkins = new Hono<AppEnv>()
               : `I couldn't tell what to add from that. Without AI I only pick up plain lists, like "oat milk, 2 lemons".`,
         );
       }
-      if (wasWaiting && (listChanged || r.nothingNeeded)) {
+      if (wasWaiting && (changed || r.nothingNeeded)) {
         if (waiting.length > 0) parts.push(`Still waiting to hear from ${listNames(waiting)}.`);
         else parts.push("That's everyone for this week.");
       }
@@ -287,6 +215,7 @@ export const checkins = new Hono<AppEnv>()
       await tx.insert(checkinMessage).values({
         checkinId: row.id, authorId: null, body: parts.join(" "), createdAt: new Date(Date.now() + 1),
       });
+      return changed;
     });
 
     tell(people, { type: "checkin", id: row.id });

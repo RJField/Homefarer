@@ -17,6 +17,7 @@ import { api, type Household } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
 import { keys, persister, useMe } from '@/lib/queries';
 import { turnOffPush } from '@/lib/push';
+import { WordsCard } from '@/components/words-card';
 import { serverUrl } from '@/lib/server';
 import { RequireSession } from '@/lib/session';
 
@@ -40,6 +41,7 @@ function HouseholdDetail() {
       <ErrorText error={me.error} />
       {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
       {household && household.role !== 'child' ? <Invite household={household} /> : null}
+      {household ? <WordsCard /> : null}
       {me.data ? <CalendarCard /> : null}
       {me.data ? <NotificationsCard /> : null}
       {me.data ? <PasskeysCard /> : null}
