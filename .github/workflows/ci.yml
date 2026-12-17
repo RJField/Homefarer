@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: homefarer
+          POSTGRES_PASSWORD: homefarer
+          POSTGRES_DB: homefarer_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U homefarer"
+          --health-interval 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+        env:
+          TEST_DATABASE_URL: postgres://homefarer:homefarer@localhost:5432/homefarer_test
+      - name: Build the web app
+        run: pnpm --filter @homefarer/mobile exec expo export --platform web

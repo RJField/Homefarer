@@ -1,5 +1,53 @@
 # Homefarer
 
-A privacy-first household app for iOS, Android and the web: shared and private shopping lists, recipe import from PDFs and web links, a weekly meal planner, and a weekly family check-in chat.
+A privacy-first household app for iOS, Android and the web: private and shared shopping lists, recipe import from PDFs and web links, a weekly meal planner, and a weekly family check-in chat.
 
-Self-hostable by design. Work in progress.
+Everything is private to its owner until they share it with their household or with picked members. The whole thing can be self-hosted with one command.
+
+**Status:** early development, phase 0 (foundation). See the [architecture and MVP plan](https://claude.ai/artifact/N9wLX6HZhCAiXCXJMFDY9W).
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `apps/mobile` | Expo app (SDK 58, Expo Router) for iOS, Android and web |
+| `apps/server` | API server: Hono, Postgres via Drizzle, Better Auth. Also serves the web app |
+| `packages/shared` | Code both use: sharing rules, unit conversion, request schemas |
+
+## Self-hosting
+
+Needs Docker.
+
+```bash
+cp .env.example .env   # set POSTGRES_PASSWORD and BETTER_AUTH_SECRET
+docker compose up -d
+```
+
+The app is then at http://localhost:3000. Database migrations run on start.
+
+## Development
+
+Needs Node 22+, pnpm 10 and a Postgres database.
+
+```bash
+pnpm install
+cp apps/server/.env.example apps/server/.env   # point DATABASE_URL at your Postgres
+pnpm db:migrate
+pnpm dev:server          # API on http://localhost:3000
+pnpm dev:app             # Expo dev server; press w for web, i for iOS, a for Android
+```
+
+Set `EXPO_PUBLIC_SERVER_URL` when running the app on a phone, so it can reach your computer's server.
+
+Tests:
+
+```bash
+pnpm typecheck
+TEST_DATABASE_URL=postgres://user:pass@localhost:5432/homefarer_test pnpm test   # this database is wiped
+```
+
+After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a migration.
+
+## License
+
+Not chosen yet. The plan is AGPL-3.0 once the repository goes public.
