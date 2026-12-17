@@ -82,11 +82,22 @@ export const recipes = new Hono<AppEnv>()
         id: recipe.id, title: recipe.title, servings: recipe.servings, prepMinutes: recipe.prepMinutes,
         cookMinutes: recipe.cookMinutes, tags: recipe.tags, imageUrl: recipe.imageUrl, ownerId: recipe.ownerId,
         householdId: recipe.householdId, visibility: recipe.visibility, updatedAt: recipe.updatedAt,
+        description: recipe.description,
       })
       .from(recipe)
       .where(visibleTo(db, viewer, ITEM_TYPE, recipe))
       .orderBy(desc(recipe.updatedAt));
-    return c.json(rows);
+    // Ingredient names so the app can search by them. Only for the recipes above, which the viewer can see.
+    const names = rows.length
+      ? await db
+          .select({ recipeId: recipeIngredient.recipeId, name: recipeIngredient.name })
+          .from(recipeIngredient)
+          .where(inArray(recipeIngredient.recipeId, rows.map((r) => r.id)))
+          .orderBy(asc(recipeIngredient.position))
+      : [];
+    const byRecipe = new Map<string, string[]>(rows.map((r) => [r.id, []]));
+    for (const n of names) byRecipe.get(n.recipeId)?.push(n.name);
+    return c.json(rows.map((r) => ({ ...r, ingredients: byRecipe.get(r.id) ?? [] })));
   })
 
   /**

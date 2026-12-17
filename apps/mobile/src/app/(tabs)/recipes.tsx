@@ -1,3 +1,4 @@
+import { matchReasonLabel, searchRecipes } from '@homefarer/shared';
 import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -29,13 +30,8 @@ function Recipes() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return recipes.data ?? [];
-    return (recipes.data ?? []).filter(
-      (r) => r.title.toLowerCase().includes(q) || r.tags.some((t) => t.includes(q)),
-    );
-  }, [recipes.data, query]);
+  const shown = useMemo(() => searchRecipes(recipes.data ?? [], query), [recipes.data, query]);
+  const searching = query.trim().length > 0;
 
   async function exportCookbook(ids?: string[]) {
     setExporting(true);
@@ -96,7 +92,7 @@ function Recipes() {
       ) : null}
 
       {recipes.data?.length ? (
-        <TextField placeholder="Search recipes or tags" value={query} onChangeText={setQuery} />
+        <TextField placeholder="Search by name, ingredient or tag" value={query} onChangeText={setQuery} />
       ) : null}
 
       {recipes.isPending ? <Loading /> : null}
@@ -111,19 +107,35 @@ function Recipes() {
         </Card>
       ) : null}
 
-      {shown.map((r) =>
+      {searching && recipes.data?.length && shown.length === 0 ? (
+        <Card>
+          <ThemedText type="smallBold">Nothing matches “{query.trim()}”</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Search looks through recipe names, ingredients, tags and descriptions. Try a single ingredient, like
+            “garlic”, or check the spelling.
+          </ThemedText>
+          <Button kind="secondary" title="Clear search" onPress={() => setQuery('')} />
+        </Card>
+      ) : null}
+
+      {shown.map(({ recipe: r, reasons }) =>
         selecting ? (
           <Pressable
             key={r.id}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: picked.includes(r.id) }}
             onPress={() => setPicked(picked.includes(r.id) ? picked.filter((p) => p !== r.id) : [...picked, r.id])}>
-            <RecipeRow recipe={r} picked={picked.includes(r.id)} mine={r.ownerId === me.data?.user.id} />
+            <RecipeRow
+              recipe={r}
+              picked={picked.includes(r.id)}
+              mine={r.ownerId === me.data?.user.id}
+              why={matchReasonLabel(reasons)}
+            />
           </Pressable>
         ) : (
           <Link key={r.id} href={{ pathname: '/recipes/[id]', params: { id: r.id } }} asChild>
             <Pressable>
-              <RecipeRow recipe={r} mine={r.ownerId === me.data?.user.id} />
+              <RecipeRow recipe={r} mine={r.ownerId === me.data?.user.id} why={matchReasonLabel(reasons)} />
             </Pressable>
           </Link>
         ),
@@ -132,7 +144,18 @@ function Recipes() {
   );
 }
 
-function RecipeRow({ recipe, picked, mine }: { recipe: RecipeSummary; picked?: boolean; mine: boolean }) {
+function RecipeRow({
+  recipe,
+  picked,
+  mine,
+  why,
+}: {
+  recipe: RecipeSummary;
+  picked?: boolean;
+  mine: boolean;
+  /** Why it turned up in a search, such as "contains olive oil". */
+  why?: string | null;
+}) {
   const theme = useTheme();
   const time = minutesLabel(recipe);
   const facts = [time, `serves ${recipe.servings}`, mine ? null : 'shared with you'].filter(Boolean).join(' · ');
@@ -148,6 +171,11 @@ function RecipeRow({ recipe, picked, mine }: { recipe: RecipeSummary; picked?: b
         <ThemedText type="small" themeColor="textSecondary">
           {facts}
         </ThemedText>
+        {why ? (
+          <ThemedText type="small" themeColor="tint" numberOfLines={2}>
+            {why}
+          </ThemedText>
+        ) : null}
         {recipe.tags.length ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {recipe.tags.slice(0, 4).join(', ')}
