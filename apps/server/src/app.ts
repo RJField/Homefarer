@@ -19,6 +19,7 @@ import { mealProposals } from "./routes/meal-proposals";
 import { pets } from "./routes/pets";
 import { push } from "./routes/push";
 import { recipes } from "./routes/recipes";
+import { sharePage } from "./routes/share-page";
 import { publicShares, shares } from "./routes/shares";
 
 export type AppEnv = {
@@ -49,6 +50,8 @@ app.get("/api/public/sign-in-options", (c) => c.json(signInOptions));
 
 // Read-only share links work without signing in (see routes/shares.ts).
 app.route("/api/public/shares", publicShares);
+// The page a share link opens, with link-preview tags (see routes/share-page.ts).
+app.route("/s", sharePage);
 
 // Everything below needs a signed-in user.
 app.use("/api/*", async (c, next) => {

@@ -42,10 +42,28 @@ export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: strin
     },
   });
 
+  /**
+   * Hands the link on. On iOS it goes as a URL, not as text, so the share
+   * sheet and Messages fetch the page and show its preview card: the title,
+   * the Homefarer icon and the address (see the server's routes/share-page.ts).
+   * Web uses the system share sheet where there is one (Safari on iPhone),
+   * otherwise copies.
+   */
   async function pass(url: string) {
     if (Platform.OS === 'web') {
+      if (typeof navigator.share === 'function' && navigator.canShare?.({ url }) !== false) {
+        try {
+          await navigator.share({ url });
+          return;
+        } catch (e) {
+          // Closing the sheet isn't an error; anything else falls back to copying.
+          if (e instanceof DOMException && e.name === 'AbortError') return;
+        }
+      }
       await navigator.clipboard.writeText(url);
       setCopied(true);
+    } else if (Platform.OS === 'ios') {
+      await Share.share({ url });
     } else {
       await Share.share({ message: url });
     }
@@ -69,7 +87,7 @@ export function ShareLinkCard({ type, id }: { type: 'recipe' | 'list'; id: strin
           <ThemedText type="small" selectable>
             {made}
           </ThemedText>
-          <Button title={Platform.OS === 'web' ? (copied ? 'Copied' : 'Copy link') : 'Send link'} onPress={() => pass(made)} />
+          <Button title={copied ? 'Copied' : Platform.OS === 'web' && typeof navigator.share !== 'function' ? 'Copy link' : 'Send link'} onPress={() => pass(made)} />
           <ThemedText type="small" themeColor="textSecondary">
             This is the only time the link is shown. Make a new one if you lose it.
           </ThemedText>
