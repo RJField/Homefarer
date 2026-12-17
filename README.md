@@ -39,6 +39,18 @@ Someone can also choose to see and change their own Google events in their week 
 
 Google tokens are stored encrypted with `BETTER_AUTH_SECRET`.
 
+### Passkeys
+
+Passkeys work in the web app with no setup. They are tied to the host name in `PUBLIC_URL`, so pick that before people add passkeys: moving to another domain means everyone adds a new one. Homefarer keeps only the public half of each passkey. The phone apps will get passkeys in a later update.
+
+### Sign in with Apple (optional)
+
+1. In the Apple Developer portal, create a Services ID for the web (this is `APPLE_CLIENT_ID`) and add `<PUBLIC_URL>/api/auth/callback/apple` as its return URL.
+2. Create a "Sign in with Apple" key and download the `.p8` file.
+3. Set `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the contents of the `.p8` file; `\n` for line breaks is fine). Set `APPLE_APP_BUNDLE_ID` too if the iOS app should accept Apple sign-in.
+
+Homefarer signs the short-lived client secret Apple asks for itself, so there is nothing to renew by hand.
+
 ### AI (optional)
 
 AI is off by default. Recipe import then reads web pages that publish recipe data, and PDFs with "Ingredients" and "Method" headings, using rules, and builds the mise en place from the ingredients.

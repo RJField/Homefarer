@@ -1,5 +1,6 @@
 import { expoClient } from '@better-auth/expo/client';
 import { householdAc, householdRoles } from '@homefarer/shared/household-roles';
+import { passkeyClient } from '@better-auth/passkey/client';
 import { organizationClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
 import * as SecureStore from 'expo-secure-store';
@@ -15,12 +16,14 @@ const organization = organizationClient({ ac: householdAc, roles: householdRoles
  */
 export const authClient =
   Platform.OS === 'web'
-    ? createAuthClient({ baseURL: serverUrl(), plugins: [organization] })
+    ? createAuthClient({ baseURL: serverUrl(), plugins: [organization, passkeyClient()] })
     : createAuthClient({
         baseURL: serverUrl(),
         plugins: [
           expoClient({ scheme: 'homefarer', storagePrefix: 'homefarer', storage: SecureStore }),
           organization,
+          // Passkeys are offered on the web for now; the phone apps need a native module first.
+          passkeyClient(),
         ],
       });
 
@@ -29,4 +32,23 @@ export function sessionCookie(): string {
   if (Platform.OS === 'web') return '';
   const client = authClient as unknown as { getCookie?: () => string };
   return client.getCookie?.() ?? '';
+}
+
+/** Passkeys work where the browser supports WebAuthn. */
+export function passkeysSupported(): boolean {
+  return Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.PublicKeyCredential !== 'undefined';
+}
+
+export interface SignInOptions {
+  password: boolean;
+  passkey: boolean;
+  google: boolean;
+  apple: boolean;
+}
+
+/** Which ways in this server offers. Asked without signing in. */
+export async function signInOptions(): Promise<SignInOptions> {
+  const res = await fetch(`${serverUrl()}/api/public/sign-in-options`, { credentials: 'omit' });
+  if (!res.ok) return { password: true, passkey: false, google: false, apple: false };
+  return (await res.json()) as SignInOptions;
 }
