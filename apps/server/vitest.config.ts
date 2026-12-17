@@ -6,6 +6,10 @@ export default defineConfig({
   test: {
     globalSetup: ["./test/global-setup.ts"],
     fileParallelism: false,
+    // The files already run one at a time against one database, so let them
+    // share a module cache instead of re-importing the whole server for each
+    // file. That import was most of the test time (about 2s a file in CI).
+    isolate: false,
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgres://homefarer:homefarer@localhost:5432/homefarer_test",
       BETTER_AUTH_SECRET: "test-secret-that-is-at-least-32-characters-long",
