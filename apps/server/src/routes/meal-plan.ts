@@ -10,6 +10,7 @@ import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
 import { addIngredientsToList, type IngredientBatch } from "../lists/add-ingredients";
+import { addMealToList, removeMealFromList } from "../lists/meal-groceries";
 import { notify } from "../live";
 import { mealChanged } from "../calendar/sync";
 
@@ -91,9 +92,11 @@ export async function addMeal(db: Db, viewer: AppEnv["Variables"]["viewer"], inp
       ownerId: viewer.userId, householdId, visibility: householdId ? "household" : "private",
     })
     .returning();
-  await announce(db, row!);
-  mealChanged(row!);
-  return row!;
+  // Planning a meal puts what it needs on the grocery list straight away.
+  const listed = await addMealToList(db, viewer, row!);
+  await announce(db, listed);
+  mealChanged(listed);
+  return listed;
 }
 
 export const mealPlan = new Hono<AppEnv>()
@@ -129,7 +132,11 @@ export const mealPlan = new Hono<AppEnv>()
     if (!access.edit) return c.json({ error: "Not allowed" }, 403);
     const input = await parse(updateMealSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    const [row] = await db.update(mealPlanEntry).set(input).where(eq(mealPlanEntry.id, entry.id)).returning();
+    let [row] = await db.update(mealPlanEntry).set(input).where(eq(mealPlanEntry.id, entry.id)).returning();
+    if (input.servings !== undefined && input.servings !== entry.servings && entry.listedAt) {
+      // Cooking for more or fewer: swap the old amounts on the grocery list for new ones.
+      row = await addMealToList(db, viewer, await removeMealFromList(db, row!));
+    }
     await announce(db, row!);
     mealChanged(row!, { before: entry });
     return c.json((await present(db, viewer, [row!]))[0]);
@@ -141,6 +148,8 @@ export const mealPlan = new Hono<AppEnv>()
     const access = entry && (await loadAccess(db, viewer, ITEM_TYPE, entry));
     if (!entry || !access?.view) return c.json({ error: "Not found" }, 404);
     if (!access.edit) return c.json({ error: "Not allowed" }, 403);
+    // What only this meal needed comes off the grocery list again.
+    await removeMealFromList(db, entry);
     await db.delete(mealPlanEntry).where(eq(mealPlanEntry.id, entry.id));
     await announce(db, entry);
     mealChanged(entry, { removed: true });

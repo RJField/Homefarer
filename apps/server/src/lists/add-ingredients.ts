@@ -142,6 +142,7 @@ export async function addIngredientsToList(
 
   let added = 0;
   let merged = 0;
+  const topped = new Set<string>();
   for (const line of combine(opts.batches)) {
     const same = onList.filter((e) => e.key === line.key);
     const amount = line.amount;
@@ -168,6 +169,7 @@ export async function addIngredientsToList(
       await tx.update(listItem).set({ quantity: total.quantity, unit: total.unit }).where(eq(listItem.id, target.row.id));
       keepTyped(target.row);
       record(target.row.id, line.parts);
+      topped.add(target.row.id);
       merged++;
     } else {
       const [row] = await tx
@@ -182,6 +184,44 @@ export async function addIngredientsToList(
     }
   }
   if (contributions.length > 0) await tx.insert(listItemContribution).values(contributions);
+  // Totals come from every part, so half an onion planned on two days is one onion.
+  await recomputeItems(tx, [...topped]);
   await tx.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, opts.listId));
   return { added, merged };
+}
+
+/**
+ * Sets each line's amount to the total of the parts that put it on the list,
+ * rounding whole things up only once. A line with no parts left (its meals were
+ * taken off the plan) is removed. Lines already ticked are left as they are.
+ */
+export async function recomputeItems(tx: Tx, itemIds: string[]): Promise<void> {
+  if (itemIds.length === 0) return;
+  const items = await tx
+    .select()
+    .from(listItem)
+    .where(and(inArray(listItem.id, itemIds), eq(listItem.checked, false)));
+  const parts = await tx.select().from(listItemContribution).where(inArray(listItemContribution.listItemId, itemIds));
+  for (const item of items) {
+    const mine = parts.filter((p) => p.listItemId === item.id);
+    if (mine.length === 0) {
+      await tx.delete(listItem).where(eq(listItem.id, item.id));
+      continue;
+    }
+    const amounts = mine.flatMap((p) =>
+      p.quantity !== null && p.unit !== null && p.unit in UNITS ? [{ quantity: p.quantity, unit: p.unit as Unit }] : [],
+    );
+    const lead = amounts.find((a) => item.unit !== null && item.unit in UNITS && sameDimension(a, { quantity: 0, unit: item.unit as Unit })) ?? amounts[0];
+    let total: Amount | null = null;
+    for (const a of amounts) {
+      if (!lead || !sameDimension(a, lead)) continue;
+      total = total ? addAmounts(total, a) : a;
+    }
+    if (total?.unit === "piece") total = { ...total, quantity: Math.ceil(total.quantity - 1e-9) };
+    if (total?.quantity === item.quantity && total?.unit === item.unit) continue;
+    await tx
+      .update(listItem)
+      .set({ quantity: total?.quantity ?? null, unit: total?.unit ?? null })
+      .where(eq(listItem.id, item.id));
+  }
 }

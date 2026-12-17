@@ -444,11 +444,6 @@ export const api = {
   cancelMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/cancel`, { method: 'POST' }),
   updateMeal: (id: string, body: UpdateMeal) => request<Meal>(`/api/meal-plan/${id}`, { method: 'PATCH', body }),
   removeMeal: (id: string) => request<void>(`/api/meal-plan/${id}`, { method: 'DELETE' }),
-  mealPlanToList: (body: { from: string; to: string; listId: string }) =>
-    request<{ meals: number; added: number; merged: number; notShared: number; noRecipe: number }>('/api/meal-plan/to-list', {
-      method: 'POST',
-      body,
-    }),
   recipeToList: (id: string, body: { listId: string; servings: number; skip: number[] }) =>
     request<{ added: number; merged: number }>(`/api/recipes/${id}/to-list`, { method: 'POST', body }),
   /** Address of the cookbook zip: all recipes, or the ones picked. */

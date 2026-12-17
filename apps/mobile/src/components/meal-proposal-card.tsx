@@ -23,7 +23,7 @@ export function MealProposalCard({ proposal: p, chatId }: { proposal: MealPropos
   const vote = useMutation({ mutationFn: (choice: MealVote | null) => api.voteMeal(p.id, choice), onSettled: refresh });
   const accept = useMutation({
     mutationFn: () => api.acceptMeal(p.id),
-    onSettled: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: keys.plan })]),
+    onSettled: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]),
   });
   const cancel = useMutation({ mutationFn: () => api.cancelMeal(p.id), onSettled: refresh });
   const count = (c: MealVote) => p.votes.filter((v) => v.choice === c).length;
