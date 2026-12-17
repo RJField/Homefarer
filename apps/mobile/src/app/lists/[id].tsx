@@ -358,7 +358,7 @@ function DeleteList({ listId }: { listId: string }) {
           title="Delete"
           busy={remove.isPending}
           style={styles.flex}
-          onPress={() => remove.mutate(listId, { onSuccess: () => router.replace('/') })}
+          onPress={() => remove.mutate(listId, { onSuccess: () => router.replace('/lists') })}
         />
       </View>
     </Card>

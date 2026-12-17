@@ -19,6 +19,10 @@ export default function TabsLayout() {
       }}>
       <Tabs.Screen
         name="index"
+        options={{ title: 'Home', headerShown: false, tabBarIcon: icon({ ios: 'sun.max', android: 'today', web: 'today' }) }}
+      />
+      <Tabs.Screen
+        name="lists"
         options={{ title: 'Shopping lists', tabBarLabel: 'Lists', tabBarIcon: icon({ ios: 'checklist', android: 'checklist', web: 'checklist' }) }}
       />
       <Tabs.Screen

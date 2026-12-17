@@ -50,6 +50,8 @@ export function useLiveUpdates(enabled: boolean) {
         if (message.type === 'chat') {
           qc.invalidateQueries({ queryKey: keys.chats, exact: true });
           qc.invalidateQueries({ queryKey: keys.chat(message.id) });
+          // Votes and decisions on meal suggestions arrive as household chat updates.
+          qc.invalidateQueries({ queryKey: keys.proposals });
           return;
         }
         if (message.type === 'checkin') {
