@@ -39,6 +39,7 @@ type Trip = {
   otherLists: number;
   total: number;
   done: number;
+  lastTicked: { text: string; at: string; byShopper: boolean } | null;
   endedAt: string | null;
 };
 type Thread = {
@@ -81,7 +82,7 @@ describe("shopping trips", () => {
   let secret: { id: string; items: string[] };
   let trip: Trip;
 
-  it("starts a trip with a chat for the whole household and tells the others", async () => {
+  it("starts a trip in the household chat and tells the others", async () => {
     weekly = await list(sam, "Weekly shop", "household", ["Lemons", "Oat milk", "Sourdough loaf"]);
     secret = await list(robin, "Robin's own", "private", ["Birthday card for Sam"]);
     // Sam turned trip notifications off; Alex didn't.
@@ -101,13 +102,15 @@ describe("shopping trips", () => {
     expect(sent[0]!.message).toMatchObject({ title: "Robin is going shopping", url: `/chats/${trip.chatId}` });
 
     const chat = await json<Thread>(sam.request(`/api/chats/${trip.chatId}`));
-    expect(chat.title).toBe("Robin is shopping");
+    // No new chat per trip: it's the household chat, which everyone reads.
+    expect(chat.kind).toBe("household");
     expect(chat.members.map((m) => m.userId).sort()).toEqual([robin.id, sam.id, alex.id].sort());
+    const intro = chat.messages.find((m) => m.attachment?.type === "shopping_trip")!;
     // The intro names only lists everyone can see.
-    expect(chat.messages[0]!.body).toContain("Weekly shop");
-    expect(chat.messages[0]!.body).not.toContain("Robin's own");
+    expect(intro.body).toContain("Weekly shop");
+    expect(intro.body).not.toContain("Robin's own");
     // Sam sees the trip, without Robin's private list.
-    const seen = chat.messages[0]!.attachment!.trip!;
+    const seen = intro.attachment!.trip!;
     expect(seen.lists.map((l) => l.name)).toEqual(["Weekly shop"]);
     expect(seen.otherLists).toBe(1);
   });
@@ -130,29 +133,29 @@ describe("shopping trips", () => {
     expect(res.status).toBe(404);
   });
 
-  it("posts each tick on a shared list in the chat, from whoever ticked it, and takes it back on untick", async () => {
+  it("shows ticks on the trip's card instead of posting a message for each", async () => {
+    const before = (await json<Thread>(alex.request(`/api/chats/${trip.chatId}`))).messages.length;
     expect((await tick(robin, weekly.id, weekly.items[0]!)).status).toBe(200);
     expect((await tick(sam, weekly.id, weekly.items[2]!)).status).toBe(200);
-    // Replayed from an offline queue: still one post.
+    // Replayed from an offline queue: nothing changes.
     await tick(sam, weekly.id, weekly.items[2]!);
-    // Robin's private list stays off the chat.
+    // Robin's private list stays off the card for everyone else.
     await tick(robin, secret.id, secret.items[0]!);
 
     let chat = await json<Thread>(alex.request(`/api/chats/${trip.chatId}`));
-    const ticks = chat.messages.filter((m) => m.attachment?.type === "shopping_tick");
-    expect(ticks.map((m) => [m.authorId, m.body])).toEqual([
-      [robin.id, "✓ Lemons · Weekly shop"],
-      [sam.id, "✓ Sourdough loaf · Weekly shop"],
-    ]);
-    // Ticks don't count as unread; the intro does.
-    expect(chat.unread).toBe(1);
+    expect(chat.messages.length).toBe(before);
+    const card = chat.messages.find((m) => m.attachment?.type === "shopping_trip")!.attachment!.trip!;
+    expect(card).toMatchObject({ done: 2, total: 3, lastTicked: { text: "Sourdough loaf", byShopper: false } });
 
     const item = await json<{ items: { id: string; checkedBy: string | null; checkedAt: string | null }[] }>(robin.request(`/api/lists/${weekly.id}`));
     expect(item.items.find((i) => i.id === weekly.items[2])).toMatchObject({ checkedBy: sam.id });
 
     await tick(sam, weekly.id, weekly.items[2]!, false);
     chat = await json<Thread>(alex.request(`/api/chats/${trip.chatId}`));
-    expect(chat.messages.filter((m) => m.attachment?.type === "shopping_tick").map((m) => m.body)).toEqual(["✓ Lemons · Weekly shop"]);
+    expect(chat.messages.find((m) => m.attachment?.type === "shopping_trip")!.attachment!.trip).toMatchObject({
+      done: 1,
+      lastTicked: { text: "Lemons", byShopper: true },
+    });
     const after = await json<{ items: { id: string; checkedBy: string | null }[] }>(robin.request(`/api/lists/${weekly.id}`));
     expect(after.items.find((i) => i.id === weekly.items[2])!.checkedBy).toBeNull();
   });
@@ -165,7 +168,6 @@ describe("shopping trips", () => {
     expect(done).toMatchObject({ done: 2, total: 4 });
 
     const chat = await json<Thread>(sam.request(`/api/chats/${trip.chatId}`));
-    expect(chat.title).toBe("Robin's shop");
     const last = chat.messages.at(-1)!.body;
     expect(last).toBe("Done shopping: got 2 of 4. Still to get: Oat milk and Sourdough loaf.");
     expect(last).not.toContain("Birthday");
