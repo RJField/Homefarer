@@ -1,9 +1,10 @@
-import { familySceneArt, householdCast, namesLabel } from '@homefarer/shared';
+import { familySceneArt, householdCast, namesLabel, type RecipeTint } from '@homefarer/shared';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg from 'react-native-svg';
 
 import { Shape } from '@/components/avatar';
+import type { Palette } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Household } from '@/lib/api';
 
@@ -27,10 +28,11 @@ export function FamilyScene({
   const [width, setWidth] = useState(0);
   const cast = useMemo(() => householdCast(household.members, household.pets), [household.members, household.pets]);
   const castKey = JSON.stringify(cast);
+  const tint = useMemo(() => sceneTint(theme), [theme]);
   const art = useMemo(
-    () => (width > 0 ? familySceneArt({ width, height, cast, seed: household.id }) : null),
+    () => (width > 0 ? familySceneArt({ width, height, cast, seed: household.id, tint }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [width, height, castKey, household.id],
+    [width, height, castKey, household.id, tint],
   );
 
   function onLayout(e: LayoutChangeEvent) {
@@ -47,7 +49,7 @@ export function FamilyScene({
       accessibilityLabel={`${household.name}: ${everyone}. Opens the household.`}
       style={({ pressed }) => [
         styles.frame,
-        { height, borderColor: theme.border, backgroundColor: art?.tint.background ?? theme.backgroundElement },
+        { height, borderColor: theme.border, backgroundColor: tint.background },
         pressed ? styles.pressed : null,
         style,
       ]}>
@@ -62,6 +64,31 @@ export function FamilyScene({
       ) : null}
     </Pressable>
   );
+}
+
+/**
+ * The scene's colors from the theme, so it sits on the page like any other
+ * card in light and dark mode: the card color for the band, a faint wash of
+ * the theme's secondary color for the sprinkled hearts, the selected color
+ * for the ground, and a soft outline round everyone so dark hair and fur
+ * stay visible in dark mode (and white fur in light mode).
+ */
+export function sceneTint(theme: Palette): RecipeTint {
+  return {
+    background: theme.backgroundElement,
+    stencil: mix(theme.backgroundElement, theme.secondary, 0.2),
+    ink: theme.textSecondary,
+    ground: theme.backgroundSelected,
+    outline: mix(theme.backgroundElement, theme.text, 0.22),
+  };
+}
+
+/** `a` with `amount` (0 to 1) of `b` mixed in. Both are #RRGGBB. */
+function mix(a: string, b: string, amount: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2]
+    .map((i) => Math.round(channel(a, i) * (1 - amount) + channel(b, i) * amount).toString(16).padStart(2, '0'))
+    .join('')}`;
 }
 
 const styles = StyleSheet.create({

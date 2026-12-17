@@ -24,6 +24,11 @@ export interface RecipeTint {
   ink: string;
   /** The strip the family stands on. */
   ground: string;
+  /**
+   * A soft outline around each figure, like a sticker, so dark hair on a dark
+   * band (or a white dog on a pale one) still stands out. None when left out.
+   */
+  outline?: string;
 }
 
 export const RECIPE_TINTS = {
@@ -276,6 +281,27 @@ function hangout(
 
 const HEART = "M0 3C-6 -2 -5 -8 0 -5C5 -8 6 -2 0 3Z";
 
+/** How far the outline reaches past a figure, in avatar units (a figure is 120 across). */
+const OUTLINE = 3.5;
+
+/** Every shape grown by `w` and filled with `color`: drawn under a figure, it outlines it. */
+export function outlineShapes(nodes: AvatarNode[], color: string, w = OUTLINE): AvatarNode[] {
+  return nodes.map((n): AvatarNode => {
+    switch (n.tag) {
+      case "g":
+        return { ...n, children: outlineShapes(n.children, color, w) };
+      case "path":
+        return { tag: "path", d: n.d, fill: n.fill === "none" ? "none" : color, stroke: color, strokeWidth: (n.stroke ? (n.strokeWidth ?? 1) : 0) + w * 2 };
+      case "circle":
+        return { tag: "circle", cx: n.cx, cy: n.cy, r: n.r + w, fill: color };
+      case "rect":
+        return { tag: "rect", x: n.x - w, y: n.y - w, width: n.width + w * 2, height: n.height + w * 2, rx: n.rx + w, fill: color };
+      case "ellipse":
+        return { tag: "ellipse", cx: n.cx, cy: n.cy, rx: n.rx + w, ry: n.ry + w, fill: color };
+    }
+  });
+}
+
 export interface SceneBox {
   x: number;
   y: number;
@@ -321,7 +347,7 @@ export function sceneShapes(
       nodes.push({
         tag: "g",
         transform: `translate(${round(centre - 60 * s)} ${round(ground - 94 * s)}) scale(${round(s, 4)})`,
-        children: propShapes(slot.prop, tint),
+        children: withOutline(propShapes(slot.prop, tint), tint),
       });
     } else {
       const { member, mood, pose, flip } = slot.actor;
@@ -329,7 +355,7 @@ export function sceneShapes(
       nodes.push({
         tag: "g",
         transform: `translate(${round(centre - 60 * k)} ${round(ground - 116 * k)}) scale(${round(k, 4)})`,
-        children: avatarShapes(member.avatar, { mood, pose, flip }),
+        children: withOutline(avatarShapes(member.avatar, { mood, pose, flip }), tint),
       });
       names.push(member.name);
       centres.push(centre);
@@ -404,6 +430,10 @@ export function namesLabel(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+function withOutline(nodes: AvatarNode[], tint: RecipeTint): AvatarNode[] {
+  return tint.outline ? [...outlineShapes(nodes, tint.outline), ...nodes] : nodes;
+}
+
 function round(n: number, places = 2): number {
   const f = 10 ** places;
   return Math.round(n * f) / f;
@@ -415,10 +445,17 @@ function round(n: number, places = 2): number {
 /**
  * The household hanging out together, on a soft band sprinkled with tiny
  * hearts: the framed scene at the top of Home. The tint follows the
- * household id, so it stays the same.
+ * household id, so it stays the same, unless the caller passes its own colors
+ * (the app does, so the band matches the theme and light or dark mode).
  */
-export function familySceneArt(input: { width: number; height: number; cast: CastMember[]; seed: string; tint?: RecipeTintName }): RecipeHeaderArt {
-  const tint = RECIPE_TINTS[input.tint ?? recipeTint(input.seed)];
+export function familySceneArt(input: {
+  width: number;
+  height: number;
+  cast: CastMember[];
+  seed: string;
+  tint?: RecipeTintName | RecipeTint;
+}): RecipeHeaderArt {
+  const tint = typeof input.tint === "object" ? input.tint : RECIPE_TINTS[input.tint ?? recipeTint(input.seed)];
   const ground = 10;
   const nodes: AvatarNode[] = [rect(0, 0, input.width, input.height, 0, tint.background)];
   // A sparse sprinkle of hearts and dots, like wallpaper.
