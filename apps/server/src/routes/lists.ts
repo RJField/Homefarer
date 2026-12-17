@@ -1,13 +1,14 @@
 import {
   createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema,
 } from "@homefarer/shared";
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
+import { tripItemTicked } from "./trips";
 
 const ITEM_TYPE = "shopping_list";
 
@@ -69,8 +70,8 @@ async function itemSources(
     )
     .leftJoin(user, eq(user.id, listItemContribution.addedBy))
     .where(inArray(listItemContribution.listItemId, itemIds))
-    // Meals added to the list together share a time: show them by day, so the order is the same every time.
-    .orderBy(asc(listItemContribution.createdAt), asc(mealPlanEntry.day), asc(listItemContribution.id));
+    // Meals added to the list together share a time: then in the order of the plan.
+    .orderBy(asc(listItemContribution.createdAt), sql`${mealPlanEntry.day} asc nulls first`, asc(mealPlanEntry.slot), asc(listItemContribution.id));
   for (const r of rows) {
     const seen = r.recipeId !== null || r.mealId !== null;
     const list = byItem.get(r.itemId) ?? [];
@@ -239,12 +240,17 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = await parse(updateListItemSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
+    const where = and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id));
+    const before = await db.query.listItem.findFirst({ where });
+    if (!before) return c.json({ error: "Not found" }, 404);
+    const ticked = input.checked !== undefined && input.checked !== before.checked;
     const [row] = await db
       .update(listItem)
-      .set(input)
-      .where(and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id)))
+      .set(ticked ? { ...input, checkedBy: input.checked ? viewer.userId : null, checkedAt: input.checked ? new Date() : null } : input)
+      .where(where)
       .returning();
     if (!row) return c.json({ error: "Not found" }, 404);
+    if (ticked) await tripItemTicked(db, viewer, list, row);
     await announce(db, list);
     return c.json(row);
   })

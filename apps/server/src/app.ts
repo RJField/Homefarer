@@ -21,6 +21,7 @@ import { pets } from "./routes/pets";
 import { push } from "./routes/push";
 import { recipes } from "./routes/recipes";
 import { sharePage } from "./routes/share-page";
+import { trips } from "./routes/trips";
 import { publicShares, shares } from "./routes/shares";
 
 export type AppEnv = {
@@ -106,3 +107,4 @@ app.route("/api/shares", shares);
 app.route("/api/push", push);
 app.route("/api/pets", pets);
 app.route("/api/household", household);
+app.route("/api/trips", trips);

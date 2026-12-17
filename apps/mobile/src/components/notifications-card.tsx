@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText } from '@/components/ui';
@@ -9,6 +9,7 @@ import { currentSubscription, pushSupported, turnOffPush, turnOnPush } from '@/l
 
 const devicesKey = ['push-devices'];
 const hereKey = ['push-here'];
+const settingsKey = ['push-settings'];
 
 /** Turn notifications on or off for this device, and see the other devices that have them. */
 export function NotificationsCard() {
@@ -22,6 +23,12 @@ export function NotificationsCard() {
   const remove = useMutation({ mutationFn: api.removePushDevice, onSettled: refresh });
   const test = useMutation({ mutationFn: api.testPush });
   const isOn = Boolean(here.data);
+  const settings = useQuery({ queryKey: settingsKey, enabled: supported, queryFn: api.notificationSettings });
+  const setSettings = useMutation({
+    mutationFn: api.setNotificationSettings,
+    onMutate: (next) => qc.setQueryData(settingsKey, next),
+    onSettled: () => qc.invalidateQueries({ queryKey: settingsKey }),
+  });
 
   return (
     <Card>
@@ -34,7 +41,7 @@ export function NotificationsCard() {
       ) : (
         <>
           <ThemedText type="small" themeColor="textSecondary">
-            Hear about new chat messages on this device. Notifications say who wrote, never what they wrote.
+            Hear about new chat messages, and when someone goes shopping, on this device. Notifications say who wrote, never what they wrote.
           </ThemedText>
           {devices.data?.map((d) => (
             <View key={d.id} style={styles.row}>
@@ -50,12 +57,22 @@ export function NotificationsCard() {
           ) : (
             <Button kind="secondary" title="Turn on for this device" onPress={() => on.mutate()} busy={on.isPending} />
           )}
+          {devices.data?.length ? (
+            <View style={styles.row}>
+              <ThemedText style={styles.flex}>When someone goes shopping</ThemedText>
+              <Switch
+                accessibilityLabel="Notify me when someone goes shopping"
+                value={settings.data?.shoppingTrips ?? true}
+                onValueChange={(shoppingTrips) => setSettings.mutate({ shoppingTrips })}
+              />
+            </View>
+          ) : null}
           {test.isSuccess ? (
             <ThemedText type="small" themeColor="textSecondary">
               Test sent. It should appear in a moment.
             </ThemedText>
           ) : null}
-          <ErrorText error={on.error ?? off.error ?? remove.error ?? test.error ?? devices.error} />
+          <ErrorText error={on.error ?? off.error ?? remove.error ?? test.error ?? setSettings.error ?? devices.error} />
         </>
       )}
     </Card>

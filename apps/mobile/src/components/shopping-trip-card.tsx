@@ -1,0 +1,67 @@
+import { Link } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import type { ShoppingTrip } from '@/lib/api';
+
+/** A thin bar for "7 of 18". */
+export function ProgressBar({ done, total }: { done: number; total: number }) {
+  const theme = useTheme();
+  const share = total ? Math.min(1, done / total) : 0;
+  return (
+    <View
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: total, now: done }}
+      style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
+      <View style={[styles.fill, { width: `${share * 100}%`, backgroundColor: theme.tint }]} />
+    </View>
+  );
+}
+
+/** "Weekly shop and Sam's list, and 1 more" */
+export function tripListNames(trip: Pick<ShoppingTrip, 'lists' | 'otherLists'>): string {
+  const names = trip.lists.map((l) => l.name);
+  if (trip.otherLists) names.push(`${trip.otherLists} more ${trip.otherLists === 1 ? 'list' : 'lists'}`);
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** The card a shopping trip shows in its chat: who, which lists, how far along, and a way in. */
+export function ShoppingTripCard({ trip, myId }: { trip: ShoppingTrip; myId: string | undefined }) {
+  const mine = trip.shopper.userId === myId;
+  const over = trip.endedAt !== null;
+  return (
+    <ThemedView type="backgroundElement" style={styles.card}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {over ? 'Shopping trip, finished' : mine ? "You're shopping" : `${trip.shopper.name} is shopping`}
+      </ThemedText>
+      <ThemedText type="smallBold">{tripListNames(trip) || 'Shopping'}</ThemedText>
+      {trip.total ? (
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <ProgressBar done={trip.done} total={trip.total} />
+          </View>
+          <ThemedText type="smallBold">
+            {trip.done} of {trip.total}
+          </ThemedText>
+        </View>
+      ) : null}
+      <Link href={{ pathname: '/shop/[id]', params: { id: trip.id } }} asChild>
+        <Pressable accessibilityRole="link">
+          <ThemedText type="smallBold">{over ? 'See the list ›' : mine ? 'Back to my list ›' : 'See the list, add something ›'}</ThemedText>
+        </Pressable>
+      </Link>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4 },
+  card: { borderRadius: 18, padding: Spacing.three, gap: Spacing.one, width: '85%' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  flex: { flex: 1 },
+});

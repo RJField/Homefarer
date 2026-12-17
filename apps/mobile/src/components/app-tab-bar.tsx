@@ -21,7 +21,7 @@ const TABS: Tab[] = [
     href: '/',
     label: 'Lists',
     icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
-    owns: (p) => p === '/' || under(p, '/lists', '/checkin'),
+    owns: (p) => p === '/' || under(p, '/lists', '/checkin', '/shop'),
   },
   {
     href: '/plan',

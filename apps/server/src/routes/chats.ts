@@ -7,10 +7,11 @@ import { z } from "zod";
 import { loadAccess } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
-import { chat, chatMember, chatMessage, chatRead, member, organization, recipe, shoppingList, user } from "../db/schema";
+import { chat, chatMember, chatMessage, chatRead, member, organization, recipe, shoppingList, user, type ChatAttachment } from "../db/schema";
 import { notify } from "../live";
 import { pushTo } from "../push";
 import { proposalView } from "./meal-proposals";
+import { tripView } from "./trips";
 
 type Chat = typeof chat.$inferSelect;
 type Viewer = AppEnv["Variables"]["viewer"];
@@ -55,8 +56,14 @@ async function loadChat(db: Db, viewer: Viewer, id: string): Promise<Chat | null
 }
 
 /** What a shared recipe or list looks like to this viewer: its title only if they may open it. */
-async function attachmentView(db: Db, viewer: Viewer, a: { type: "recipe" | "list" | "meal_proposal"; id: string } | null) {
+async function attachmentView(db: Db, viewer: Viewer, a: ChatAttachment | null) {
   if (!a) return null;
+  if (a.type === "shopping_trip") {
+    const trip = await tripView(db, viewer, a.id);
+    return trip ? { ...a, title: `${trip.shopper.name} is shopping`, visible: true, trip } : { ...a, title: null, visible: false };
+  }
+  // The message text says what was ticked; the list was one the household can see.
+  if (a.type === "shopping_tick") return { ...a, title: null, visible: true };
   if (a.type === "meal_proposal") {
     const proposal = await proposalView(db, viewer, a.id);
     return proposal ? { ...a, title: proposal.title, visible: true, proposal } : { ...a, title: null, visible: false };
@@ -90,6 +97,8 @@ async function summary(db: Db, viewer: Viewer, c: Chat) {
       and(
         eq(chatMessage.chatId, c.id),
         or(ne(chatMessage.authorId, viewer.userId), sql`${chatMessage.authorId} is null`),
+        // Items ticked off on a shopping trip are status, not something to read.
+        sql`coalesce(${chatMessage.attachment}->>'type', '') <> 'shopping_tick'`,
         read ? gt(chatMessage.createdAt, read.readAt) : undefined,
       ),
     );
@@ -105,6 +114,11 @@ async function summary(db: Db, viewer: Viewer, c: Chat) {
     unread: unread?.n ?? 0,
     lastMessageAt: c.lastMessageAt,
   };
+}
+
+/** Tells everyone in the chat to reload it. */
+export async function tellChat(db: Db, c: Chat) {
+  await tell(db, c);
 }
 
 async function tell(db: Db, c: Chat) {

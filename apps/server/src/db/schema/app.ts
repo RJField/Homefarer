@@ -62,6 +62,9 @@ export const listItem = pgTable(
     checked: boolean("checked").notNull().default(false),
     addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
     source: listItemSource("source").notNull().default("manual"),
+    /** Who ticked it and when, so a shopper can see "Sam ticked this 2 min ago". */
+    checkedBy: text("checked_by").references(() => user.id, { onDelete: "set null" }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("list_item_list_idx").on(t.listId)],
@@ -279,11 +282,17 @@ export const chatMessage = pgTable(
     authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     body: text("body").notNull(),
     /** A recipe or list shared into the chat. Shown only to people who can open it. */
-    attachment: jsonb("attachment").$type<{ type: "recipe" | "list" | "meal_proposal"; id: string } | null>(),
+    /**
+     * A recipe or list shared into the chat, a meal suggestion, a shopping
+     * trip, or one item ticked off on a trip (`shopping_tick`, by item id).
+     */
+    attachment: jsonb("attachment").$type<ChatAttachment | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("chat_message_chat_idx").on(t.chatId, t.createdAt)],
 );
+
+export type ChatAttachment = { type: "recipe" | "list" | "meal_proposal" | "shopping_trip" | "shopping_tick"; id: string };
 
 export const shareLinkType = pgEnum("share_link_type", ["recipe", "list"]);
 
@@ -420,5 +429,38 @@ export const householdPet = pgTable(
 export const userAvatar = pgTable("user_avatar", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   avatar: jsonb("avatar").$type<Avatar>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Someone going shopping. Starting a trip makes a chat with the whole
+ * household, where the app says who is shopping, for which lists, and each
+ * item as it's ticked off. A person has at most one trip going at a time.
+ */
+export const shoppingTrip = pgTable(
+  "shopping_trip",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    shopperId: text("shopper_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    chatId: uuid("chat_id").notNull().references(() => chat.id, { onDelete: "cascade" }),
+    /** The lists being shopped for. Lists deleted since simply drop out. */
+    listIds: uuid("list_ids").array().notNull(),
+    /** The shopper chose to notify the household. */
+    announce: boolean("announce").notNull().default(true),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("shopping_trip_household_idx").on(t.householdId, t.endedAt),
+    uniqueIndex("shopping_trip_one_open_idx").on(t.shopperId).where(sql`ended_at is null`),
+  ],
+);
+
+/** Which notifications a person wants, on every device they turned notifications on for. */
+export const notificationSetting = pgTable("notification_setting", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  /** Someone in the household started or finished a shopping trip. */
+  shoppingTrips: boolean("shopping_trips").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
