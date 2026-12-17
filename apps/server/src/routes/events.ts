@@ -137,7 +137,7 @@ export const events = new Hono<AppEnv>()
       return created!;
     });
     await announce(db, row);
-    familyEventChanged(db, row);
+    familyEventChanged(row);
     return c.json((await present(db, viewer, [row]))[0], 201);
   })
 
@@ -187,7 +187,7 @@ export const events = new Hono<AppEnv>()
     });
     const now = await viewersOf(db, ITEM_TYPE, row);
     notify(new Set([...before, ...now]), { type: "events" });
-    familyEventChanged(db, row, { before: ev, viewers: before });
+    familyEventChanged(row, { before: ev, viewers: before });
     return c.json((await present(db, viewer, [row]))[0]);
   })
 
@@ -204,6 +204,6 @@ export const events = new Hono<AppEnv>()
       await tx.delete(itemShare).where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, ev.id)));
     });
     notify(viewers, { type: "events" });
-    familyEventChanged(db, ev, { removed: true, viewers });
+    familyEventChanged(ev, { removed: true, viewers });
     return c.body(null, 204);
   });

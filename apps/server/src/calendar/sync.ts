@@ -6,6 +6,7 @@ import { auth } from "../auth";
 import type { Db } from "../db";
 import { calendarLink, householdEvent, mealPlanEntry, recipe } from "../db/schema";
 import { env } from "../env";
+import { afterCommit, systemDb } from "../db/request";
 import { googleCalendar, type CalendarEvent } from "./google";
 
 type Meal = typeof mealPlanEntry.$inferSelect;
@@ -137,9 +138,14 @@ export async function calendarIdle(): Promise<void> {
   while (pending.size > 0) await Promise.all([...pending]);
 }
 
-function background(work: Promise<void>) {
-  const p = work.catch((e) => console.error("Calendar sync failed:", e)).finally(() => pending.delete(p));
-  pending.add(p);
+/** Starts calendar work once the request's changes are saved, as the server (see db/request.ts). */
+function background(work: (db: Db) => Promise<void>) {
+  afterCommit(() => {
+    const p = work(systemDb)
+      .catch((e) => console.error("Calendar sync failed:", e))
+      .finally(() => pending.delete(p));
+    pending.add(p);
+  });
 }
 
 /**
@@ -147,36 +153,31 @@ function background(work: Promise<void>) {
  * meal as it was, so that people who can no longer see it lose the event.
  * Runs in the background: a slow or failing Google never holds up the app.
  */
-export function mealChanged(db: Db, meal: Meal, opts: { removed?: boolean; before?: Meal } = {}): void {
-  background(
-    (async () => {
+export function mealChanged(meal: Meal, opts: { removed?: boolean; before?: Meal } = {}): void {
+  background(async (db) => {
       const now = opts.removed ? [] : await viewersOf(db, "meal_plan", meal);
       const was = opts.before || opts.removed ? await viewersOf(db, "meal_plan", opts.before ?? meal) : [];
       const everyone = [...new Set([...now, ...was])];
       if (everyone.length === 0) return;
       const links = await db.select().from(calendarLink).where(inArray(calendarLink.userId, everyone));
       await Promise.all(links.map((link) => pushOne(db, link, meal, !now.includes(link.userId))));
-    })(),
-  );
+  });
 }
 
 /** Like mealChanged, for a family calendar event. */
 export function familyEventChanged(
-  db: Db,
   ev: FamilyEvent,
   /** `viewers`: who could see it before the change, worked out before its share list changed. */
   opts: { removed?: boolean; before?: FamilyEvent; viewers?: string[] } = {},
 ): void {
-  background(
-    (async () => {
+  background(async (db) => {
       const now = opts.removed ? [] : await viewersOf(db, "event", ev);
       const was = opts.viewers ?? (opts.before || opts.removed ? await viewersOf(db, "event", opts.before ?? ev) : []);
       const everyone = [...new Set([...now, ...was])];
       if (everyone.length === 0) return;
       const links = await db.select().from(calendarLink).where(inArray(calendarLink.userId, everyone));
       await Promise.all(links.map((link) => pushFamilyEvent(db, link, ev, !now.includes(link.userId))));
-    })(),
-  );
+  });
 }
 
 /** Puts a person's visible meals and family events from a week ago to eight weeks ahead into their calendar. */

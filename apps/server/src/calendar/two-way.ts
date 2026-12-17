@@ -118,7 +118,7 @@ export async function pullFamilyChanges(db: Db, link: Link, opts: { force?: bool
     const [row] = await db.update(householdEvent).set(fields).where(eq(householdEvent.id, ev.id)).returning();
     const before = await viewersOf(db, "event", ev);
     notify(before, { type: "events" });
-    familyEventChanged(db, row!, { before: ev, viewers: before });
+    familyEventChanged(row!, { before: ev, viewers: before });
     changed++;
   }
   if (page.nextSyncToken) await db.update(calendarLink).set({ syncToken: page.nextSyncToken }).where(eq(calendarLink.userId, link.userId));
