@@ -19,6 +19,8 @@ const envSchema = z.object({
   WEB_DIST: z.string().default("../mobile/dist"),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  /** Google Calendar API address. Only changed for tests. */
+  GOOGLE_CALENDAR_API: z.url().default("https://www.googleapis.com/calendar/v3"),
   /**
    * AI for reading recipes. Off by default; without it imports use rules only.
    * "anthropic" uses Claude (key in AI_API_KEY or ANTHROPIC_API_KEY).

@@ -29,6 +29,13 @@
       "when": 1797502820804,
       "tag": "0003_weekly_checkin",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797503270634,
+      "tag": "0004_calendar_link",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ import type { Db } from "../db";
 import { mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
 import { addIngredientsToList } from "../lists/add-ingredients";
 import { notify } from "../live";
+import { mealChanged } from "../calendar/sync";
 
 const ITEM_TYPE = "meal_plan";
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -109,6 +110,7 @@ export const mealPlan = new Hono<AppEnv>()
       })
       .returning();
     await announce(db, row!);
+    mealChanged(db, row!);
     return c.json((await present(db, viewer, [row!]))[0], 201);
   })
 
@@ -123,6 +125,7 @@ export const mealPlan = new Hono<AppEnv>()
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     const [row] = await db.update(mealPlanEntry).set(input).where(eq(mealPlanEntry.id, entry.id)).returning();
     await announce(db, row!);
+    mealChanged(db, row!, { before: entry });
     return c.json((await present(db, viewer, [row!]))[0]);
   })
 
@@ -134,6 +137,7 @@ export const mealPlan = new Hono<AppEnv>()
     if (!access.edit) return c.json({ error: "Not allowed" }, 403);
     await db.delete(mealPlanEntry).where(eq(mealPlanEntry.id, entry.id));
     await announce(db, entry);
+    mealChanged(db, entry, { removed: true });
     return c.body(null, 204);
   })
 

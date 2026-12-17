@@ -24,6 +24,15 @@ export interface PickedFile {
   file?: File;
 }
 
+export interface CalendarStatus {
+  available: boolean;
+  scope: string;
+  connected: boolean;
+  timeZone: string | null;
+  lastError: string | null;
+  slotTimes: Record<MealSlot, { start: string; minutes: number; label: string }>;
+}
+
 export interface CheckinMessage {
   id: string;
   /** Null for the app's own replies. */
@@ -199,6 +208,10 @@ export const api = {
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+  calendarStatus: () => request<CalendarStatus>('/api/calendar'),
+  enableCalendar: (timeZone: string, today: string) =>
+    request<{ connected: boolean; meals?: number }>('/api/calendar/enable', { method: 'POST', body: { timeZone, today } }),
+  disableCalendar: () => request<{ connected: boolean }>('/api/calendar/disable', { method: 'POST' }),
   checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}`),
   /** This week's check-in if it has started, without starting it. */
   peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),

@@ -21,9 +21,23 @@ export const auth = betterAuth({
   trustedOrigins: [env.PUBLIC_URL, "homefarer://", ...env.TRUSTED_ORIGINS],
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: { enabled: true },
+  account: {
+    // Google tokens are stored encrypted with BETTER_AUTH_SECRET.
+    encryptOAuthTokens: true,
+    // A family member may keep their calendar on a different Google account than their sign-in.
+    accountLinking: { allowDifferentEmails: true },
+  },
   socialProviders:
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-      ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
+      ? {
+          google: {
+            clientId: env.GOOGLE_CLIENT_ID,
+            clientSecret: env.GOOGLE_CLIENT_SECRET,
+            // A refresh token is needed to keep the meal calendar in step.
+            accessType: "offline",
+            prompt: "select_account consent",
+          },
+        }
       : {},
   plugins: [
     expo(),

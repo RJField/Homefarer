@@ -177,3 +177,19 @@ export const checkinMessage = pgTable(
   },
   (t) => [index("checkin_message_checkin_idx").on(t.checkinId, t.createdAt)],
 );
+
+/**
+ * A person's link to their own Google Calendar. The app only has access to
+ * calendars it created (scope calendar.app.created), and puts the meal plan
+ * in one called "Homefarer meals".
+ */
+export const calendarLink = pgTable("calendar_link", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  /** Better Auth's account row that holds the Google tokens. */
+  accountId: text("account_id").notNull(),
+  googleCalendarId: text("google_calendar_id").notNull(),
+  /** IANA time zone the meal times are in, such as "America/Los_Angeles". */
+  timeZone: text("time_zone").notNull(),
+  lastError: text("last_error"),
+  ...timestamps,
+});

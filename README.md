@@ -25,6 +25,16 @@ docker compose up -d
 
 The app is then at http://localhost:3000. Database migrations run on start.
 
+### Google sign-in and Calendar (optional)
+
+Each person can put the meal plan into their own Google Calendar. Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer meals" calendar it creates, never anyone's own calendars. Disconnecting removes that calendar.
+
+1. In Google Cloud, create an OAuth client of type "Web application" and turn on the Google Calendar API.
+2. Add `<PUBLIC_URL>/api/auth/callback/google` as an authorised redirect URI.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. This also turns on "Sign in with Google".
+
+Google tokens are stored encrypted with `BETTER_AUTH_SECRET`.
+
 ### AI (optional)
 
 AI is off by default. Recipe import then reads web pages that publish recipe data, and PDFs with "Ingredients" and "Method" headings, using rules, and builds the mise en place from the ingredients.
