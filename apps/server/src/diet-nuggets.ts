@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { factNuggets, NUGGET_COUNT, nuggetDigest, nuggetHash, type DietNugget, type NuggetMeal } from "@homefarer/shared";
+import { factNuggets, NUGGET_COUNT, NUGGET_DAYS, nuggetDigest, nuggetHash, type DietNugget, type NuggetMeal } from "@homefarer/shared";
 import { and, asc, gte, inArray, lte } from "drizzle-orm";
 
 import { visibleTo } from "./access";
@@ -56,6 +56,8 @@ export async function nuggetMeals(db: Db, viewer: AppEnv["Variables"]["viewer"],
 // same plan share an answer. Nothing here says whose plan it is.
 
 const MAX_ENTRIES = 1000;
+/** Bumped when the prompt changes, so old answers aren't reused. */
+const PROMPT_VERSION = 2;
 /** A refresh within this time gives the last answer, so tapping it fast doesn't call the AI each time. */
 const REFRESH_GAP_MS = 15_000;
 /** When the AI failed, the facts are kept this long before trying it again. */
@@ -89,7 +91,7 @@ export async function dietNuggets(ai: Ai | null, from: string, meals: NuggetMeal
   if (!meals.length) return { nuggets: [], source: ai ? "ai" : "facts", meals: 0 };
   if (!ai) return facts(fresh ? Date.now() : nuggetHash(digest));
 
-  const key = createHash("sha256").update(`${from}\n${digest}`).digest("hex");
+  const key = createHash("sha256").update(`${PROMPT_VERSION}\n${from}\n${digest}`).digest("hex");
   const hit = cache.get(key);
   const now = Date.now();
   if (hit && hit.source === "ai" && (!fresh || now - hit.at < REFRESH_GAP_MS)) return strip(hit);
@@ -97,7 +99,7 @@ export async function dietNuggets(ai: Ai | null, from: string, meals: NuggetMeal
 
   try {
     const avoid = hit?.source === "ai" ? hit.nuggets.map((n) => n.text) : [];
-    const fromAi = await aiDietNuggets(ai, meals, avoid);
+    const fromAi = await aiDietNuggets(ai, from, NUGGET_DAYS, meals, avoid);
     if (!fromAi.length) throw new Error("The AI gave no nuggets");
     // Topped up from the rules if the AI gave fewer than three.
     const extra = factNuggets(meals, nuggetHash(digest)).filter((f) => !fromAi.some((n) => n.emoji === f.emoji));
