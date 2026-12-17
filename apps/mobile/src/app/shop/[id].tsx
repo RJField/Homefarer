@@ -1,0 +1,249 @@
+import { AISLES, aisleOf, formatAmount, parseQuickEntry, type Aisle } from '@homefarer/shared';
+import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ProgressBar } from '@/components/shopping-trip-card';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, type ListItem, type ShoppingList } from '@/lib/api';
+import { keys, useAddItem, useIsOnline, useMe, useTickItem, useTrip } from '@/lib/queries';
+import { RequireSession } from '@/lib/session';
+
+export default function ShoppingTripScreen() {
+  return (
+    <RequireSession>
+      <Trip />
+    </RequireSession>
+  );
+}
+
+type Row = { item: ListItem; list: ShoppingList };
+
+/** "3 min ago", "1 h ago" */
+function ago(iso: string): string {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.round(minutes / 60)} h ago`;
+}
+
+/**
+ * The shopper's one list: every item from the lists they picked, by store
+ * section, each labelled with the list it came from. Ticks go through the
+ * lists themselves, so they work offline and everyone sees them.
+ */
+function Trip() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const me = useMe();
+  const trip = useTrip(id);
+  const qc = useQueryClient();
+  const online = useIsOnline();
+  const lists = useQueries({
+    queries: (trip.data?.lists ?? []).map((l) => ({
+      queryKey: keys.list(l.id),
+      queryFn: () => api.list(l.id),
+      refetchInterval: 30_000,
+    })),
+  });
+  const finish = useMutation({
+    mutationFn: () => api.finishTrip(id),
+    onSuccess: (t) => {
+      qc.setQueryData(keys.trip(id), t);
+      qc.invalidateQueries({ queryKey: keys.trips });
+      router.replace({ pathname: '/chats/[id]', params: { id: t.chatId } });
+    },
+  });
+
+  if (trip.isPending) return <Loading />;
+  if (!trip.data) {
+    return (
+      <Screen>
+        <ErrorText error={trip.error ?? 'Trip not found'} />
+      </Screen>
+    );
+  }
+  const t = trip.data;
+  const myId = me.data?.user.id;
+  const mine = t.shopper.userId === myId;
+  const over = t.endedAt !== null;
+  const names = new Map(me.data?.households.flatMap((h) => h.members.map((m) => [m.userId, m.name] as const)));
+
+  const loaded = lists.map((q) => q.data).filter((l): l is ShoppingList => Boolean(l));
+  const rows: Row[] = loaded.flatMap((list) => list.items.map((item) => ({ item, list })));
+  const done = rows.filter((r) => r.item.checked).length;
+  const groups = new Map<Aisle, Row[]>();
+  for (const r of rows) {
+    const aisle = aisleOf(r.item.text);
+    groups.set(aisle, [...(groups.get(aisle) ?? []), r]);
+  }
+  const title = loaded.length === 1 ? loaded[0]!.name : mine ? 'Your shop' : `${t.shopper.name}'s shop`;
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: over ? 'Shopping trip' : mine ? "You're shopping" : `${t.shopper.name} is shopping` }} />
+      <View style={styles.header}>
+        <ThemedView type="backgroundSelected" style={styles.pill}>
+          <ThemedText type="smallBold">
+            {over
+              ? 'This trip is finished'
+              : mine
+                ? t.announce
+                  ? "Family can see you're shopping"
+                  : 'The family chat shows your ticks'
+                : `${t.shopper.name} is in the shop now`}
+          </ThemedText>
+        </ThemedView>
+        <ThemedText type="subtitle">{title}</ThemedText>
+        <View style={styles.progress}>
+          <View style={styles.flex}>
+            <ProgressBar done={done} total={rows.length} />
+          </View>
+          <ThemedText type="smallBold">
+            {done} of {rows.length}
+          </ThemedText>
+        </View>
+        {t.otherLists ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            And {t.otherLists} of {t.shopper.name}&apos;s own {t.otherLists === 1 ? 'list' : 'lists'}, which only they see.
+          </ThemedText>
+        ) : null}
+      </View>
+
+      {lists.some((q) => q.isPending) ? <Loading /> : null}
+      {rows.length === 0 && lists.every((q) => !q.isPending) ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Nothing on these lists yet. Add something below.
+        </ThemedText>
+      ) : null}
+
+      {AISLES.filter((a) => groups.has(a)).map((aisle) => (
+        <View key={aisle} style={styles.group}>
+          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.aisle}>
+            {aisle.toUpperCase()}
+          </ThemedText>
+          <Card style={styles.items}>
+            {groups
+              .get(aisle)!
+              .sort((a, b) => a.item.text.localeCompare(b.item.text))
+              .map((r) => (
+                <ItemRow key={r.item.id} row={r} myId={myId} names={names} />
+              ))}
+          </Card>
+        </View>
+      ))}
+
+      {loaded.length ? <AddItem lists={loaded} /> : null}
+
+      <View style={styles.actions}>
+        <Button
+          kind="secondary"
+          title="Open the chat"
+          style={styles.flex}
+          onPress={() => router.push({ pathname: '/chats/[id]', params: { id: t.chatId } })}
+        />
+        {mine && !over ? (
+          <Button
+            title={t.announce ? 'Done, tell the family' : 'Done'}
+            style={styles.flex}
+            busy={finish.isPending}
+            disabled={!online}
+            onPress={() => finish.mutate()}
+          />
+        ) : null}
+      </View>
+      <ErrorText error={finish.error} />
+    </Screen>
+  );
+}
+
+function ItemRow({ row: { item, list }, myId, names }: { row: Row; myId?: string; names: Map<string, string> }) {
+  const theme = useTheme();
+  const tick = useTickItem(list.id);
+  const amount = formatAmount(item.quantity, item.unit);
+  // Ticked by someone else: say who, so the shopper doesn't look for it twice.
+  const by = item.checked && item.checkedBy && item.checkedBy !== myId ? names.get(item.checkedBy) : undefined;
+  const detail = [amount, by ? `${by} ticked this${item.checkedAt ? ` ${ago(item.checkedAt)}` : ''}` : null].filter(Boolean).join(' · ');
+
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: item.checked }}
+      accessibilityLabel={`${item.text}, from ${list.name}`}
+      onPress={() => tick(item)}
+      style={styles.itemRow}>
+      <View style={[styles.checkbox, { borderColor: item.checked ? theme.tint : theme.textSecondary }, item.checked && { backgroundColor: theme.tint }]}>
+        {item.checked ? <ThemedText style={[styles.tick, { color: theme.onTint }]}>✓</ThemedText> : null}
+      </View>
+      <View style={styles.flex}>
+        <ThemedText type="smallBold" themeColor={item.checked ? 'textSecondary' : 'text'} style={item.checked && styles.checkedText}>
+          {item.text}
+        </ThemedText>
+        {detail ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {detail}
+          </ThemedText>
+        ) : null}
+      </View>
+      {/* Which list it came from, so the shopper knows whose it is. */}
+      <ThemedView type="backgroundSelected" style={styles.tag}>
+        <ThemedText type="small" numberOfLines={1} style={styles.tagText}>
+          {list.name}
+        </ThemedText>
+      </ThemedView>
+    </Pressable>
+  );
+}
+
+/** Something spotted in the shop, or asked for on the way: onto one of the trip's lists. */
+function AddItem({ lists }: { lists: ShoppingList[] }) {
+  const [listId, setListId] = useState(lists[0]!.id);
+  const target = lists.find((l) => l.id === listId) ?? lists[0]!;
+  const add = useAddItem(target.id);
+  const [text, setText] = useState('');
+  const submit = () => {
+    if (!text.trim()) return;
+    add.add(parseQuickEntry(text));
+    setText('');
+  };
+  return (
+    <Card>
+      <View style={styles.addRow}>
+        <View style={styles.flex}>
+          <TextField placeholder="Add item, e.g. 2 l milk" value={text} onChangeText={setText} onSubmitEditing={submit} submitBehavior="submit" returnKeyType="done" />
+        </View>
+        <Button kind="secondary" title="Add item" onPress={submit} disabled={!text.trim()} />
+      </View>
+      {lists.length > 1 ? (
+        <View style={styles.chips}>
+          {lists.map((l) => (
+            <Chip key={l.id} label={l.name} selected={l.id === target.id} onPress={() => setListId(l.id)} />
+          ))}
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  header: { gap: Spacing.two },
+  pill: { alignSelf: 'flex-end', borderRadius: 999, paddingVertical: Spacing.one, paddingHorizontal: Spacing.three },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  group: { gap: Spacing.one },
+  aisle: { letterSpacing: 0.8, fontSize: 12 },
+  items: { gap: 0, paddingVertical: Spacing.one },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.two, minHeight: 52 },
+  checkbox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  tick: { fontSize: 15, lineHeight: 17, fontWeight: 700 },
+  checkedText: { textDecorationLine: 'line-through' },
+  tag: { borderRadius: 999, paddingVertical: 2, paddingHorizontal: Spacing.two, maxWidth: 120 },
+  tagText: { fontSize: 12, fontWeight: 600 },
+  addRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  actions: { flexDirection: 'row', gap: Spacing.two },
+});
