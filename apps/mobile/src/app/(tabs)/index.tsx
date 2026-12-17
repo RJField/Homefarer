@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvatarView, personKind } from '@/components/avatar';
+import { FamilyScene } from '@/components/family-scene';
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
 import { DietNuggetsCard } from '@/components/diet-nuggets-card';
 import { MealProposalCard } from '@/components/meal-proposal-card';
@@ -142,18 +143,43 @@ function greetingFor(hour: number) {
 
 function Greeting({ name, myId, household, wide }: { name: string; myId?: string; household?: Household; wide: boolean }) {
   const first = name.split(' ')[0];
-  return (
-    <View style={styles.greetingRow}>
-      <View style={styles.greeting}>
-        <ThemedText type="small" themeColor="textSecondary">
-          {longDay(today())}
-        </ThemedText>
-        <ThemedText style={styles.hello} accessibilityRole="header">
-          {greetingFor(new Date().getHours())}
-          {first ? `, ${first}` : ''}
-        </ThemedText>
+  const hello = (
+    <View style={styles.greeting}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {longDay(today())}
+      </ThemedText>
+      <ThemedText style={styles.hello} accessibilityRole="header">
+        {greetingFor(new Date().getHours())}
+        {first ? `, ${first}` : ''}
+      </ThemedText>
+    </View>
+  );
+  // On its own, just your avatar; with a household, everyone together in a little scene.
+  if (!household) {
+    return (
+      <View style={styles.greetingRow}>
+        {hello}
+        <MeButton myId={myId} household={household} />
       </View>
-      {household && wide ? <Family household={household} /> : <MeButton myId={myId} household={household} />}
+    );
+  }
+  const scene = (
+    <FamilyScene
+      household={household}
+      height={wide ? 124 : 116}
+      onPress={() => router.push('/household')}
+      style={wide ? styles.sceneWide : null}
+    />
+  );
+  return wide ? (
+    <View style={styles.greetingRow}>
+      {hello}
+      {scene}
+    </View>
+  ) : (
+    <View style={styles.greetingStack}>
+      {hello}
+      {scene}
     </View>
   );
 }
@@ -169,27 +195,6 @@ function MeButton({ myId, household }: { myId?: string; household?: Household })
       accessibilityLabel="Household and your settings"
       style={[styles.meButton, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}>
       <AvatarView avatar={meMember?.avatar} fallbackKind={meMember ? personKind(meMember.role) : 'adult'} seed={myId ?? 'me'} size={44} />
-    </Pressable>
-  );
-}
-
-/** Everyone in the household, pets too. Only on wide screens, where there's room. Opens the household. */
-function Family({ household }: { household: Household }) {
-  const theme = useTheme();
-  const people = [
-    ...household.members.map((m) => ({ id: m.userId, name: m.name, avatar: m.avatar, kind: personKind(m.role) })),
-    ...household.pets.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, kind: 'dog' as const })),
-  ];
-  return (
-    <Pressable style={styles.family} onPress={() => router.push('/household')} accessibilityRole="button" accessibilityLabel="Household and your settings">
-      {people.map((p) => (
-        <View key={p.id} style={[styles.person, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-          <View style={[styles.personAvatar, { backgroundColor: theme.backgroundSelected }]}>
-            <AvatarView avatar={p.avatar} fallbackKind={p.kind} seed={p.id} size={40} />
-          </View>
-          <ThemedText type="smallBold">{p.name.split(' ')[0]}</ThemedText>
-        </View>
-      ))}
     </Pressable>
   );
 }
@@ -746,9 +751,8 @@ const styles = StyleSheet.create({
   greetingRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: Spacing.three },
   greeting: { gap: 2 },
   hello: { fontSize: 28, lineHeight: 34, fontWeight: 700, letterSpacing: -0.4 },
-  family: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  person: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: 1, borderRadius: 14, padding: 4, paddingRight: 12 },
-  personAvatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
+  greetingStack: { gap: Spacing.three },
+  sceneWide: { width: 480, maxWidth: '55%' },
   meButton: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   quickAddWrap: { gap: Spacing.one },
   quickChat: { gap: 4 },
