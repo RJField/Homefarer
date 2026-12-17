@@ -94,6 +94,23 @@ export function sumAmounts(amounts: readonly Amount[], system: UnitSystem = "met
   return [...totals].map(([dimension, base]) => roundAmount(display(base, dimension, system)));
 }
 
+const METRIC = new Set<Unit>(["g", "kg", "ml", "l"]);
+
+/**
+ * Adds two amounts of the same ingredient the way a person would write the
+ * total: 2 tbsp + 1 tbsp = 3 tbsp, 1 cup + 2 tbsp = 1.13 cup, and
+ * 200 g + 0.5 kg = 700 g. Null when they can't be added (2 pieces and 300 g).
+ */
+export function addAmounts(a: Amount, b: Amount): Amount | null {
+  if (a.unit === b.unit) return roundAmount({ quantity: a.quantity + b.quantity, unit: a.unit });
+  const da = UNITS[a.unit], db = UNITS[b.unit];
+  if (da.dimension !== db.dimension) return null;
+  if (METRIC.has(a.unit) && METRIC.has(b.unit)) return sumAmounts([a, b])[0]!;
+  // Mixed with a cup or spoon measure: keep the bigger of the two units.
+  const unit = da.toBase >= db.toBase ? a.unit : b.unit;
+  return roundAmount({ quantity: (a.quantity * da.toBase + b.quantity * db.toBase) / UNITS[unit].toBase, unit });
+}
+
 /** Scales a recipe amount from the recipe's servings to the planned servings. */
 export function scaleAmount(amount: Amount, fromServings: number, toServings: number): Amount {
   if (fromServings <= 0) throw new RangeError("fromServings must be positive");

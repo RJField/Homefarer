@@ -106,12 +106,25 @@ export function parseIngredientLine(raw: string): ParsedIngredient {
   return { quantity, unit, name: text || raw.trim(), note };
 }
 
-/** Name used to merge shopping list lines: "Tomatoes" and "tomato" are the same thing. */
+/** Words that describe the size or state of what to buy, not what it is: "2 large onions" is onions. */
+const DESCRIBING_WORDS = new Set(["large", "medium", "small", "big", "extra-large", "fresh", "ripe", "whole", "of"]);
+
+function singular(word: string): string {
+  if (word.length <= 3) return word;
+  if (word.endsWith("oes")) return word.slice(0, -2);
+  if (word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  if (word.endsWith("ches") || word.endsWith("shes") || word.endsWith("sses")) return word.slice(0, -2);
+  if (word.endsWith("s") && !word.endsWith("ss") && !word.endsWith("us")) return word.slice(0, -1);
+  return word;
+}
+
+/**
+ * Name used to merge shopping list lines: "Tomatoes" and "tomato" are the same
+ * thing, and so are "2 cloves of garlic" and "1 clove garlic", or "1 large
+ * onion" and "2 onions". Every word is made singular, and size words are left out.
+ */
 export function ingredientKey(name: string): string {
-  const n = name.trim().toLowerCase().replace(/\s+/g, " ");
-  if (n.endsWith("oes")) return n.slice(0, -2);
-  if (n.endsWith("ies")) return `${n.slice(0, -3)}y`;
-  if (n.endsWith("ches") || n.endsWith("shes") || n.endsWith("sses")) return n.slice(0, -2);
-  if (n.endsWith("s") && !n.endsWith("ss") && n.length > 3) return n.slice(0, -1);
-  return n;
+  const words = name.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const kept = words.filter((w) => !DESCRIBING_WORDS.has(w));
+  return (kept.length > 0 ? kept : words).map(singular).join(" ");
 }
