@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
-import { addDays, longDay, shortDay, SLOT_LABEL, weekDays, weekStart } from '@/lib/dates';
+import { addDays, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
 import { keys, useIsOnline, useMealPlan } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -74,9 +74,12 @@ function MealDetail() {
       <Card>
         <ThemedText type="smallBold">Move it</ThemedText>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {weekDays(weekStart(meal.day)).map((d) => (
-            <Chip key={d} label={shortDay(d)} selected={d === meal.day} onPress={() => move.mutate({ day: d })} />
-          ))}
+          {/* Moves go to today or later; a past meal still shows its own day. */}
+          {weekDays(weekStart(meal.day))
+            .filter((d) => d >= today() || d === meal.day)
+            .map((d) => (
+              <Chip key={d} label={shortDay(d)} selected={d === meal.day} onPress={() => move.mutate({ day: d })} />
+            ))}
         </ScrollView>
         <View style={styles.wrap}>
           {MEAL_SLOTS.map((s) => (

@@ -18,6 +18,9 @@ export function addDays(day: string, n: number): string {
 
 export const today = () => toDay(new Date());
 
+/** The later of two days. */
+export const maxDay = (a: string, b: string) => (a > b ? a : b);
+
 /** The Monday of the week the day is in. */
 export function weekStart(day: string): string {
   const d = fromDay(day);
