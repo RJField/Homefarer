@@ -1,7 +1,7 @@
 import {
   createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema,
 } from "@homefarer/shared";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, visibleTo } from "../access";
@@ -29,12 +29,19 @@ async function parse<T extends z.ZodType>(schema: T, req: Request): Promise<z.in
 export const lists = new Hono<AppEnv>()
   .get("/", async (c) => {
     const { db, viewer } = c.var;
+    const openItems = db
+      .select({ listId: listItem.listId, count: count().as("open_items") })
+      .from(listItem)
+      .where(eq(listItem.checked, false))
+      .groupBy(listItem.listId)
+      .as("open_items");
     const rows = await db
-      .select()
+      .select({ list: shoppingList, openItems: openItems.count })
       .from(shoppingList)
+      .leftJoin(openItems, eq(openItems.listId, shoppingList.id))
       .where(visibleTo(db, viewer, ITEM_TYPE, shoppingList))
       .orderBy(desc(shoppingList.updatedAt));
-    return c.json(rows);
+    return c.json(rows.map((r) => ({ ...r.list, openItems: r.openItems ?? 0 })));
   })
 
   .post("/", async (c) => {
@@ -61,7 +68,11 @@ export const lists = new Hono<AppEnv>()
       .from(listItem)
       .where(eq(listItem.listId, list.id))
       .orderBy(asc(listItem.checked), asc(listItem.createdAt));
-    return c.json({ ...list, items });
+    const shares = await db
+      .select({ userId: itemShare.userId })
+      .from(itemShare)
+      .where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, list.id)));
+    return c.json({ ...list, sharedWith: shares.map((s) => s.userId), items });
   })
 
   .put("/:id/sharing", async (c) => {

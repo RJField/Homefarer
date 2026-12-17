@@ -6,6 +6,7 @@ import { auth } from "./auth";
 import { db, type Db } from "./db";
 import { env } from "./env";
 import { lists } from "./routes/lists";
+import { me } from "./routes/me";
 
 export type AppEnv = {
   Variables: {
@@ -21,7 +22,7 @@ app.use(
   cors({
     origin: [env.PUBLIC_URL, ...env.TRUSTED_ORIGINS],
     credentials: true,
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: ["Content-Type", "Authorization", "Cookie"],
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   }),
 );
@@ -39,4 +40,5 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
+app.route("/api/me", me);
 app.route("/api/lists", lists);

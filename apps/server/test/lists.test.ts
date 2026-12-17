@@ -87,3 +87,52 @@ describe("shopping lists", () => {
     expect(((await res.json()) as { checked: boolean }).checked).toBe(true);
   });
 });
+
+describe("me and list summaries", () => {
+  it("lists my households with their members", async () => {
+    const res = await kid.request("/api/me");
+    const body = (await res.json()) as { households: { id: string; role: string; members: { name: string }[] }[] };
+    const h = body.households.find((x) => x.id === home);
+    expect(h?.role).toBe("child");
+    expect(h?.members.map((m) => m.name).sort()).toEqual(["alice", "bob", "kid"]);
+  });
+
+  it("counts open items per list", async () => {
+    const list = await createList(alice, { name: "Counted", householdId: home, visibility: "household" });
+    for (const text of ["Eggs", "Bread"]) {
+      await alice.request(`/api/lists/${list.id}/items`, { method: "POST", body: { text } });
+    }
+    const all = (await (await alice.request("/api/lists")).json()) as { id: string; openItems: number }[];
+    expect(all.find((l) => l.id === list.id)?.openItems).toBe(2);
+  });
+});
+
+describe("households through Better Auth", () => {
+  it("creates a household and lets an invited person join by link", async () => {
+    const owner = await signUp("owner");
+    const created = await owner.request("/api/auth/organization/create", {
+      method: "POST",
+      body: { name: "The Fields", slug: `fields-${owner.id}` },
+    });
+    expect(created.status).toBe(200);
+    const householdId = ((await created.json()) as { id: string }).id;
+
+    const guest = await signUp("guest");
+    const guestEmail = ((await (await guest.request("/api/me")).json()) as { user: { email: string } }).user.email;
+    const invited = await owner.request("/api/auth/organization/invite-member", {
+      method: "POST",
+      body: { email: guestEmail, role: "adult", organizationId: householdId },
+    });
+    expect(invited.status).toBe(200);
+    const invitationId = ((await invited.json()) as { id: string }).id;
+
+    const accepted = await guest.request("/api/auth/organization/accept-invitation", {
+      method: "POST",
+      body: { invitationId },
+    });
+    expect(accepted.status).toBe(200);
+
+    const me = (await (await guest.request("/api/me")).json()) as { households: { id: string; role: string }[] };
+    expect(me.households).toEqual([expect.objectContaining({ id: householdId, role: "adult" })]);
+  });
+});

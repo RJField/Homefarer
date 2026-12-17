@@ -1,0 +1,173 @@
+import type { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputProps,
+  type ViewStyle,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+/** A scrollable page, centred and width-limited on large screens. */
+export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+  const content = <View style={styles.content}>{children}</View>;
+  return (
+    <ThemedView style={styles.fill}>
+      <SafeAreaView style={styles.fill} edges={['bottom', 'left', 'right']}>
+        {scroll ? (
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            {content}
+          </ScrollView>
+        ) : (
+          content
+        )}
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+type ButtonKind = 'primary' | 'secondary' | 'danger';
+
+export function Button({
+  title,
+  onPress,
+  kind = 'primary',
+  disabled,
+  busy,
+  style,
+}: {
+  title: string;
+  onPress: () => void;
+  kind?: ButtonKind;
+  disabled?: boolean;
+  busy?: boolean;
+  style?: ViewStyle;
+}) {
+  const theme = useTheme();
+  const background = kind === 'primary' ? theme.tint : theme.backgroundElement;
+  const color = kind === 'primary' ? theme.onTint : kind === 'danger' ? theme.danger : theme.text;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={disabled || busy}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: background, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
+        style,
+      ]}>
+      {busy ? (
+        <ActivityIndicator color={color} />
+      ) : (
+        <ThemedText type="smallBold" style={{ color }}>
+          {title}
+        </ThemedText>
+      )}
+    </Pressable>
+  );
+}
+
+export function TextField({ label, ...props }: TextInputProps & { label?: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.field}>
+      {label ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {label}
+        </ThemedText>
+      ) : null}
+      <TextInput
+        placeholderTextColor={theme.textSecondary}
+        {...props}
+        style={[
+          styles.input,
+          { color: theme.text, backgroundColor: theme.backgroundElement, borderColor: theme.border },
+          props.style,
+        ]}
+      />
+    </View>
+  );
+}
+
+export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  return (
+    <ThemedView type="backgroundElement" style={[styles.card, style]}>
+      {children}
+    </ThemedView>
+  );
+}
+
+export function ErrorText({ error }: { error: unknown }) {
+  if (!error) return null;
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    <ThemedText type="small" themeColor="danger">
+      {message}
+    </ThemedText>
+  );
+}
+
+export function Loading() {
+  const theme = useTheme();
+  return <ActivityIndicator color={theme.tint} style={{ marginTop: Spacing.five }} />;
+}
+
+/** A pill-shaped choice in a row of options. */
+export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[
+        styles.chip,
+        { borderColor: selected ? theme.tint : theme.border, backgroundColor: selected ? theme.tint : 'transparent' },
+      ]}>
+      <ThemedText type="small" style={{ color: selected ? theme.onTint : theme.text }}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  scroll: { flexGrow: 1, alignItems: 'center' },
+  content: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    padding: Spacing.three,
+    gap: Spacing.three,
+  },
+  button: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Spacing.three,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  field: { gap: Spacing.one },
+  input: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Spacing.two,
+    borderWidth: StyleSheet.hairlineWidth,
+    fontSize: 16,
+  },
+  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
+  chip: {
+    paddingVertical: Spacing.one + 2,
+    paddingHorizontal: Spacing.three,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+});
