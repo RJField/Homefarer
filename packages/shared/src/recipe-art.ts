@@ -1,4 +1,5 @@
 import { avatarShapes, defaultAvatar, type Avatar, type AvatarMood, type AvatarNode, type AvatarPose } from "./avatar";
+import { matchMotif, STENCIL_LIBRARY, type MotifRole, type MotifShape, type StencilMotif } from "./stencil-motifs";
 
 /**
  * Recipe header art: a repeating "stencil" of the recipe's ingredients across
@@ -38,53 +39,11 @@ export type RecipeTintName = keyof typeof RECIPE_TINTS;
 export const RECIPE_TITLE_INK = "#15171C";
 
 // ---------------------------------------------------------------------------
-// Ingredient stencil
-
-export const STENCIL_MOTIFS = [
-  "lemon",
-  "citrus",
-  "pasta",
-  "leaf",
-  "garlic",
-  "cheese",
-  "tomato",
-  "carrot",
-  "egg",
-  "chili",
-  "mushroom",
-  "bread",
-  "onion",
-  "fish",
-  "grain",
-  "pea",
-] as const;
-export type StencilMotif = (typeof STENCIL_MOTIFS)[number];
-
-/** Words in an ingredient's name that pick its motif, checked in this order. */
-const MOTIF_WORDS: [StencilMotif, string[]][] = [
-  ["garlic", ["garlic"]],
-  ["onion", ["onion", "shallot", "leek", "scallion"]],
-  ["lemon", ["lemon", "lime"]],
-  ["citrus", ["orange", "grapefruit", "clementine", "mandarin", "citrus", "cucumber", "kiwi"]],
-  ["pasta", ["pasta", "spaghetti", "rigatoni", "penne", "noodle", "macaroni", "fusilli", "linguine", "tagliatelle", "lasagne", "lasagna", "orzo", "gnocchi"]],
-  ["cheese", ["cheese", "parmesan", "ricotta", "cheddar", "mozzarella", "feta", "halloumi", "gruyere", "pecorino", "butter", "mascarpone"]],
-  ["tomato", ["tomato", "passata", "apple", "cherry", "bell pepper", "red pepper", "radish"]],
-  ["carrot", ["carrot", "parsnip", "potato", "squash", "pumpkin"]],
-  ["egg", ["egg"]],
-  ["chili", ["chili", "chilli", "jalape", "cayenne", "paprika", "curry", "harissa", "sriracha"]],
-  ["mushroom", ["mushroom", "porcini", "shiitake", "chanterelle"]],
-  ["fish", ["fish", "salmon", "tuna", "cod", "prawn", "shrimp", "anchov", "sardine", "mackerel", "haddock"]],
-  ["grain", ["rice", "oat", "quinoa", "couscous", "barley", "bulgur", "polenta", "wheat"]],
-  ["bread", ["bread", "flour", "baguette", "toast", "bun", "tortilla", "dough", "yeast", "pita", "naan", "brioche"]],
-  ["pea", ["pea", "bean", "chickpea", "lentil", "edamame"]],
-  ["leaf", ["spinach", "basil", "herb", "parsley", "cilantro", "coriander", "lettuce", "kale", "mint", "salad", "thyme", "rosemary", "oregano", "dill", "sage", "leaves", "greens", "cabbage", "rocket", "arugula", "chard", "bay"]],
-];
+// Ingredient stencil (the motifs themselves live in stencil-motifs.ts)
 
 /** The motif for one ingredient, or null when nothing fits it. */
 export function motifFor(ingredient: string): StencilMotif | null {
-  const name = ingredient.toLowerCase();
-  for (const [motif, words] of MOTIF_WORDS) if (words.some((w) => name.includes(w))) return motif;
-  return null;
+  return matchMotif(ingredient)?.motif ?? null;
 }
 
 /** The recipe's motifs in ingredient order, each once. Recipes with none get herbs and citrus. */
@@ -103,85 +62,33 @@ export function recipeMotifs(ingredients: string[]): StencilMotif[] {
 const p = (d: string, fill: string): AvatarNode => ({ tag: "path", d, fill });
 const line = (d: string, stroke: string, strokeWidth: number): AvatarNode => ({ tag: "path", d, fill: "none", stroke, strokeWidth });
 const circle = (cx: number, cy: number, r: number, fill: string): AvatarNode => ({ tag: "circle", cx, cy, r, fill });
-const ellipse = (cx: number, cy: number, rx: number, ry: number, fill: string): AvatarNode => ({ tag: "ellipse", cx, cy, rx, ry, fill });
 const rect = (x: number, y: number, width: number, height: number, rx: number, fill: string): AvatarNode => ({ tag: "rect", x, y, width, height, rx, fill });
 
+const MOTIFS_BY_ID = new Map<string, readonly MotifShape[]>(STENCIL_LIBRARY.map((m) => [m.id, m.shapes]));
+
 /**
- * One stencil motif, centred on 0,0 and about 36 units across. `s` is the
- * stencil color and `c` the cut-out lines (the band's own color).
+ * One stencil motif, centred on 0,0 and about 36 units across, in the
+ * stencil color `s` with cut-out lines in `c` (the band's own color).
  */
 export function motifShapes(motif: StencilMotif, s: string, c: string): AvatarNode[] {
-  switch (motif) {
-    case "lemon":
-      return [circle(-17, 0, 3.5, s), circle(17, 0, 3.5, s), ellipse(0, 0, 17, 11.5, s), line("M-9 -4Q-3 -8 4 -7", c, 2.2)];
-    case "citrus":
-      return [circle(0, 0, 14, s), circle(0, 0, 10.5, c), line("M0 -11V11M-9.5 -5.5L9.5 5.5M9.5 -5.5L-9.5 5.5", s, 2.4)];
-    case "pasta":
-      return [rect(-15, -6.5, 30, 13, 4, s), line("M-8 -3.5V3.5M-2.5 -3.5V3.5M3 -3.5V3.5M8.5 -3.5V3.5", c, 1.8)];
-    case "leaf":
-      return [p("M-18 0Q0 -14 18 0Q0 14 -18 0Z", s), line("M-12 0H13M-3 0L2 -5M5 0L9 -4M-3 0L2 5", c, 1.8)];
-    case "garlic":
-      return [p("M0 -16Q4 -8 11 -3Q14 11 0 13Q-14 11 -11 -3Q-4 -8 0 -16Z", s), line("M0 -6V10M-5 -1Q-7 6 -3 10M5 -1Q7 6 3 10", c, 1.6)];
-    case "cheese":
-      return [p("M-17 10H17V-3L-17 -10Z", s), circle(-6, 3, 2.8, c), circle(7, 1, 2, c)];
-    case "tomato":
-      return [circle(0, 2, 13, s), line("M0 -10V-17", s, 2.6), line("M-6 -8Q0 -4 6 -8", c, 2), circle(-5, 0, 2.4, c)];
-    case "carrot":
-      return [
-        p("M-12 -6Q-14 0 -12 6L16 1Q18 0 16 -1Z", s),
-        line("M-12 -3L-19 -9M-12 0H-20M-12 3L-19 9", s, 2.4),
-        line("M-5 -4V-1M3 -3V0M-1 2V4", c, 1.6),
-      ];
-    case "egg":
-      return [
-        p("M-16 2Q-18 -10 -6 -12Q4 -16 12 -8Q19 -2 14 8Q6 15 -4 12Q-15 11 -16 2Z", s),
-        circle(1, 0, 6.5, c),
-        circle(1, 0, 4, s),
-      ];
-    case "chili":
-      return [
-        p("M-12 -8Q-14 4 0 8Q10 10 17 4Q6 4 -2 -2Q-6 -6 -6 -9Z", s),
-        line("M-9 -9Q-10 -14 -6 -16", s, 2.4),
-        line("M-8 -2Q-4 4 4 5", c, 1.6),
-      ];
-    case "mushroom":
-      return [
-        p("M-16 0Q-16 -14 0 -14Q16 -14 16 0Z", s),
-        rect(-5, 0, 10, 13, 3, s),
-        line("M-13 0.5H13", c, 1.6),
-        circle(-6, -7, 2.2, c),
-        circle(5, -9, 1.8, c),
-        circle(9, -3.5, 1.5, c),
-      ];
-    case "bread":
-      return [p("M-17 9V-2Q-17 -12 -6 -12H6Q17 -12 17 -2V9Z", s), line("M-9 -6L-4 -1M-1 -7L4 -2M7 -7L11 -3", c, 2)];
-    case "onion":
-      return [
-        p("M0 -16Q3 -10 10 -6Q16 0 12 8Q6 14 0 14Q-6 14 -12 8Q-16 0 -10 -6Q-3 -10 0 -16Z", s),
-        line("M0 -8Q-6 1 0 12M0 -8Q6 1 0 12", c, 1.6),
-        line("M-3 14L-4 17M0 14V18M3 14L4 17", s, 1.6),
-      ];
-    case "fish":
-      return [p("M-15 0Q-4 -11 8 -5L16 -11V11L8 5Q-4 11 -15 0Z", s), circle(-8, -2, 1.8, c), line("M-3 -5Q0 0 -3 5", c, 1.6)];
-    case "grain":
-      return [
-        line("M0 17V-12", s, 2.2),
-        ellipse(0, -15, 2.8, 4.2, s),
-        ellipse(-4.2, -9, 2.8, 4.2, s),
-        ellipse(4.2, -6, 2.8, 4.2, s),
-        ellipse(-4.2, -2, 2.8, 4.2, s),
-        ellipse(4.2, 1, 2.8, 4.2, s),
-        ellipse(-4.2, 5, 2.8, 4.2, s),
-      ];
-    case "pea":
-      return [
-        p("M-17 2Q-10 -9 4 -8Q15 -7 17 -2Q8 6 -6 6Q-14 6 -17 2Z", s),
-        ellipse(0, -1, 12, 4.2, c),
-        circle(-7, -1, 3, s),
-        circle(0, -1.2, 3, s),
-        circle(7, -1.4, 3, s),
-      ];
-  }
+  const color = (role: MotifRole) => (role === "s" ? s : c);
+  return (MOTIFS_BY_ID.get(motif) ?? []).map((shape): AvatarNode => {
+    switch (shape.tag) {
+      case "path":
+        return {
+          tag: "path",
+          d: shape.d,
+          fill: shape.fill === "none" ? "none" : color(shape.fill),
+          ...(shape.stroke ? { stroke: color(shape.stroke), strokeWidth: shape.strokeWidth ?? 1 } : {}),
+        };
+      case "circle":
+        return { ...shape, fill: color(shape.fill) };
+      case "ellipse":
+        return { ...shape, fill: color(shape.fill) };
+      case "rect":
+        return { ...shape, fill: color(shape.fill) };
+    }
+  });
 }
 
 function hash(seed: string): number {

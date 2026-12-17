@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultAvatar, type AvatarNode } from "../src/avatar";
+import { STENCIL_MOTIFS } from "../src/stencil-motifs";
 import {
   householdCast,
   motifFor,
@@ -11,7 +12,6 @@ import {
   recipeTint,
   RECIPE_TINTS,
   sceneShapes,
-  STENCIL_MOTIFS,
   type CastMember,
 } from "../src/recipe-art";
 
@@ -30,12 +30,13 @@ describe("ingredient stencil", () => {
     expect(motifFor("baby spinach")).toBe("leaf");
     expect(motifFor("zest of 1 lemon")).toBe("lemon");
     expect(motifFor("salmon fillets")).toBe("fish");
-    expect(motifFor("olive oil")).toBeNull();
+    expect(motifFor("olive oil")).toBe("spice");
+    expect(motifFor("water")).toBeNull();
   });
 
   it("keeps each motif once, in recipe order, with a fallback for recipes it can't read", () => {
-    expect(recipeMotifs(["spaghetti", "garlic", "linguine", "olive oil", "parmesan"])).toEqual(["pasta", "garlic", "cheese"]);
-    expect(recipeMotifs(["water", "salt"])).toEqual(["leaf", "citrus"]);
+    expect(recipeMotifs(["spaghetti", "garlic", "linguine", "olive oil", "parmesan"])).toEqual(["pasta", "garlic", "spice", "cheese"]);
+    expect(recipeMotifs(["water", "ice"])).toEqual(["leaf", "citrus"]);
     expect(recipeMotifs(["eggs"])).toEqual(["egg", "leaf"]);
   });
 
