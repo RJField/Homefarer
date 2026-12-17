@@ -21,6 +21,14 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
   );
 }
 
+/** "just now", "3 min ago", "1 h ago" */
+function sinceLabel(iso: string): string {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.round(minutes / 60)} h ago`;
+}
+
 /** "Weekly shop and Sam's list, and 1 more" */
 export function tripListNames(trip: Pick<ShoppingTrip, 'lists' | 'otherLists'>): string {
   const names = trip.lists.map((l) => l.name);
@@ -29,7 +37,11 @@ export function tripListNames(trip: Pick<ShoppingTrip, 'lists' | 'otherLists'>):
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/** The card a shopping trip shows in its chat: who, which lists, how far along, and a way in. */
+/**
+ * The card a shopping trip shows in the household chat: who, which lists, how
+ * far along and the last thing in the basket, and a way in. It updates in
+ * place as things are ticked, instead of a message for every tick.
+ */
 export function ShoppingTripCard({ trip, myId }: { trip: ShoppingTrip; myId: string | undefined }) {
   const mine = trip.shopper.userId === myId;
   const over = trip.endedAt !== null;
@@ -48,6 +60,12 @@ export function ShoppingTripCard({ trip, myId }: { trip: ShoppingTrip; myId: str
             {trip.done} of {trip.total}
           </ThemedText>
         </View>
+      ) : null}
+      {trip.lastTicked && !over ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Last in the basket: {trip.lastTicked.text}, {sinceLabel(trip.lastTicked.at)}
+          {trip.lastTicked.byShopper ? '' : ' (ticked at home)'}
+        </ThemedText>
       ) : null}
       <Link href={{ pathname: '/shop/[id]', params: { id: trip.id } }} asChild>
         <Pressable accessibilityRole="link">

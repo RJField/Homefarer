@@ -8,3 +8,4 @@ export * from "./tag-suggestions";
 export * from "./avatar";
 export * from "./aisles";
 export * from "./dietary";
+export * from "./chat-requests";

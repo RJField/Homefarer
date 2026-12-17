@@ -1,26 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { startShoppingTripSchema } from "@homefarer/shared";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { loadAccess } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
-import { chat, chatMember, chatMessage, chatRead, listItem, member, shoppingList, shoppingTrip, user } from "../db/schema";
+import { chat, chatMessage, chatRead, listItem, member, shoppingList, shoppingTrip, user } from "../db/schema";
 import { notify } from "../live";
 import { pushTo } from "../push";
-import { tellChat } from "./chats";
+import { householdChat, tellChat } from "./chats";
 
 /**
  * "I'm going shopping": the shopper picks lists and gets them as one list to
- * tick off. A chat with the whole household goes with it, where the app says
- * who is shopping and each item as it's ticked, so nobody asks "did you get
- * the milk?". Starting and finishing can notify the household.
+ * tick off. The trip runs in the household chat, as one card that shows who
+ * is shopping, how far along they are and the last thing in the basket, so
+ * nobody asks "did you get the milk?" and the family can ask for more there.
+ * Starting and finishing can notify the household.
  *
- * Privacy: everyone in the household is in the trip's chat, so only items on
- * lists the whole household can see are posted there. Ticks on the shopper's
- * private lists, or lists shared with picked people, stay off the chat.
+ * Privacy: everyone in the household reads the household chat, so the card
+ * counts and names only items on lists the viewer can open. Ticks on the
+ * shopper's private lists, or lists shared with picked people, stay off it.
  */
 
 type Viewer = AppEnv["Variables"]["viewer"];
@@ -61,6 +62,15 @@ export async function tripView(db: Db, viewer: Viewer, id: string) {
         .groupBy(listItem.listId)
     : [];
   const byList = new Map(counts.map((c) => [c.listId, c]));
+  // The last thing in the basket on this trip, for the card in the chat.
+  const [last] = lists.length
+    ? await db
+        .select({ text: listItem.text, at: listItem.checkedAt, by: listItem.checkedBy })
+        .from(listItem)
+        .where(and(inArray(listItem.listId, lists.map((l) => l.id)), eq(listItem.checked, true), gte(listItem.checkedAt, trip.startedAt)))
+        .orderBy(desc(listItem.checkedAt))
+        .limit(1)
+    : [];
   const shown = lists.map((l) => ({
     id: l.id,
     name: l.name,
@@ -79,6 +89,7 @@ export async function tripView(db: Db, viewer: Viewer, id: string) {
     otherLists: Math.max(0, trip.listIds.length - shown.length),
     total: shown.reduce((n, l) => n + l.total, 0),
     done: shown.reduce((n, l) => n + l.done, 0),
+    lastTicked: last?.at ? { text: last.text, at: last.at, byShopper: last.by === trip.shopperId } : null,
     startedAt: trip.startedAt,
     endedAt: trip.endedAt,
   };
@@ -90,7 +101,7 @@ async function householdIds(db: Db, householdId: string): Promise<string[]> {
   return rows.map((r) => r.userId);
 }
 
-async function postAs(db: Db, viewer: Viewer, chatId: string, body: string, attachment: { type: "shopping_trip" | "shopping_tick"; id: string } | null) {
+async function postAs(db: Db, viewer: Viewer, chatId: string, body: string, attachment: { type: "shopping_trip"; id: string } | null) {
   const [row] = await db.insert(chatMessage).values({ id: randomUUID(), chatId, authorId: viewer.userId, body, attachment }).returning();
   await db.update(chat).set({ lastMessageAt: row!.createdAt }).where(eq(chat.id, chatId));
   await db
@@ -105,27 +116,17 @@ function joinNames(names: string[]): string {
 }
 
 /**
- * Called when an item is ticked or unticked anywhere in the app. Posts it in
- * the chat of every trip going on for that list, or takes the post back when
- * the item is unticked. Only for lists the whole household can see.
+ * Called when an item is ticked or unticked anywhere in the app. The trip's
+ * card in the chat shows the progress, so this only tells the chat to reload:
+ * no message per tick. Only for lists the whole household can see.
  */
-export async function tripItemTicked(db: Db, viewer: Viewer, list: ListRow, item: { id: string; text: string; checked: boolean }) {
+export async function tripItemTicked(db: Db, _viewer: Viewer, list: ListRow, _item: { id: string; text: string; checked: boolean }) {
   if (list.householdId === null || list.visibility !== "household") return;
   const trips = await db
     .select()
     .from(shoppingTrip)
     .where(and(eq(shoppingTrip.householdId, list.householdId), isNull(shoppingTrip.endedAt), sql`${list.id} = any(${shoppingTrip.listIds})`));
   for (const trip of trips) {
-    // Someone who joined the household after the trip started isn't in its chat.
-    const [inChat] = await db
-      .select({ one: chatMember.userId })
-      .from(chatMember)
-      .where(and(eq(chatMember.chatId, trip.chatId), eq(chatMember.userId, viewer.userId)));
-    if (!inChat) continue;
-    const tick = { type: "shopping_tick", id: item.id };
-    // Ticked twice (an offline edit replayed) or unticked: no earlier post stays.
-    await db.delete(chatMessage).where(and(eq(chatMessage.chatId, trip.chatId), sql`${chatMessage.attachment} @> ${JSON.stringify(tick)}::jsonb`));
-    if (item.checked) await postAs(db, viewer, trip.chatId, `✓ ${item.text} · ${list.name}`, { type: "shopping_tick", id: item.id });
     const c = await db.query.chat.findFirst({ where: eq(chat.id, trip.chatId) });
     if (c) await tellChat(db, c);
   }
@@ -152,7 +153,7 @@ export const trips = new Hono<AppEnv>()
     return view ? c.json(view) : c.json({ error: "Not found" }, 404);
   })
 
-  /** Starts a trip: makes its chat, says so there, and lets the household know. */
+  /** Starts a trip: says so in the household chat, and lets the household know. */
   .post("/", async (c) => {
     const { db, viewer } = c.var;
     const input = startShoppingTripSchema.safeParse(await c.req.json().catch(() => undefined));
@@ -177,22 +178,19 @@ export const trips = new Hono<AppEnv>()
     const me = await db.query.user.findFirst({ where: eq(user.id, viewer.userId), columns: { name: true } });
     const name = me?.name ?? "Someone";
     const everyone = await householdIds(db, householdId);
-    const trip = await db.transaction(async (tx) => {
-      const [ch] = await tx.insert(chat).values({ householdId, kind: "group", title: `${name} is shopping`, createdBy: viewer.userId }).returning();
-      await tx.insert(chatMember).values(everyone.map((userId) => ({ chatId: ch!.id, userId })));
-      const [row] = await tx
-        .insert(shoppingTrip)
-        .values({ householdId, shopperId: viewer.userId, chatId: ch!.id, listIds, announce: input.data.announce })
-        .returning();
-      return row!;
-    });
+    // The trip lives in the household chat, where the family already talks: no new chat per trip.
+    const ch = await householdChat(db, householdId);
+    const [trip] = await db
+      .insert(shoppingTrip)
+      .values({ householdId, shopperId: viewer.userId, chatId: ch.id, listIds, announce: input.data.announce })
+      .returning();
+    if (!trip) return c.json({ error: "Couldn't start the trip" }, 500);
 
     const shared = lists.filter((l) => l.visibility === "household").map((l) => l.name);
     const body = shared.length
       ? `I'm going shopping for ${joinNames(shared)}. Add anything you need, and you'll see here as things go in the basket.`
       : "I'm going shopping. Tell me here if you need anything.";
     await postAs(db, viewer, trip.chatId, body, { type: "shopping_trip", id: trip.id });
-    const ch = (await db.query.chat.findFirst({ where: eq(chat.id, trip.chatId) }))!;
     await tellChat(db, ch);
     notify(everyone, { type: "trips" });
     if (trip.announce) {
@@ -220,7 +218,6 @@ export const trips = new Hono<AppEnv>()
     await db.update(shoppingTrip).set({ endedAt: new Date() }).where(eq(shoppingTrip.id, trip.id));
     const view = (await tripView(db, viewer, trip.id))!;
     const me = view.shopper.name;
-    await db.update(chat).set({ title: `${me}'s shop` }).where(eq(chat.id, trip.chatId));
 
     // What's left, named only for lists the whole household can see.
     const shared = view.lists.filter((l) => l.visibility === "household").map((l) => l.id);
