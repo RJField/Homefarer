@@ -27,7 +27,7 @@ describe("pets", () => {
 
     for (const who of [alice, bob, kid]) {
       const me = await json<Me>(who.request("/api/me"));
-      expect(me.households[0]!.pets).toEqual([{ id: pet.id, name: "Biscuit" }]);
+      expect(me.households[0]!.pets).toEqual([{ id: pet.id, name: "Biscuit", avatar: null }]);
       // A pet isn't an account, so it never shows up among the people.
       expect(me.households[0]!.members).toHaveLength(3);
     }
