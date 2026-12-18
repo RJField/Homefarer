@@ -1,8 +1,9 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
 import { ErrorText, Loading, Screen, TextField } from '@/components/ui';
-import { ChatRow } from '@/components/chat-row';
+import { ChatList } from '@/components/chat-row';
 import { useArchivedChats } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -16,8 +17,10 @@ export default function ArchivedChatsScreen() {
 
 /** Finished shopping trips' chats and other archived chats, newest first, with a search. */
 function Archived() {
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
+  // Chats' search box sends what was typed there along.
+  const start = useLocalSearchParams<{ q?: string }>().q ?? '';
+  const [text, setText] = useState(start);
+  const [q, setQ] = useState(start);
   // Search once typing pauses, not on every key.
   useEffect(() => {
     const t = setTimeout(() => setQ(text.trim()), 300);
@@ -35,7 +38,7 @@ function Archived() {
           {q ? `No archived chats mention "${q}".` : "Nothing archived yet. Each shopping trip's chat lands here when the shopper taps Done."}
         </ThemedText>
       ) : null}
-      {chats.data?.map((c) => <ChatRow key={c.id} chat={c} />)}
+      {chats.data ? <ChatList chats={chats.data} /> : null}
     </Screen>
   );
 }

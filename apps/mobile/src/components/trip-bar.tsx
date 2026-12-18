@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
-import { useKeyboardShown, WITHOUT_TAB_BAR } from '@/components/app-tab-bar';
+import { inChat, useKeyboardShown, WITHOUT_TAB_BAR } from '@/components/app-tab-bar';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -27,7 +27,7 @@ export function TripBar() {
 
   const myId = me.data?.user.id;
   const trip = myId ? trips.data?.find((t) => t.shopper.userId === myId && t.endedAt === null) : undefined;
-  if (!trip || keyboard || under(path, ...WITHOUT_TAB_BAR) || path === `/shop/${trip.id}`) return null;
+  if (!trip || keyboard || under(path, ...WITHOUT_TAB_BAR) || inChat(path) || path === `/shop/${trip.id}`) return null;
 
   // Someone answering in the trip's chat: say so here, so the shopper doesn't miss it.
   const unread = chats.data?.find((c) => c.id === trip.chatId)?.unread ?? 0;
