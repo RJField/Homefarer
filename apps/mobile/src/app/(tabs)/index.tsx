@@ -90,10 +90,12 @@ function Home() {
             {header}
             {quickAdd}
             {setup}
-            {/* On wide screens what needs you sits beside the house, so both show without scrolling. */}
+            {/* On wide screens what needs you sits beside the house, so both show without scrolling; both titles sit above
+                their boxes, level with each other. */}
             <View style={[styles.house, wide && styles.houseWide]}>
               {showNeeds ? (
-                <View style={wide ? styles.needsWide : null}>
+                <View style={[styles.cardGap, wide && styles.needsWide]}>
+                  <SectionTitle title="Check in" />
                   <NeedsYou needs={needs} />
                 </View>
               ) : null}

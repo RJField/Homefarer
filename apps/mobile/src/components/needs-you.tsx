@@ -122,7 +122,7 @@ export function useNeeds() {
 
 export type Needs = ReturnType<typeof useNeeds>;
 
-/** What's waiting on this person, under a way into the household chat and all the chats. */
+/** What's waiting on this person, under a way into the household chat and all the chats. Home titles it "Check in". */
 export function NeedsYou({ needs }: { needs: Needs }) {
   const theme = useTheme();
   const { answered, unread, shopping, choresToday, choresEarlier, needsHands, unplanned } = needs;
@@ -130,10 +130,6 @@ export function NeedsYou({ needs }: { needs: Needs }) {
 
   return (
     <View style={[styles.card, { backgroundColor: theme.backgroundSelected }]}>
-      <ThemedText style={styles.h2} accessibilityRole="header">
-        Check in
-      </ThemedText>
-
       <View style={styles.shortcuts}>
         <ChatShortcut
           href={needs.householdChat ? { pathname: '/chats/[id]', params: { id: needs.householdChat.id } } : '/chats'}
@@ -358,8 +354,7 @@ function joinSome(items: string[], max = 3): string {
 
 const styles = StyleSheet.create({
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.three },
-  h2: { fontSize: 18, lineHeight: 24, fontWeight: 700 },
-  shortcuts: { flexDirection: 'row', gap: Spacing.two, marginTop: -Spacing.two },
+  shortcuts: { flexDirection: 'row', gap: Spacing.two },
   flex: { flex: 1 },
   shortcut: { height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
