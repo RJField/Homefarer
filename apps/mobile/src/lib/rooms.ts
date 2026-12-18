@@ -31,6 +31,7 @@ export const ROOMS: Record<RoomId, RoomInfo> = {
     tabs: [
       { href: '/lists', label: 'Lists' },
       { href: '/recipes', label: 'Recipes' },
+      { href: '/staples', label: 'Staples' },
     ],
   },
   utility: {
@@ -60,6 +61,7 @@ const ROOM_OF: Record<string, RoomId> = {
   lists: 'pantry',
   recipes: 'pantry',
   shop: 'pantry',
+  staples: 'pantry',
   chores: 'utility',
   chats: 'living',
   events: 'living',

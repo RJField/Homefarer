@@ -17,7 +17,6 @@ import { api, type Household } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
 import { keys, persister, useMe } from '@/lib/queries';
 import { turnOffPush } from '@/lib/push';
-import { StaplesCard } from '@/components/staples-card';
 import { WordsCard } from '@/components/words-card';
 import { AiCard } from '@/components/ai-card';
 import { MealTimesCard } from '@/components/meal-times-card';
@@ -54,7 +53,6 @@ function HouseholdDetail() {
       {household ? <MealTimesCard household={household} /> : null}
       {household ? <MealChoresSettingCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} /> : null}
-      {household ? <StaplesCard canChange={household.role === 'owner'} /> : null}
       {household ? <WordsCard canChange={household.role === 'owner'} /> : null}
       {/* Below here is about you and this device, not the household. */}
       <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
