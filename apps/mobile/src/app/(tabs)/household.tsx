@@ -241,12 +241,16 @@ function Account({ name, email }: { name: string; email: string }) {
         onPress={async () => {
           // This device stops getting the account's notifications.
           await turnOffPush().catch(() => undefined);
-          await authClient.signOut();
-          forgetSignedIn();
-          // Nothing of this account stays on the device after signing out.
-          qc.clear();
-          await persister.removeClient();
-          router.replace('/sign-in');
+          try {
+            await authClient.signOut();
+          } finally {
+            // Nothing of this account stays on the device after signing out,
+            // even when the server couldn't be reached to end the session.
+            forgetSignedIn();
+            qc.clear();
+            await persister.removeClient().catch(() => undefined);
+            router.replace('/sign-in');
+          }
         }}
       />
       {source ? (

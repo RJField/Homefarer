@@ -1,5 +1,6 @@
 import type { Viewer } from "@homefarer/shared";
 import { upgradeWebSocket } from "@hono/node-server";
+import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { loadViewer } from "./access";
@@ -7,6 +8,7 @@ import { auth, noAccountsYet, signInOptions } from "./auth";
 import { db, type Db } from "./db";
 import { asUser } from "./db/request";
 import { env } from "./env";
+import { requestSizeLimit, sameOriginChanges, securityHeaders } from "./hardening";
 import { addSocket, removeSocket } from "./live";
 import { calendar } from "./routes/calendar";
 import { chats } from "./routes/chats";
@@ -37,6 +39,8 @@ export type AppEnv = {
 
 export const app = new Hono<AppEnv>();
 
+app.use("*", securityHeaders);
+
 app.use(
   "/api/*",
   cors({
@@ -47,13 +51,24 @@ app.use(
   }),
 );
 
-app.get("/api/health", (c) => c.json({ ok: true }));
+app.use("/api/*", requestSizeLimit);
+app.use("/api/*", sameOriginChanges);
+
+// For uptime checks and container health checks: answers 503 when the database can't be reached.
+app.get("/api/health", async (c) => {
+  const ok = await db.execute(sql`select 1`).then(() => true, () => false);
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok }, ok ? 200 : 503);
+});
 
 // People leave a household only through DELETE /api/household/:id/members/:userId,
 // which hands their shared things over to the family. Better Auth's own
 // removal routes would skip that, so they're closed.
 app.post("/api/auth/organization/remove-member", (c) => c.json({ error: "Not found" }, 404));
 app.post("/api/auth/organization/leave", (c) => c.json({ error: "Not found" }, 404));
+// Deleting a household would take every member's things with it, private ones
+// included, and the app has no way to do it on purpose. Closed too.
+app.post("/api/auth/organization/delete", (c) => c.json({ error: "Not found" }, 404));
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
@@ -70,6 +85,14 @@ app.route("/api/public/shares", publicShares);
 // The page a share link opens, with link-preview tags (see routes/share-page.ts).
 app.route("/s", sharePage);
 
+/** See the middleware below. These routes use `asUser` themselves for the little they read. */
+const OUTSIDE_TRANSACTION = new Set(["/api/recipes/import/url", "/api/recipes/import/pdf"]);
+const noTransaction = new Proxy({} as Db, {
+  get: () => {
+    throw new Error("This route runs outside a transaction: use asUser for database work");
+  },
+});
+
 // Everything below needs a signed-in user.
 app.use("/api/*", async (c, next) => {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -78,6 +101,14 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path === "/api/live") {
     c.set("db", db);
     c.set("viewer", await loadViewer(db, session.user.id));
+    return next();
+  }
+  // Routes that wait on another website or the AI for a long time open their
+  // own short transactions, so a slow import doesn't hold a database
+  // connection (there are only a few) the whole time.
+  if (OUTSIDE_TRANSACTION.has(c.req.path)) {
+    c.set("viewer", await asUser(session.user.id, (tx) => loadViewer(tx, session.user.id)));
+    c.set("db", noTransaction);
     return next();
   }
   await asUser(session.user.id, async (tx) => {
