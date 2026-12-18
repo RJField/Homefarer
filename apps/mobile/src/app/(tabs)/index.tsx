@@ -4,9 +4,9 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AvatarView, personKind } from '@/components/avatar';
-import { FamilyScene } from '@/components/family-scene';
-import { RoomBackdrop, useWall } from '@/components/room-backdrop';
+import { RoomBackdrop, SceneFade, useSceneHeight, useWall } from '@/components/room-backdrop';
+import { SCENE_ASPECT } from '@/components/room-header';
+import { RoomScene } from '@/components/room-scene';
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
 import { NeedsYou, useNeeds } from '@/components/needs-you';
 import { RoomDoors } from '@/components/room-doors';
@@ -16,7 +16,7 @@ import { Button, Card, Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type AssistantTurn, type Household, type ShoppingListSummary } from '@/lib/api';
+import { api, type AssistantTurn, type ShoppingListSummary } from '@/lib/api';
 import { longDay, toDay } from '@/lib/dates';
 import { keys, useIsOnline, useList, useLists, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
@@ -46,6 +46,7 @@ function Home() {
   const wide = width >= WIDE;
   const theme = useTheme();
   const wall = useWall('living');
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const household = me.data?.households[0];
   const target = mainList(lists.data);
 
@@ -54,7 +55,7 @@ function Home() {
 
   if (me.isPending) return <Loading />;
 
-  const header = <Greeting now={now} name={me.data?.user.name ?? ''} myId={me.data?.user.id} household={household} wide={wide} />;
+  const header = <Greeting now={now} name={me.data?.user.name ?? ''} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
   const setup = household ? null : (
     <Card>
@@ -69,11 +70,21 @@ function Home() {
   );
 
   return (
-    // The house takes on the living room's wall at the top, stencils and all, fading into the page.
-    <ThemedView style={[styles.fill, { backgroundColor: wall.bottom }]}>
+    // Home is the living room: its scene runs edge to edge from the top, everyone on the sofa, and fades into its
+    // wall, which carries on behind the greeting and the chat before fading into the page. Under the status bar,
+    // the scene's own wall colour, so the scene runs to the top of the screen.
+    <ThemedView style={[styles.fill, { backgroundColor: wall.top }]}>
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
         <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <RoomBackdrop room="living" from={220} />
+          <RoomBackdrop room="living" from={sceneHeight} />
+          <Pressable
+            onPress={() => router.push('/household')}
+            accessibilityRole="button"
+            accessibilityLabel={household ? `${household.name}. Opens the household.` : 'Household and your settings'}
+            style={[styles.scene, { height: sceneHeight }]}>
+            <RoomScene room="living" style={StyleSheet.absoluteFill} />
+            <SceneFade room="living" />
+          </Pressable>
           <View style={[styles.page, wide && styles.pageWide]}>
             {header}
             {quickAdd}
@@ -114,9 +125,9 @@ function greetingFor(hour: number) {
   return 'Good evening';
 }
 
-function Greeting({ now, name, myId, household, wide }: { now: Date; name: string; myId?: string; household?: Household; wide: boolean }) {
+function Greeting({ now, name }: { now: Date; name: string }) {
   const first = name.split(' ')[0];
-  const hello = (
+  return (
     <View style={styles.greeting}>
       <ThemedText type="small" themeColor="textSecondary">
         {longDay(toDay(now))}
@@ -126,49 +137,6 @@ function Greeting({ now, name, myId, household, wide }: { now: Date; name: strin
         {first ? `, ${first}` : ''}
       </ThemedText>
     </View>
-  );
-  // On its own, just your avatar; with a household, everyone together in a little scene.
-  if (!household) {
-    return (
-      <View style={styles.greetingRow}>
-        {hello}
-        <MeButton myId={myId} household={household} />
-      </View>
-    );
-  }
-  const scene = (
-    <FamilyScene
-      household={household}
-      height={wide ? 124 : 116}
-      onPress={() => router.push('/household')}
-      style={wide ? styles.sceneWide : null}
-    />
-  );
-  return wide ? (
-    <View style={styles.greetingRow}>
-      {hello}
-      {scene}
-    </View>
-  ) : (
-    <View style={styles.greetingStack}>
-      {hello}
-      {scene}
-    </View>
-  );
-}
-
-/** Your avatar: the way into the household and your own settings. */
-function MeButton({ myId, household }: { myId?: string; household?: Household }) {
-  const theme = useTheme();
-  const meMember = household?.members.find((m) => m.userId === myId);
-  return (
-    <Pressable
-      onPress={() => router.push('/household')}
-      accessibilityRole="button"
-      accessibilityLabel="Household and your settings"
-      style={[styles.meButton, { backgroundColor: theme.backgroundSelected, borderColor: theme.border }]}>
-      <AvatarView avatar={meMember?.avatar} fallbackKind={meMember ? personKind(meMember.role) : 'adult'} seed={myId ?? 'me'} size={44} />
-    </Pressable>
   );
 }
 
@@ -216,7 +184,6 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
     if (chat) ask.mutate(entry);
     else setAdded(check.submit(entry));
   };
-  const shown = turns.slice(-6);
   return (
     <View style={styles.quickAddWrap}>
       <View style={[styles.quickAdd, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
@@ -245,46 +212,8 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
           </ThemedText>
         </Pressable>
       </View>
-      {chat && shown.length > 0 ? (
-        <View style={styles.quickChat} accessibilityLiveRegion="polite">
-          {shown.map((t, i) => (
-            <View key={turns.length - shown.length + i} style={[styles.quickTurn, t.from === 'person' && styles.quickTurnMine]}>
-              <ThemedText
-                type="small"
-                themeColor={t.from === 'person' ? 'textSecondary' : 'text'}
-                style={[styles.quickBubble, t.from === 'homefarer' && { backgroundColor: theme.backgroundElement }]}>
-                {t.text}
-              </ThemedText>
-              {t.recipes?.length ? (
-                <View style={styles.quickRecipes}>
-                  {t.recipes.map((r) => (
-                    <Pressable
-                      key={r.id}
-                      onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
-                      accessibilityRole="link"
-                      accessibilityLabel={`Open recipe ${r.title}`}
-                      style={[styles.quickRecipe, { borderColor: theme.border }]}>
-                      <ThemedText type="smallBold" themeColor="tint" numberOfLines={1}>
-                        {r.title}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-          ))}
-          {ask.isPending ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.quickBubble}>
-              Thinking…
-            </ThemedText>
-          ) : (
-            <Pressable accessibilityRole="button" onPress={() => setTurns([])} hitSlop={8} style={styles.quickClear}>
-              <ThemedText type="small" themeColor="textSecondary">
-                Clear
-              </ThemedText>
-            </Pressable>
-          )}
-        </View>
+      {chat && turns.length > 0 ? (
+        <Conversation turns={turns} thinking={ask.isPending} onClear={() => setTurns([])} />
       ) : null}
       {ask.error ? (
         <ThemedText type="small" themeColor="textSecondary">
@@ -296,6 +225,103 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
         <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
           Added {added} to {list.name}.
         </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+/** How many earlier turns the conversation keeps to look back on; the assistant itself sees the last 12. */
+const KEPT_TURNS = 30;
+
+/**
+ * The chat under the greeting, on the living room's wall. Folded, it shows only the latest exchange: what you said,
+ * quietly, and the house's answer in a speech bubble pointing up at the family. Everything before it is one tap away
+ * on a full-width row that opens the earlier messages in place, above the latest, and folds them again.
+ */
+function Conversation({ turns, thinking, onClear }: { turns: AssistantTurn[]; thinking: boolean; onClear: () => void }) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const kept = turns.slice(-KEPT_TURNS);
+  // The latest exchange starts at your last message (or at the house's last reply, if it spoke on its own).
+  let latestFrom = kept.length - 1;
+  while (latestFrom > 0 && kept[latestFrom]!.from !== 'person') latestFrom--;
+  const earlier = kept.slice(0, latestFrom);
+  const latest = kept.slice(latestFrom);
+  const shown = open ? kept : latest;
+  // The bubble that points up: the first of the house's replies on show, so the speech comes from the family.
+  const tailAt = shown.findIndex((t) => t.from === 'homefarer');
+  const bubble = { backgroundColor: theme.backgroundElement, borderColor: theme.border };
+
+  return (
+    <View style={styles.chat} accessibilityLiveRegion="polite">
+      <View style={styles.chatBar}>
+        {earlier.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            accessibilityLabel={open ? 'Hide earlier messages' : `Show ${earlier.length} earlier ${earlier.length === 1 ? 'message' : 'messages'}`}
+            onPress={() => setOpen((o) => !o)}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={({ pressed }) => [styles.chatToggle, pressed && styles.pressed]}>
+            <ThemedText type="smallBold" themeColor="tint">
+              {open ? 'Hide earlier messages' : `Show ${earlier.length} earlier ${earlier.length === 1 ? 'message' : 'messages'}`}
+            </ThemedText>
+            <ThemedText type="smallBold" themeColor="tint" style={open ? styles.chevronUp : null}>
+              ⌄
+            </ThemedText>
+          </Pressable>
+        ) : (
+          <View style={styles.flex} />
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear the conversation"
+          onPress={() => {
+            setOpen(false);
+            onClear();
+          }}
+          hitSlop={{ top: 6, bottom: 6 }}
+          style={({ pressed }) => [styles.chatClear, pressed && styles.pressed]}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Clear
+          </ThemedText>
+        </Pressable>
+      </View>
+      {shown.map((t, i) =>
+        t.from === 'person' ? (
+          <ThemedText key={kept.length - shown.length + i} type="small" themeColor="textSecondary" style={styles.chatMine}>
+            {t.text}
+          </ThemedText>
+        ) : (
+          <View key={kept.length - shown.length + i} style={[styles.chatBubble, bubble]}>
+            {i === tailAt ? <View style={[styles.chatTail, bubble]} /> : null}
+            <ThemedText type="small">{t.text}</ThemedText>
+            {t.recipes?.length ? (
+              <View style={styles.quickRecipes}>
+                {t.recipes.map((r) => (
+                  <Pressable
+                    key={r.id}
+                    onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Open recipe ${r.title}`}
+                    style={[styles.quickRecipe, { borderColor: theme.border }]}>
+                    <ThemedText type="smallBold" themeColor="tint" numberOfLines={1}>
+                      {r.title}
+                    </ThemedText>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ),
+      )}
+      {thinking ? (
+        <View style={[styles.chatBubble, bubble]}>
+          {tailAt < 0 ? <View style={[styles.chatTail, bubble]} /> : null}
+          <ThemedText type="small" themeColor="textSecondary">
+            Thinking…
+          </ThemedText>
+        </View>
       ) : null}
     </View>
   );
@@ -329,20 +355,22 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, alignItems: 'center' },
   page: { width: '100%', maxWidth: 640, padding: Spacing.three, gap: Spacing.three },
   pageWide: { maxWidth: 1200, padding: Spacing.four, gap: Spacing.four },
-  greetingRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: Spacing.three },
   greeting: { gap: 2 },
   hello: { fontSize: 28, lineHeight: 34, fontWeight: 700, letterSpacing: -0.4 },
-  greetingStack: { gap: Spacing.three },
-  sceneWide: { width: 480, maxWidth: '55%' },
-  meButton: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  scene: { width: '100%', overflow: 'hidden' },
   quickAddWrap: { gap: Spacing.one },
-  quickChat: { gap: 4 },
-  quickTurn: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
-  quickRecipes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, width: '100%' },
+  quickRecipes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   quickRecipe: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '100%' },
-  quickTurnMine: { justifyContent: 'flex-end' },
-  quickBubble: { borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '90%' },
-  quickClear: { alignSelf: 'flex-start' },
+  chat: { gap: Spacing.two },
+  chatBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  chatToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  chatClear: { minHeight: 44, justifyContent: 'center', paddingLeft: Spacing.two },
+  chevronUp: { transform: [{ rotate: '180deg' }] },
+  chatMine: { alignSelf: 'flex-end', textAlign: 'right', maxWidth: '85%', paddingHorizontal: Spacing.one },
+  chatBubble: { alignSelf: 'flex-start', maxWidth: 560, borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, gap: Spacing.two },
+  // A small square turned on its corner, its top half showing above the bubble with the bubble's own border.
+  chatTail: { position: 'absolute', top: -7, left: 28, width: 12, height: 12, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 0, borderBottomWidth: 0, transform: [{ rotate: '45deg' }] },
+  pressed: { opacity: 0.6 },
   quickAdd: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingLeft: Spacing.three, paddingRight: 6, minHeight: 52 },
   quickAddInput: { flex: 1, fontSize: 16, minHeight: 44, minWidth: 0 },
   quickAddButton: { minHeight: 40, minWidth: 56, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
