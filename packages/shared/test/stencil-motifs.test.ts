@@ -48,36 +48,61 @@ describe("matching ingredients", () => {
   it.each([
     ["4 ripe tomatoes", "tomato", false],
     ["2 cloves garlic", "garlic", false],
-    ["a handful of strawberries", "fruit", true],
-    ["peaches", "fruit", true],
+    ["a handful of strawberries", "strawberry", false],
+    ["peaches", "peach", false],
+    ["a bowl of cherries", "fruit", true],
     ["frozen peas", "pea", false],
-    ["500 ml chicken stock", "spice", true],
-    ["2 chicken thighs", "meat", true],
-    ["black pepper", "spice", true],
-    ["2 red peppers", "tomato", false],
+    ["500 ml chicken stock", "stock", false],
+    ["2 chicken thighs", "poultry", false],
+    ["500 g beef mince", "steak", false],
+    ["250 g mince", "meat", true],
+    ["black pepper", "salt", false],
+    ["2 red peppers", "bellpepper", false],
+    ["red pepper flakes", "chili", false],
     ["anchovy fillets", "fish", false],
     ["double cream", "dairy", true],
-    ["1 head broccoli", "veg", true],
+    ["sour cream", "yogurt", false],
+    ["1 head broccoli", "broccoli", false],
+    ["1 turnip", "veg", true],
+    ["extra virgin olive oil", "oil", false],
+    ["pitted olives", "olive", false],
+    ["2 spring onions", "leek", false],
+    ["peanut butter", "peanut", false],
+    ["unsalted butter", "butter", false],
+    ["egg noodles", "noodles", false],
+    ["rice vinegar", "oil", false],
+    ["basmati rice", "rice", false],
+    ["toasted sesame seeds", "seed", false],
+    ["pumpkin seeds", "seed", false],
+    ["butternut squash", "pumpkin", false],
+    ["coconut milk", "coconut", false],
+    ["plain flour", "flour", false],
+    ["corn tortillas", "flatbread", false],
+    ["sugar snap peas", "pea", false],
+    ["dry white wine", "wine", false],
   ] as const)("%s -> %s", (name, motif, fallback) => {
     expect(matchMotif(name)).toEqual({ motif, fallback });
   });
 
   it("matches whole words, not parts of them", () => {
     expect(matchMotif("buttermilk")?.motif).toBe("dairy");
-    expect(matchMotif("eggplant")?.motif).toBe("veg");
-    expect(matchMotif("water")).toBeNull();
+    expect(matchMotif("eggplant")?.motif).toBe("eggplant");
+    expect(matchMotif("pineapple")?.motif).toBe("pineapple");
+    expect(matchMotif("nutmeg")?.motif).toBe("spice");
+    expect(matchMotif("watercress")?.motif).toBe("leaf");
+    expect(matchMotif("xanthan gum")).toBeNull();
   });
 });
 
 describe("coverage report", () => {
   it("lists what's missing and what only gets a catch-all, most common first", () => {
-    const report = stencilCoverage(["Water", "water ", "spaghetti", "broccoli", "Za'atar", "broccoli", "broccoli"]);
+    const report = stencilCoverage(["Agar", "agar ", "spaghetti", "turnip", "Xanthan gum", "turnip", "turnip"]);
     expect(report.total).toBe(7);
     expect(report.unmatched).toEqual([
-      { name: "water", count: 2 },
-      { name: "za'atar", count: 1 },
+      { name: "agar", count: 2 },
+      { name: "xanthan gum", count: 1 },
     ]);
-    expect(report.fallback).toEqual([{ name: "broccoli", count: 3, motif: "veg" }]);
+    expect(report.fallback).toEqual([{ name: "turnip", count: 3, motif: "veg" }]);
     expect(report.byMotif).toEqual({ pasta: 1, veg: 3 });
   });
 });

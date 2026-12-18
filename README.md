@@ -250,7 +250,7 @@ After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a m
 
 If another branch added a migration first, renumber yours after it and give it a later `when` in `drizzle/meta/_journal.json`; never edit a migration that's already on main. `pnpm db:check origin/main` checks all of that, and CI runs it on every pull request.
 
-Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. To see which ingredients in your recipes have no motif yet, most common first:
+Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. There are 80 of them so far, all drawn for this app: [the full set](docs/images/stencil-motifs.png). To see which ingredients in your recipes have no motif yet, most common first:
 
 ```bash
 pnpm stencil:coverage    # add a number for more rows, e.g. pnpm stencil:coverage 50
