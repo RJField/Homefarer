@@ -1,6 +1,6 @@
 # Homefarer
 
-A privacy-first household app for iOS, Android and the web: private and shared shopping lists, a shared pantry, recipe import from PDFs and web links, a weekly meal planner, a weekly family check-in chat, and chores and maintenance.
+A privacy-first household app for iOS, Android and the web: private and shared shopping lists, recipe import from PDFs and web links, a weekly meal planner, a weekly family check-in chat, and chores and maintenance.
 
 Everything is private to its owner until they share it with their household or with picked members. The whole thing can be self-hosted with one command.
 
@@ -44,15 +44,6 @@ Google tokens are stored encrypted with `BETTER_AUTH_SECRET`.
 ### Email (optional)
 
 Set `SMTP_URL` (for example `smtps://user:password@mail.example.com:465`) and `MAIL_FROM` to have Homefarer email household invitations and "forgot password" links. Emails are plain text, with no tracking or remote images. Without email, invites still work: the app shows a link to pass on, and "Forgot password?" is hidden.
-
-### Pantry
-
-The pantry (on the Lists tab) is what the household has at home, shared by everyone in it, children included. It needs no setup and never uses AI: matching is plain rules, so nothing is left off a grocery list on a guess.
-
-- **Put away after shopping.** Finishing a shopping trip, or "Put away in the pantry" under a list's ticked items, moves what was bought into the pantry, amounts and all (500 g rice + 1 kg rice = 1.5 kg), and takes it off the list. Things on someone's own list are only put away if they pick them, since the whole household sees the pantry.
-- **Plan from what's there.** A recipe page strikes through what the pantry has enough of for the servings chosen, marked "at home", and planning it leaves those off the grocery list. The plan's add screen does the same. A pantry line without an amount ("salt") counts as enough.
-- **Staples.** Mark things you always keep, like milk or olive oil. When one is used up it goes on the household grocery list by itself and waits in the pantry, out of stock, until it's put away again.
-- **Use soon.** Things with a use-by in the next 3 days show on Home with the recipe that uses most of them, and the pantry suggests recipes that need least from the shop.
 
 ### Notifications
 

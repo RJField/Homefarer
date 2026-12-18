@@ -539,33 +539,6 @@ export const householdSetting = pgTable("household_setting", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/**
- * The household pantry: what's at home. One line per thing, matched by its
- * pantry key ("garlic cloves" and "Garlic" are one line). Everyone in the
- * household sees and changes it. Bought things land here when the shopper puts
- * them away, and meals planned from recipes leave what's here off the list.
- */
-export const pantryItem = pgTable(
-  "pantry_item",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    /** pantryKey(name), so one thing has one line. */
-    key: text("key").notNull(),
-    /** How much there is; null for "some", which counts as enough. */
-    quantity: numeric("quantity", { mode: "number" }),
-    unit: text("unit"),
-    /** Always kept at home: when it runs out it goes on the grocery list and stays here, out of stock. */
-    staple: boolean("staple").notNull().default(false),
-    inStock: boolean("in_stock").notNull().default(true),
-    useBy: date("use_by", { mode: "string" }),
-    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
-    ...timestamps,
-  },
-  (t) => [uniqueIndex("pantry_item_household_key_idx").on(t.householdId, t.key)],
-);
-
 export const choreStatus = pgEnum("chore_status", ["open", "started", "done", "skipped"]);
 
 /**

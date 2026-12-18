@@ -1,5 +1,5 @@
 import {
-  createMealSchema, ingredientKey, MEAL_SLOTS, pantryFit, NUGGET_DAYS, mealPlanRangeSchema, mealPlanToListSchema, updateMealSchema,
+  createMealSchema, ingredientKey, MEAL_SLOTS, NUGGET_DAYS, mealPlanRangeSchema, mealPlanToListSchema, updateMealSchema,
 } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
@@ -16,7 +16,6 @@ import { mealChanged } from "../calendar/sync";
 import { mealConflicts } from "../dietary";
 import { dietNuggets, nuggetMeals } from "../diet-nuggets";
 import { aiForViewer, mealTimesForViewer } from "../ai/household";
-import { loadPantry } from "./pantry";
 
 const ITEM_TYPE = "meal_plan";
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -79,23 +78,14 @@ export async function addMeal(db: Db, viewer: AppEnv["Variables"]["viewer"], inp
     const r = await db.query.recipe.findFirst({ where: eq(recipe.id, input.recipeId) });
     if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return undefined;
     title ??= r.title;
-    const householdId = [...viewer.memberships.keys()][0];
-    const usePantry = input.fromPantry && input.shared && householdId !== undefined;
-    if (input.skip.length > 0 || usePantry) {
+    if (input.skip.length > 0) {
       const ings = await db
-        .select({ name: recipeIngredient.name, quantity: recipeIngredient.quantity, unit: recipeIngredient.unit })
+        .select({ name: recipeIngredient.name })
         .from(recipeIngredient)
         .where(eq(recipeIngredient.recipeId, r.id))
         .orderBy(asc(recipeIngredient.position));
-      const skip = new Set(input.skip);
-      if (usePantry) {
-        // What the pantry has enough of for the planned servings stays off the list.
-        const factor = input.servings / r.servings;
-        const scaled = ings.map((i) => ({ ...i, quantity: i.quantity === null ? null : i.quantity * factor }));
-        for (const i of pantryFit(await loadPantry(db, householdId), scaled).have) skip.add(i);
-      }
       // Kept by name, so they still match if the recipe is edited later.
-      skipKeys = [...new Set([...skip].flatMap((i) => (ings[i] ? [ingredientKey(ings[i].name)] : [])))];
+      skipKeys = [...new Set(input.skip.flatMap((i) => (ings[i] ? [ingredientKey(ings[i].name)] : [])))];
     }
   }
 

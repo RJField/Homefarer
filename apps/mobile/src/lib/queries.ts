@@ -54,7 +54,6 @@ export const keys = {
   recipe: (id: string) => ['recipes', id] as const,
   lists: ['lists'] as const,
   words: ['words'] as const,
-  pantry: ['pantry'] as const,
   list: (id: string) => ['lists', id] as const,
   plan: ['plan'] as const,
   events: ['events'] as const,
@@ -92,8 +91,6 @@ export function useMealTimes(): MealTimes {
   return me.data?.households[0]?.mealTimes ?? ALL_MEAL_TIMES;
 }
 export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn: api.words, staleTime: 5 * 60_000 });
-/** What's at home. Kept on the device like lists, so the recipe page knows offline too. */
-export const usePantry = (enabled = true) => useQuery({ queryKey: keys.pantry, queryFn: api.pantry, enabled });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
 /** Shopping trips going on in the household. */
 export const useTrips = () => useQuery({ queryKey: keys.trips, queryFn: api.trips });

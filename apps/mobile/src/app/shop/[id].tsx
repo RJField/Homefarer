@@ -56,9 +56,7 @@ function Trip() {
     onSuccess: (t) => {
       qc.setQueryData(keys.trip(id), t);
       qc.invalidateQueries({ queryKey: keys.trips });
-      // Bought things go into the pantry first, then on to the trip's chat.
-      if (t.done > 0) router.replace({ pathname: '/pantry/put-away', params: { lists: t.lists.map((l) => l.id).join(','), then: t.chatId } });
-      else router.replace({ pathname: '/chats/[id]', params: { id: t.chatId } });
+      router.replace({ pathname: '/chats/[id]', params: { id: t.chatId } });
     },
   });
 

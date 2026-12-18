@@ -17,8 +17,6 @@ import type {
   CreateShareLink,
   CreateEvent,
   OwnEventInput,
-  PantryItemInput,
-  UpdatePantryItem,
   UpdateEvent,
   RecipeDraft,
   RecipeIngredient,
@@ -394,19 +392,6 @@ export interface Sharing {
   sharedWith: string[];
 }
 
-/** One thing at home. No amount means "some", which counts as enough. */
-export interface PantryItem {
-  id: string;
-  name: string;
-  quantity: number | null;
-  unit: string | null;
-  /** Always kept: when used up it goes on the grocery list and stays here, out of stock. */
-  staple: boolean;
-  inStock: boolean;
-  useBy: string | null;
-  updatedAt: string;
-}
-
 export interface RecipeSummary {
   id: string;
   title: string;
@@ -511,17 +496,6 @@ export const api = {
     request<{ avatar: Avatar }>(`/api/pets/${id}/avatar`, { method: 'PUT', body: avatar }),
   removeMember: (householdId: string, userId: string) =>
     request<void>(`/api/household/${householdId}/members/${userId}`, { method: 'DELETE' }),
-  /** What's at home, for the whole household. */
-  pantry: () => request<PantryItem[]>('/api/pantry'),
-  addToPantry: (body: PantryItemInput) => request<PantryItem>('/api/pantry', { method: 'POST', body }),
-  updatePantryItem: (id: string, body: UpdatePantryItem) =>
-    request<PantryItem>(`/api/pantry/${id}`, { method: 'PATCH', body }),
-  removePantryItem: (id: string) => request<void>(`/api/pantry/${id}`, { method: 'DELETE' }),
-  /** Used up: a staple goes on the grocery list (named in the answer), anything else leaves the pantry. */
-  usedUp: (id: string) =>
-    request<{ item: PantryItem | null; listName: string | null }>(`/api/pantry/${id}/used-up`, { method: 'POST' }),
-  /** Moves ticked list items into the pantry; they leave their lists. */
-  putAway: (itemIds: string[]) => request<{ putAway: number }>('/api/pantry/put-away', { method: 'POST', body: { itemIds } }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
   list: (id: string) => request<ShoppingList>(`/api/lists/${id}`),
   createList: (body: Partial<CreateShoppingList> & { name: string }) =>

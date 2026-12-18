@@ -1,5 +1,5 @@
 import { addAmounts, formatAmount, UNITS, type Amount, type Unit, type Visibility } from '@homefarer/shared';
-import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -70,20 +70,9 @@ function ListDetail() {
 
       {done.length > 0 ? (
         <>
-          <View style={styles.basketHead}>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
-              In the basket ({done.length})
-            </ThemedText>
-            {household ? (
-              <Link href={{ pathname: '/pantry/put-away', params: { lists: id } }} asChild>
-                <Pressable accessibilityRole="button">
-                  <ThemedText type="smallBold" themeColor="tint">
-                    Put away in the pantry ›
-                  </ThemedText>
-                </Pressable>
-              </Link>
-            ) : null}
-          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            In the basket ({done.length})
+          </ThemedText>
           <Card style={styles.items}>
             {done.map((item) => (
               <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />
@@ -411,7 +400,6 @@ function DeleteList({ listId }: { listId: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  basketHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   addWrap: { gap: Spacing.two },
   addRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' },
   addField: { flex: 1 },
