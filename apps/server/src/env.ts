@@ -19,6 +19,11 @@ const envSchema = z.object({
   /** Public address of this instance, used for auth callbacks and links. */
   PUBLIC_URL: z.string().url().default("http://localhost:3000"),
   PORT: z.coerce.number().int().positive().default(3000),
+  /**
+   * Most database connections the server keeps open at once. Each signed-in
+   * request uses one while it runs. Postgres allows 100 by default.
+   */
+  DB_POOL_MAX: tidy(z.coerce.number().int().min(2).max(500).default(10)),
   /** At least 32 random characters. Generate with `openssl rand -base64 32`. */
   BETTER_AUTH_SECRET: z.string().min(32),
   /** Extra origins allowed to call the API, comma-separated (for example the Expo dev server). */

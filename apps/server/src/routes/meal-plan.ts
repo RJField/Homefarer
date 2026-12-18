@@ -12,6 +12,7 @@ import { chore, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "..
 import { ensureMealChores } from "../chores/meal-chores";
 import { addIngredientsToList, type IngredientBatch } from "../lists/add-ingredients";
 import { addMealToList, removeMealFromList } from "../lists/meal-groceries";
+import { asUser } from "../db/request";
 import { notify } from "../live";
 import { mealChanged } from "../calendar/sync";
 import { mealConflicts } from "../dietary";
@@ -147,12 +148,16 @@ export const mealPlan = new Hono<AppEnv>()
    * ingredient names are looked at, never who eats what.
    */
   .get("/nuggets", async (c) => {
-    const { db, viewer } = c.var;
+    const { viewer } = c.var;
     const from = z.iso.date().safeParse(c.req.query("from"));
     if (!from.success) return c.json({ error: "Give from as a date" }, 400);
     const to = addDays(from.data, NUGGET_DAYS - 1);
-    const meals = await nuggetMeals(db, viewer, from.data, to);
-    const [ai, times] = await Promise.all([aiForViewer(db, viewer), mealTimesForViewer(db, viewer)]);
+    // Read in a short transaction, then ask the AI with none open (see app.ts).
+    const { meals, ai, times } = await asUser(viewer.userId, async (db) => {
+      const meals = await nuggetMeals(db, viewer, from.data, to);
+      const [ai, times] = await Promise.all([aiForViewer(db, viewer), mealTimesForViewer(db, viewer)]);
+      return { meals, ai, times };
+    });
     const result = await dietNuggets(ai, from.data, meals, c.req.query("fresh") === "1", times);
     return c.json({ from: from.data, to, ...result });
   })

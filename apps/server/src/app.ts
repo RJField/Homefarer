@@ -97,8 +97,19 @@ app.route("/s", sharePage);
 // The app reports screens, actions and errors, for usage analytics (a no-op when it's off).
 app.route("/api/public/visits", publicVisits);
 
-/** See the middleware below. These routes use `asUser` themselves for the little they read. */
-const OUTSIDE_TRANSACTION = new Set(["/api/recipes/import/url", "/api/recipes/import/pdf"]);
+/**
+ * Routes that wait on another website or the AI, often for many seconds.
+ * They don't run in one request-long transaction: each opens short ones of
+ * its own with `asUser`, before and after the wait (see the middleware below).
+ */
+const OUTSIDE_TRANSACTION = [
+  /^\/api\/recipes\/import\/(url|pdf)$/,
+  /^\/api\/recipes\/(cookbook\/chapters|suggest-tags)$/,
+  /^\/api\/meal-plan\/nuggets$/,
+  /^\/api\/lists\/[^/]+\/assistant$/,
+  /^\/api\/checkins\/[^/]+\/messages$/,
+];
+const runsOutsideTransaction = (path: string) => OUTSIDE_TRANSACTION.some((re) => re.test(path));
 const noTransaction = new Proxy({} as Db, {
   get: () => {
     throw new Error("This route runs outside a transaction: use asUser for database work");
@@ -118,7 +129,7 @@ app.use("/api/*", async (c, next) => {
   // Routes that wait on another website or the AI for a long time open their
   // own short transactions, so a slow import doesn't hold a database
   // connection (there are only a few) the whole time.
-  if (OUTSIDE_TRANSACTION.has(c.req.path)) {
+  if (runsOutsideTransaction(c.req.path)) {
     c.set("viewer", await asUser(session.user.id, (tx) => loadViewer(tx, session.user.id)));
     c.set("db", noTransaction);
     return next();
