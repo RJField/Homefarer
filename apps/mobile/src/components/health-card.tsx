@@ -65,7 +65,7 @@ export function HealthCard() {
       <ThemedText type="small" themeColor="textSecondary">
         Sends each planned meal from a recipe to {store} once its time has passed (breakfast {clock(MEAL_CLOCK.breakfast)}, lunch{' '}
         {clock(MEAL_CLOCK.lunch)}, dinner {clock(MEAL_CLOCK.dinner)}), as one serving with its estimated calories and nutrients.
-        Calorie apps that read {store} count it. Check and change what was sent in the log. Only this phone sends, and nothing
+        Calorie apps that read {store} count it. Check and change them in Tracked meals. Only this phone sends, and nothing
         about what you ate goes to the server.
       </ThemedText>
       <View style={styles.row}>
@@ -98,7 +98,7 @@ export function HealthCard() {
       {sent || removed ? (
         <Button
           kind="secondary"
-          title={`Review what was sent (${sent})`}
+          title={`Tracked meals (${sent})`}
           onPress={() => router.push('/plan/health-log')}
           style={{ backgroundColor: theme.backgroundSelected }}
         />

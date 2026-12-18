@@ -58,7 +58,7 @@ function HealthLog() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: `Sent to ${store}` }} />
+      <Stack.Screen options={{ title: 'Tracked meals' }} />
       <ThemedText type="small" themeColor="textSecondary">
         What this phone sent to {store}, from the last 30 days. The numbers are estimates from each recipe. Change the servings if
         you had more or less, or remove a meal you didn&apos;t eat: {store} is updated straight away.
