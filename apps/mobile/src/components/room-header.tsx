@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { RoomSwitcher } from '@/components/room-switcher';
 import { ThemedText } from '@/components/themed-text';
 import { ROOM_SCENES } from '@/constants/room-scenes';
 import { MaxContentWidth, roomPalette, Spacing, type RoomId } from '@/constants/theme';
@@ -22,20 +23,31 @@ export function RoomIntro() {
   const theme = useTheme();
   const scheme = useScheme();
   const { theme: themeName } = useAppearance();
+  const [switching, setSwitching] = useState(false);
   if (!at) return null;
   const info = ROOMS[at.room];
 
   return (
     <View style={styles.intro}>
-      {/* Read out as one heading: "Kitchen, Meals and recipes". */}
-      <View accessible accessibilityRole="header" accessibilityLabel={`${info.name}, ${info.pillar}`}>
-        <ThemedText type="subtitle" style={styles.name}>
-          {info.name}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {info.pillar}
-        </ThemedText>
-      </View>
+      {/* The room's name opens the room switcher, in the same place in every room. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${info.name}, ${info.pillar}. Go to another room`}
+        onPress={() => setSwitching(true)}
+        style={({ pressed }) => [styles.nameButton, pressed && styles.pressed]}>
+        <View accessibilityRole="header">
+          <View style={styles.nameRow}>
+            <ThemedText type="subtitle" style={styles.name}>
+              {info.name}
+            </ThemedText>
+            <ThemedText style={[styles.chevron, { color: theme.tint }]}>⌄</ThemedText>
+          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            {info.pillar}
+          </ThemedText>
+        </View>
+      </Pressable>
+      <RoomSwitcher visible={switching} current={at.room} onClose={() => setSwitching(false)} />
       <Image
         source={ROOM_SCENES[themeName][scheme][at.room]}
         contentFit="cover"
@@ -57,6 +69,7 @@ export function RoomIntro() {
 export function RoomTabs({ compact }: { compact: boolean }) {
   const at = useRoomTab();
   const theme = useTheme();
+  const [switching, setSwitching] = useState(false);
   if (!at) return null;
   const info = ROOMS[at.room];
 
@@ -64,10 +77,17 @@ export function RoomTabs({ compact }: { compact: boolean }) {
     <View style={[styles.bar, { backgroundColor: theme.background, borderBottomColor: theme.border }]}>
       <View style={styles.barInner}>
         {compact ? (
-          <ThemedText type="smallBold" numberOfLines={1} style={[styles.compactName, { color: theme.tint }]}>
-            {info.name}
-          </ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${info.name}. Go to another room`}
+            onPress={() => setSwitching(true)}
+            style={styles.compactName}>
+            <ThemedText type="smallBold" numberOfLines={1} style={{ color: theme.tint }}>
+              {info.name} ⌄
+            </ThemedText>
+          </Pressable>
         ) : null}
+        <RoomSwitcher visible={switching} current={at.room} onClose={() => setSwitching(false)} />
         {/* Every room has the bar, so it sits in the same place everywhere; a room with one screen shows just that. */}
         <View accessibilityRole="tablist" style={styles.tabs}>
           {info.tabs.map((tab) => {
@@ -116,7 +136,11 @@ export function RoomTitle({ room, children }: { room: RoomId; children: ReactNod
 
 const styles = StyleSheet.create({
   intro: { gap: Spacing.three },
+  nameButton: { alignSelf: 'flex-start' },
+  pressed: { opacity: 0.7 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   name: { fontSize: 28, lineHeight: 34 },
+  chevron: { fontSize: 22, lineHeight: 26, marginTop: -6 },
   scene: { width: '100%', aspectRatio: SCENE_ASPECT, borderRadius: Spacing.three, overflow: 'hidden' },
   bar: { width: '100%', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   barInner: {
@@ -128,7 +152,7 @@ const styles = StyleSheet.create({
     gap: Spacing.four,
     minHeight: 44,
   },
-  compactName: { flexShrink: 1 },
+  compactName: { flexShrink: 1, minHeight: 44, justifyContent: 'center' },
   tabs: { flexDirection: 'row', gap: Spacing.four },
   // 44 points tall, so the tabs are easy to hit.
   tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 3, marginBottom: -StyleSheet.hairlineWidth },

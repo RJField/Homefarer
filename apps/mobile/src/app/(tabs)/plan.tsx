@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { DietNuggetsCard } from '@/components/diet-nuggets-card';
 import { ConflictNotes } from '@/components/dietary';
 import { mealChoresLabel } from '@/components/meal-chores';
 import { ThemedText } from '@/components/themed-text';
@@ -41,6 +42,7 @@ function Plan() {
   const calendar = useCalendarStatus();
   const own = useOwnEvents(start, end, Boolean(calendar.data?.ownCalendars));
   const times = useMealTimes();
+  const household = useMe().data?.households[0];
   // The meal plan shows the days the household plans, and any other day that has a meal on it anyway.
   const days = weekDays(start).filter((d) => !showMeals || plansDay(times, d) || plan.data?.some((m) => m.day === d));
   const fewer = times.days.length < 7 || times.slots.length < 3;
@@ -67,6 +69,8 @@ function Plan() {
         ))}
       </View>
 
+      {/* Notes on the coming week's food, beside the plan they're about. Only from today on, so this week only. */}
+      {showMeals && start === weekStart(today()) ? <DietNuggetsCard household={household} wide={false} /> : null}
       {showMeals && fewer ? (
         <ThemedText type="small" themeColor="textSecondary">
           Planning {mealTimesLabel(times).toLowerCase()}. Change it in{' '}
