@@ -67,8 +67,10 @@ services:
       TZ: ${TZ:-Etc/UTC}
     volumes:
       - ./backups:/backups
+    # Plain http on port 3000. With one of the https options below, set
+    # HOMEFARER_LISTEN=127.0.0.1:3000 so it's reachable only from this machine.
     ports:
-      - "3000:3000"
+      - "${HOMEFARER_LISTEN:-3000}:3000"
     healthcheck:
       # /api/health answers 503 when the database can't be reached.
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
@@ -77,5 +79,68 @@ services:
       retries: 3
       start_period: 60s
 
+  # --- https: pick one (or none) with COMPOSE_PROFILES in .env ---------------
+  # Each is explained in the README under "HTTPS". Nothing below runs unless
+  # its profile is turned on.
+
+  # COMPOSE_PROFILES=caddy: Caddy gets and renews a certificate for the address
+  # in PUBLIC_URL. Needs a domain pointing at this machine, with ports 80 and
+  # 443 reachable from the internet.
+  caddy:
+    image: caddy:2
+    profiles: [caddy]
+    restart: unless-stopped
+    depends_on: [app]
+    command: ["caddy", "reverse-proxy", "--from", "${PUBLIC_URL}", "--to", "app:3000"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+
+  # COMPOSE_PROFILES=tailscale: Homefarer joins your Tailscale network as
+  # https://homefarer.<your-tailnet>.ts.net, reachable only from your own
+  # devices. Needs TS_AUTHKEY, and HTTPS turned on in Tailscale's DNS settings.
+  tailscale:
+    image: tailscale/tailscale:stable
+    profiles: [tailscale]
+    restart: unless-stopped
+    depends_on: [app]
+    hostname: ${TS_HOSTNAME:-homefarer}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-homefarer}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    configs:
+      - source: tailscale-serve
+        target: /config/serve.json
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+
+  # COMPOSE_PROFILES=cloudflare: a Cloudflare Tunnel to your own domain, with no
+  # open ports. Needs CLOUDFLARE_TUNNEL_TOKEN; in Cloudflare, point the tunnel's
+  # public hostname at http://app:3000.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [cloudflare]
+    restart: unless-stopped
+    depends_on: [app]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
+configs:
+  # Tailscale serves https on its own address and passes requests to the app.
+  # The Tailscale container fills in TS_CERT_DOMAIN.
+  tailscale-serve:
+    content: |
+      {"TCP": {"443": {"HTTPS": true}},
+       "Web": {"$${TS_CERT_DOMAIN}:443": {"Handlers": {"/": {"Proxy": "http://app:3000"}}}}}
+
 volumes:
   db-data:
+  caddy-data:
+  tailscale-state:

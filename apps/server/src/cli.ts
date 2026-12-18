@@ -55,6 +55,14 @@ BACKUP_HOUR=3
 BACKUP_KEEP_DAYS=7
 BACKUP_KEEP_WEEKS=4
 
+# https: caddy, tailscale or cloudflare (see "HTTPS" in the guide), or empty for none.
+# With one of them, set HOMEFARER_LISTEN=127.0.0.1:3000 too.
+COMPOSE_PROFILES=
+HOMEFARER_LISTEN=
+# For tailscale: an auth key. For cloudflare: the tunnel token.
+TS_AUTHKEY=
+CLOUDFLARE_TUNNEL_TOKEN=
+
 # Optional. Each is explained in the guide; leave blank to keep it off.
 # AI: off, anthropic (Claude, needs AI_API_KEY) or openai-compatible (your own model server)
 AI_PROVIDER=off

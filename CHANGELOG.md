@@ -11,6 +11,14 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Self-hosting
 
+- HTTPS in a few lines of `.env`: `COMPOSE_PROFILES=caddy` (your domain, a
+  Let's Encrypt certificate), `tailscale` (a private `ts.net` address for your
+  own devices) or `cloudflare` (a Cloudflare Tunnel). `HOMEFARER_LISTEN` keeps
+  plain http to the machine itself.
+- The sign-in screen and Household page say when the web app is open at
+  another address than `PUBLIC_URL`, or without https, since passkeys and
+  notifications quietly fail there.
+
 - Install from the published image, with no clone and no build: download
   `docker-compose.yml`, run `docker run --rm ghcr.io/rjfield/homefarer setup <address> > .env`,
   then `docker compose up -d`.

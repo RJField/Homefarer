@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AddressWarning } from '@/components/address-warning';
 import { localDay } from '@/components/family-scene';
 import { RoomBackdrop, SceneFade, useSceneHeight, useWall } from '@/components/room-backdrop';
 import { SCENE_ASPECT } from '@/components/room-header';
@@ -192,6 +193,7 @@ export default function SignInScreen() {
             : 'Meals, shopping, chores and chats for your household.'}
         </ThemedText>
       </View>
+      <AddressWarning publicUrl={options.data?.publicUrl} />
       {invite.data ? (
         <Card>
           <ThemedText type="smallBold">

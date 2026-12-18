@@ -49,6 +49,8 @@ export interface SignInOptions {
   sourceUrl?: string;
   /** The server's version, such as 0.2.0. */
   version?: string;
+  /** The address the server is set up for (PUBLIC_URL). */
+  publicUrl?: string;
   apple: boolean;
   /** Who may make an account: everyone, or (the default) only people a household invited. */
   signUps?: 'open' | 'invite';

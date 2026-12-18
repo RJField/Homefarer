@@ -86,7 +86,7 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 // The sign-in screen asks which ways in this server offers, who may make an
 // account, and whether this is a new server waiting for its first person.
 app.get("/api/public/sign-in-options", async (c) =>
-  c.json({ ...signInOptions, email: signInOptions.email, version: serverVersion, signUps: env.SIGN_UPS, firstAccount: await noAccountsYet(),
+  c.json({ ...signInOptions, email: signInOptions.email, version: serverVersion, publicUrl: new URL(env.PUBLIC_URL).origin, signUps: env.SIGN_UPS, firstAccount: await noAccountsYet(),
     visitorAnalytics: analyticsConfig.mode !== "off", analyticsMode: analyticsConfig.mode }),
 );
 // What an invite link is for, so the sign-up screen can say so (see routes/invitations.ts).

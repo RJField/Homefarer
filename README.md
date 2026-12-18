@@ -133,21 +133,63 @@ A restore replaces everything in the database with the backup. It saves what was
 
 Several things are tied to the address in `PUBLIC_URL`: passkeys, sign-in cookies, invite, password-reset and share links, Google and Apple sign-in, and the contact for push notifications. Pick the final address before people start using the app. Moving to another address later means everyone signs in again, adds a new passkey, re-adds the Home Screen app and turns notifications back on, and old share links stop working.
 
-Run it behind HTTPS for anything beyond your own computer: passkeys, offline use and notifications all need it.
+Run it behind HTTPS for anything beyond your own computer: passkeys, offline use and notifications all need it. The next section has three ways. When the app is open at another address than `PUBLIC_URL`, or without HTTPS, the sign-in screen and the Household page say so.
 
 Who can make an account: by default (`SIGN_UPS=invite`) the first person to sign up, then only people a household invited, by the invited email address. That keeps strangers who find the address from making accounts. Set `SIGN_UPS=open` to let anyone who can reach the server sign up.
 
 The database user in `DATABASE_URL` needs to be able to create roles for the first migration that sets up row-level security (the Docker setup's user can). On a managed database, create the role once yourself with `CREATE ROLE homefarer_app NOLOGIN;` before upgrading.
 
-### Reaching it from outside your home: Cloudflare Tunnel and Access (optional)
+### HTTPS
+
+The compose file has three ways to put HTTPS in front of Homefarer, each turned on by a line in `.env`. Pick one:
+
+| | Caddy | Tailscale | Cloudflare Tunnel |
+| --- | --- | --- | --- |
+| Address | Your own domain | `homefarer.<your-tailnet>.ts.net` | Your own domain |
+| Who can reach it | Anyone on the internet | Only your own devices, signed in to your Tailscale network | Anyone, or only your family's emails with Cloudflare Access |
+| Share links for guests | Work | Only for people on your Tailscale network | Work (with the bypass list below, if you use Access) |
+| Needs | A domain pointing at this machine, ports 80 and 443 open on your router | A free Tailscale account and the app on each device | A free Cloudflare account, your domain on Cloudflare |
+
+With any of them, also set `HOMEFARER_LISTEN=127.0.0.1:3000` in `.env`, so plain http on port 3000 is only reachable from the machine itself. Then `docker compose up -d`.
+
+**Caddy.** Point your domain (an A record, or AAAA for IPv6) at the machine, and forward ports 80 and 443 on your router to it. In `.env`:
+
+```
+PUBLIC_URL=https://homefarer.example.com
+COMPOSE_PROFILES=caddy
+```
+
+Caddy gets a certificate from Let's Encrypt on first start and renews it by itself. `docker compose logs caddy` shows how that went.
+
+**Tailscale.** In the [Tailscale admin console](https://login.tailscale.com/admin): under **DNS**, keep **MagicDNS** on and click **Enable HTTPS**; under **Settings → Keys**, generate an auth key. In `.env`:
+
+```
+COMPOSE_PROFILES=tailscale
+TS_AUTHKEY=tskey-auth-...
+PUBLIC_URL=https://homefarer.your-tailnet.ts.net
+```
+
+Your tailnet's name is under **DNS** in the admin console. The first visit takes a few seconds while Tailscale gets the certificate. Each family member installs the Tailscale app and joins your network (**Users → Invite users**). Homefarer is never reachable from the internet this way, so this is the safest option for a server at home.
+
+**Cloudflare Tunnel.** No open ports, and [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) can add a second sign-in in front, so only your family's email addresses reach Homefarer at all. Set it up as below, with the compose file running the connector: in step 2, copy just the token from the command Cloudflare shows, and in step 3 use service `HTTP` and `app:3000`. In `.env`:
+
+```
+COMPOSE_PROFILES=cloudflare
+CLOUDFLARE_TUNNEL_TOKEN=eyJ...
+PUBLIC_URL=https://homefarer.example.com
+```
+
+Any other reverse proxy with HTTPS works too: point it at port 3000.
+
+### Cloudflare Tunnel and Access
 
 A [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) makes the app reachable at your own domain over HTTPS without opening a port on your router. [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) can then put a second sign-in in front of it, so only your family's email addresses reach Homefarer at all. Neither is required: any reverse proxy with HTTPS works. The examples use `homefarer.example.com`; use your own domain throughout.
 
 **The tunnel**
 
 1. In the [Cloudflare One (Zero Trust) dashboard](https://one.dash.cloudflare.com), go to **Networks → Tunnels** and create a tunnel of type **Cloudflared**.
-2. Run the connector it shows on the machine that runs Homefarer (it offers a `docker run cloudflare/cloudflared … tunnel run --token …` command).
-3. Add a public hostname: subdomain `homefarer`, your domain, service `HTTP` and `localhost:3000` (or the app's address on your network, such as `192.168.1.20:3000`, if the connector runs elsewhere).
+2. Cloudflare shows a command to run the connector, ending in `--token eyJ...`. Put that token in `.env` as `CLOUDFLARE_TUNNEL_TOKEN`, with `COMPOSE_PROFILES=cloudflare`, so the compose file runs the connector. (Or run the command as shown, on any machine on your network.)
+3. Add a public hostname: subdomain `homefarer`, your domain, service `HTTP` and `app:3000` (or `localhost:3000`, or the app's address on your network such as `192.168.1.20:3000`, if you run the connector yourself).
 4. Set `PUBLIC_URL=https://homefarer.example.com` in `.env` and run `docker compose up -d`.
 
 **Access for the family**
