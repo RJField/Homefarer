@@ -49,6 +49,20 @@ export function StaplesCard({ canChange }: { canChange: boolean }) {
         Things you always keep at home. Planned meals leave them off the grocery list, and the weekly check-in asks
         whether the ones that week&apos;s recipes use are stocked.
       </ThemedText>
+      {/* Never a blank card: say when they're still on their way or couldn't be fetched. */}
+      {categories.isPending && categories.fetchStatus !== 'paused' ? (
+        <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
+          Getting your staples…
+        </ThemedText>
+      ) : null}
+      {categories.isError || (categories.isPending && categories.fetchStatus === 'paused') ? (
+        <View style={styles.problem}>
+          <ThemedText type="small" themeColor="danger" style={styles.field}>
+            {categories.isError ? "Couldn't get your staples." : "You're offline, so your staples can't load yet."}
+          </ThemedText>
+          <Button title="Try again" kind="secondary" onPress={() => categories.refetch()} busy={categories.isFetching} />
+        </View>
+      ) : null}
       {staples.length > 0 && !canChange ? (
         <View style={styles.chips}>
           {staples.map((s) => (
@@ -70,7 +84,7 @@ export function StaplesCard({ canChange }: { canChange: boolean }) {
           ))}
         </View>
       ) : null}
-      {!canChange ? (
+      {!canChange && categories.isSuccess ? (
         <ThemedText type="small" themeColor="textSecondary">
           {staples.length ? '' : 'None yet. '}The household owner can change these.
         </ThemedText>
@@ -116,4 +130,5 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   row: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' },
   field: { flex: 1 },
+  problem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
 });
