@@ -1,5 +1,5 @@
 import {
-  avatarShapes, backCoverArt, bookMotifs, wallShapes, chapterBandArt, COOKBOOK_PAGE, cookbookCoverArt, formatIngredient, mixHex, namesLabel, recipeHeaderArt,
+  avatarShapes, backCoverArt, bookMotifs, recipeNutrition, UNITS, wallShapes, type RecipeNutrition, type Unit, chapterBandArt, COOKBOOK_PAGE, cookbookCoverArt, formatIngredient, mixHex, namesLabel, recipeHeaderArt,
   RECIPE_TITLE_INK, type CastMember, type CookbookCover, type CookbookPalette, type CookbookPaletteName,
 } from "@homefarer/shared";
 import PDFDocument from "pdfkit";
@@ -45,6 +45,61 @@ const FOOT = 40;
 const INK = "#1D1B18";
 const MUTED = "#6B655C";
 const RULE = "#E4DED3";
+
+/**
+ * What's in one serving, estimated from the ingredients with the same food
+ * table the app uses. Null when too little of the recipe could be read to
+ * say anything.
+ */
+function nutritionOf(r: CookbookRecipe): RecipeNutrition | null {
+  const n = recipeNutrition(
+    // Units are checked when a recipe is saved; anything else is read as a plain count.
+    r.ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit && i.unit in UNITS ? (i.unit as Unit) : null, name: i.name })),
+    r.servings,
+  );
+  return n.coverage.of && n.coverage.read ? n : null;
+}
+
+const kcal = (n: RecipeNutrition) => `≈ ${Math.round(n.perServing.kcal)} kcal`;
+
+/**
+ * Sets one line of text that may hold "≈", which the book's fonts don't have:
+ * each one is drawn as two small waves in the text's color, the width of a
+ * figure. The current font, size and color are used; left, right or centred
+ * in `width` from `x`.
+ */
+function approxLine(doc: Doc, text: string, x: number, y: number, opts: { width?: number; align?: "left" | "right" | "center"; characterSpacing?: number } = {}): number {
+  const size = (doc as unknown as { _fontSize: number })._fontSize;
+  const color = (doc as unknown as { _fillColor?: [unknown] })._fillColor;
+  const glyph = size * 0.62;
+  const parts = text.split("≈");
+  const spacing = opts.characterSpacing ?? 0;
+  const widthOf = (t: string) => (t ? doc.widthOfString(fitText(doc, t), { characterSpacing: spacing }) : 0);
+  const total = parts.reduce((sum, t) => sum + widthOf(t), 0) + (parts.length - 1) * glyph;
+  let at = x;
+  if (opts.width !== undefined && opts.align === "right") at = x + opts.width - total;
+  if (opts.width !== undefined && opts.align === "center") at = x + (opts.width - total) / 2;
+  parts.forEach((t, i) => {
+    if (i > 0) {
+      const mid = y + size * 0.56;
+      const w = glyph * 0.8;
+      const gx = at + glyph * 0.1;
+      doc.save();
+      doc.lineWidth(Math.max(0.5, size * 0.075)).lineCap("round").strokeColor(color ? (color[0] as string) : INK);
+      for (const dy of [-size * 0.11, size * 0.11]) {
+        doc.moveTo(gx, mid + dy).bezierCurveTo(gx + w * 0.25, mid + dy - size * 0.1, gx + w * 0.4, mid + dy - size * 0.1, gx + w * 0.5, mid + dy)
+          .bezierCurveTo(gx + w * 0.6, mid + dy + size * 0.1, gx + w * 0.75, mid + dy + size * 0.1, gx + w, mid + dy).stroke();
+      }
+      doc.restore();
+      at += glyph;
+    }
+    if (t) {
+      doc.text(fitText(doc, t), at, y, { lineBreak: false, characterSpacing: spacing });
+      at += widthOf(t);
+    }
+  });
+  return at;
+}
 
 type Doc = PDFKit.PDFDocument;
 
@@ -375,6 +430,11 @@ function fillContents(
   doc.restore();
   set(doc, "display", 36, p.ink);
   doc.text("Contents", MARGIN, 56, { lineBreak: false });
+  // What the calories beside each recipe are, once, where they first appear.
+  if (book.chapters.some((c) => c.recipes.some((r) => nutritionOf(r)))) {
+    set(doc, "displayItalic", 9.5, MUTED);
+    approxLine(doc, "≈ Calories are estimates for one serving, worked out from the ingredients with typical values.", MARGIN, 140);
+  }
 
   for (const row of layout.rows) {
     doc.switchToPage(start + row.page);
@@ -397,12 +457,18 @@ function fillContents(
       const indent = book.chaptered ? 30 : 0;
       const fit = set(doc, "body", 10, INK);
       const title = fit(book.chapters[row.chapter]!.recipes[row.recipe!]!.title);
-      const maxTitle = right - x - indent - 70;
+      const maxTitle = right - x - indent - 130;
       doc.text(title, x + indent, row.y, { width: maxTitle, lineBreak: false, ellipsis: true });
       const used = Math.min(doc.widthOfString(title), maxTitle);
-      // Dotted leaders to the page number.
+      // Calories a serving, as an overview of the book: an estimate, so marked with ≈.
+      const n = nutritionOf(book.chapters[row.chapter]!.recipes[row.recipe!]!);
+      if (n) {
+        set(doc, "body", 8.5, MUTED);
+        approxLine(doc, kcal(n), right - 100, row.y + 1, { width: 64, align: "right" });
+      }
+      // Dotted leaders to the calories and the page number.
       const from = x + indent + used + 8;
-      const to = right - 30;
+      const to = right - (n ? 106 : 30);
       if (to > from) {
         doc.save();
         doc.moveTo(from, row.y + 8.5).lineTo(to, row.y + 8.5).lineWidth(0.8).dash(0.8, { space: 3.2 }).strokeColor("#C9C1B3").stroke();
@@ -528,7 +594,14 @@ function recipePage(doc: Doc, r: CookbookRecipe, family: CookbookFamily, p: Cook
     r.cookMinutes ? `Cook ${r.cookMinutes} min` : null,
   ].filter(Boolean);
   set(doc, "bodyMedium", 9.5, "#4A505B");
-  doc.text(facts.join("   ·   "), x, doc.y + 10, { width, lineBreak: false });
+  const factsY = doc.y + 10;
+  doc.text(facts.join("   ·   "), x, factsY, { width, lineBreak: false });
+  // Calories on a line of their own, so the facts never run into the scene.
+  const nutrition = nutritionOf(r);
+  if (nutrition) {
+    set(doc, "bodyMedium", 9.5, art.tint.ink);
+    approxLine(doc, `${kcal(nutrition)} a serving (estimate)`, x, factsY + 15);
+  }
   if (art.names.length) doc.info.Keywords = doc.info.Keywords ?? `${namesLabel(art.names)} in the kitchen`;
 
   let top = HEADER + 26;
@@ -570,13 +643,18 @@ function body(doc: Doc, r: CookbookRecipe, top: number, p: CookbookPalette, pane
   const full = W - MARGIN * 2;
   const bottom = H - FOOT - 26;
   const m = measure(doc, r, mainW);
-  const sideHeight = m.ingredients + 36;
+  const nutrition = nutritionOf(r);
+  // The estimate sits at the foot of the ingredients panel when there's room; otherwise it goes after the method.
+  const inPanel = nutrition && top + m.ingredients + 36 + NUTRITION_HEIGHT <= bottom;
+  const sideHeight = m.ingredients + 36 + (inPanel ? NUTRITION_HEIGHT : 0);
 
   // The ingredients panel.
   const panelHeight = Math.min(sideHeight, bottom - top);
   doc.roundedRect(left, top, SIDE, panelHeight, 10).fill(panel);
   let y = heading(doc, "Ingredients", left + 16, top + 16, ink);
   y = ingredientList(doc, r, left + 16, y, SIDE - 32, ink);
+  if (inPanel) nutritionBlock(doc, nutrition, left + 16, top + panelHeight - NUTRITION_HEIGHT + 4, SIDE - 32, ink);
+  const after = (y2: number) => (nutrition && !inPanel ? nutritionLine(doc, nutrition, y2, ink) : y2);
 
   const rightTop = top;
   const rightHeight = (r.prepSteps.length ? m.prep + 30 : 0) + (r.steps.length ? m.steps + 30 : 0);
@@ -584,7 +662,7 @@ function body(doc: Doc, r: CookbookRecipe, top: number, p: CookbookPalette, pane
     let ry = rightTop + 2;
     if (r.prepSteps.length) ry = prepList(doc, r, mainX, heading(doc, "Mise en place", mainX, ry, ink), mainW, ink) + 16;
     if (r.steps.length) ry = stepList(doc, r, mainX, heading(doc, "Method", mainX, ry, ink), mainW, ink, p);
-    source(doc, r, Math.max(ry, top + panelHeight) + 20);
+    source(doc, r, after(Math.max(ry, top + panelHeight) + 20));
     return;
   }
   // The mise en place beside the panel when it fits there, and the method below, full width.
@@ -601,7 +679,69 @@ function body(doc: Doc, r: CookbookRecipe, top: number, p: CookbookPalette, pane
     below = flowCheck(doc, below, 70);
     below = stepList(doc, r, left, heading(doc, "Method", left, below, ink), full, ink, p);
   }
-  source(doc, r, below + 20);
+  source(doc, r, after(below + 20));
+}
+
+const NUTRITION_HEIGHT = 168;
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+/**
+ * One serving's estimate, at the foot of the ingredients panel: marked "≈
+ * Estimate" the way the app marks it, calories large, the main nutrients
+ * below, and how much of the recipe it could read.
+ */
+function nutritionBlock(doc: Doc, n: RecipeNutrition, x: number, y: number, width: number, ink: string) {
+  doc.moveTo(x, y).lineTo(x + width, y).lineWidth(0.6).strokeColor(mixHex(ink, "#FFFFFF", 0.6)).stroke();
+  set(doc, "bodyBold", 7.5, ink);
+  doc.text("PER SERVING", x, y + 10, { characterSpacing: 1.6, lineBreak: false });
+  // The estimate pill.
+  const pillW = 52;
+  doc.roundedRect(x + width - pillW, y + 7, pillW, 14, 7).lineWidth(0.8).strokeColor(ink).stroke();
+  set(doc, "bodyMedium", 7, ink);
+  approxLine(doc, "≈ Estimate", x + width - pillW, y + 10.5, { width: pillW, align: "center" });
+  const p = n.perServing;
+  set(doc, "display", 22, INK);
+  const end = approxLine(doc, `≈${Math.round(p.kcal)}`, x, y + 28);
+  set(doc, "body", 9, MUTED);
+  doc.text("kcal", end + 4, y + 39, { lineBreak: false });
+  const rows: [string, string, boolean][] = [
+    ["Protein", `${fmt(p.protein)} g`, false],
+    ["Carbohydrate", `${fmt(p.carbs)} g`, false],
+    ["of which sugars", `${fmt(p.sugar)} g`, true],
+    ["Fat", `${fmt(p.fat)} g`, false],
+    ["of which saturates", `${fmt(p.satFat)} g`, true],
+    ["Fibre", `${fmt(p.fibre)} g`, false],
+    ["Salt", `${fmt(p.salt)} g`, false],
+  ];
+  let ry = y + 60;
+  for (const [label, value, sub] of rows) {
+    set(doc, sub ? "body" : "bodyMedium", 8, sub ? MUTED : INK);
+    doc.text(label, x + (sub ? 8 : 0), ry, { width: width - 50, lineBreak: false });
+    set(doc, "body", 8, sub ? MUTED : INK);
+    doc.text(value, x + width - 50, ry, { width: 50, align: "right", lineBreak: false });
+    ry += 11.5;
+  }
+  const { read, of } = n.coverage;
+  set(doc, "displayItalic", 7.5, MUTED);
+  doc.text(read < of ? `From ${read} of ${of} ingredients, so likely more` : "From typical values for every ingredient", x, ry + 3, {
+    width, lineBreak: false, ellipsis: true,
+  });
+}
+
+/** The same estimate on one line, after the method, when the panel had no room for it. */
+function nutritionLine(doc: Doc, n: RecipeNutrition, y: number, ink: string): number {
+  y = flowCheck(doc, y, 30);
+  const p = n.perServing;
+  set(doc, "bodyBold", 7.5, ink);
+  approxLine(doc, "PER SERVING  ·  ≈ ESTIMATE", MARGIN, y, { characterSpacing: 1.2 });
+  const { read, of } = n.coverage;
+  set(doc, "body", 9, INK);
+  approxLine(doc, `≈ ${Math.round(p.kcal)} kcal  ·  ${fmt(p.protein)} g protein  ·  ${fmt(p.carbs)} g carbs  ·  ${fmt(p.fat)} g fat  ·  ${fmt(p.fibre)} g fibre  ·  ${fmt(p.salt)} g salt`, MARGIN, y + 13);
+  if (read < of) {
+    set(doc, "displayItalic", 8, MUTED);
+    doc.text(`From ${read} of ${of} ingredients, so likely more.`, MARGIN, y + 27, { lineBreak: false });
+  }
+  return y + 44;
 }
 
 /** Starts a new page when there isn't `need` room left from `y`. */
