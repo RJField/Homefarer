@@ -8,6 +8,7 @@ import {
   avatarSchema,
   avatarShapes,
   avatarSvg,
+  TOP_PATTERNS,
   defaultAvatar,
   type AvatarNode,
 } from "../src/avatar";
@@ -92,5 +93,28 @@ describe("drawing", () => {
     const svg = avatarSvg(defaultAvatar("cat", "x"), { size: 64, label: 'Miso "the cat"' });
     expect(svg).toMatch(/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 120 120" width="64" height="64"/);
     expect(svg).toContain('aria-label="Miso &#34;the cat&#34;"');
+  });
+
+  it("still reads avatars saved before patterns and glasses existed", () => {
+    const old = { version: 1, kind: "adult", colors: { base: "#F2C6A0", hair: "#3B2A22", top: "#6DAA6B", bottom: "#2E3A59" }, hairStyle: "short", dogShape: "classic" };
+    const parsed = avatarSchema.parse(old);
+    expect(parsed.pattern).toBeUndefined();
+    expect(parsed.glasses).toBeUndefined();
+    expect(avatarSvg(parsed)).toBe(avatarSvg({ ...parsed, pattern: "plain", glasses: false }));
+  });
+
+  it("draws every top pattern differently, and glasses on top of the face", () => {
+    const base = { ...defaultAvatar("adult", "x"), pattern: "plain" as const, glasses: false };
+    const drawn = TOP_PATTERNS.map((pattern) => avatarSvg({ ...base, pattern }));
+    expect(new Set(drawn).size).toBe(TOP_PATTERNS.length);
+    expect(avatarSvg({ ...base, glasses: true })).not.toBe(avatarSvg(base));
+    expect(avatarSchema.safeParse({ ...base, pattern: "tartan" }).success).toBe(false);
+  });
+
+  it("keeps the new look free of soft glows", () => {
+    for (const kind of AVATAR_KINDS) {
+      const shapes = flatten(avatarShapes(defaultAvatar(kind, "x"), { mood: "joy", pose: "wave" }));
+      expect(shapes.some((s) => s.tag === "circle" && s.opacity !== undefined)).toBe(false);
+    }
   });
 });
