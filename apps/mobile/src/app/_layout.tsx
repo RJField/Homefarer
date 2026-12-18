@@ -11,12 +11,16 @@ import { RoomTitle } from '@/components/room-header';
 import { roomPalette } from '@/constants/theme';
 import { RoomProvider, useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
-import { authClient } from '@/lib/auth';
 import { useLiveUpdates } from '@/lib/live';
 import { persister, queryClient } from '@/lib/queries';
 import { roomFor } from '@/lib/rooms';
+import { useSignedIn } from '@/lib/session';
+import { registerServiceWorker } from '@/lib/web-app';
 
 SplashScreen.preventAutoHideAsync();
+
+// On the web, keep the app on the device so it opens without a connection.
+registerServiceWorker()?.catch(() => undefined);
 
 export default function RootLayout() {
   return (
@@ -62,8 +66,10 @@ function Root() {
         // Shared links are opened by people outside the household, often on someone else's device: keep nothing.
         dehydrateOptions: {
           // Nor the person's own Google calendar: it's read live and stays off the device's storage.
+          // A refetch that failed with no connection keeps the last good data, so keep that too: otherwise reopening the
+          // app offline would find the screen empty.
           shouldDehydrateQuery: (q) =>
-            q.queryKey[0] !== 'public-share' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.status === 'success',
+            q.queryKey[0] !== 'public-share' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.data !== undefined,
         },
       }}
       // Edits queued before the app was closed are sent once the cache is back.
@@ -122,7 +128,7 @@ function Root() {
 }
 
 function Live() {
-  const session = authClient.useSession();
-  useLiveUpdates(Boolean(session.data));
+  const { signedIn } = useSignedIn();
+  useLiveUpdates(signedIn);
   return null;
 }

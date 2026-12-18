@@ -60,6 +60,10 @@ The web app can show notifications for new chat messages, and when someone in th
 
 Notifications go through the browser's push service (Google, Mozilla, Apple or Microsoft). What Homefarer sends is encrypted for the device, so the push service can't read it, and it only says who wrote in which chat, never the message. The server only delivers to the push services in `PUSH_SERVICE_HOSTS`. On iPhone and iPad, notifications need Homefarer added to the Home Screen. The phone apps will get notifications in a later update.
 
+### Home Screen and offline (web app)
+
+The web app can be added to a phone's Home Screen (on iPhone: Share, then "Add to Home Screen"), where it opens as its own app, with its own icon and no browser bars. Its service worker keeps the app's own files on the device, so it opens with no connection, on any screen. Lists and other things already opened show their last copy, and list edits made offline are sent when the connection is back. The service worker never stores anything from `/api` or shared links; the household's data is kept only by the app's offline cache, which signing out clears.
+
 ### Passkeys
 
 Passkeys work in the web app with no setup. They are tied to the host name in `PUBLIC_URL`, so pick that before people add passkeys: moving to another domain means everyone adds a new one. Homefarer keeps only the public half of each passkey. The phone apps will get passkeys in a later update.

@@ -6,7 +6,7 @@ import { useKeyboardShown, WITHOUT_TAB_BAR } from '@/components/app-tab-bar';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import { authClient } from '@/lib/auth';
+import { useSignedIn } from '@/lib/session';
 import { keys } from '@/lib/queries';
 import { under } from '@/lib/rooms';
 
@@ -19,7 +19,7 @@ export function TripBar() {
   const theme = useTheme();
   const path = usePathname();
   const keyboard = useKeyboardShown();
-  const signedIn = Boolean(authClient.useSession().data);
+  const { signedIn } = useSignedIn();
   const me = useQuery({ queryKey: keys.me, queryFn: api.me, enabled: signedIn });
   const trips = useQuery({ queryKey: keys.trips, queryFn: api.trips, enabled: signedIn });
   const chats = useQuery({ queryKey: keys.chats, queryFn: api.chats, enabled: signedIn });
