@@ -50,6 +50,9 @@ COPY packages/shared packages/shared
 COPY apps/server apps/server
 COPY --from=web /repo/apps/mobile/dist apps/mobile/dist
 COPY docker-entrypoint.sh /usr/local/bin/homefarer
+# A checkout on Windows can give the script Windows line endings, which
+# stop it from running at all; strip them, and make sure it's executable.
+RUN sed -i 's/\r$//' /usr/local/bin/homefarer && chmod 755 /usr/local/bin/homefarer
 # Set by CI from the release tag; shown in the app and in /api/health.
 ARG HOMEFARER_VERSION=""
 ENV HOMEFARER_VERSION=$HOMEFARER_VERSION
