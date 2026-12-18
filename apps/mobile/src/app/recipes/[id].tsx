@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
+import { NutritionCard } from '@/components/nutrition-card';
 import { RecipeHeader } from '@/components/recipe-header';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
@@ -94,6 +95,9 @@ function RecipeDetail() {
         </ThemedText>
         <Ingredients recipe={r} factor={factor} have={have} staples={staples} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
       </Card>
+
+      {/* What's in a serving, estimated from the ingredients on the device. */}
+      <NutritionCard ingredients={r.ingredients} servings={r.servings} />
 
       {r.conflicts?.length ? (
         <Card>
