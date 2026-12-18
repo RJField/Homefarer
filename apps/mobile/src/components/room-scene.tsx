@@ -1,4 +1,4 @@
-import { householdCast, ROOM_SCENE, roomSceneArt, roomStyleFor, sceneMomentFor } from '@homefarer/shared';
+import { householdCast, ROOM_SCENE, type CastMember, roomSceneArt, roomStyleFor, sceneMomentFor } from '@homefarer/shared';
 import { Image } from 'expo-image';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
@@ -21,31 +21,48 @@ import { useMe } from '@/lib/queries';
  * season's touch laid over it when they've turned that on.
  */
 export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<ViewStyle> }) {
-  const { theme, roomStyle, seasonal } = useAppearance();
-  const scheme = useScheme();
   const me = useMe();
   const household = me.data?.households[0];
   const user = me.data?.user;
+  // On your own, it's just you; in a household, everyone, people first.
+  const cast = useMemo(
+    () =>
+      household
+        ? householdCast(household.members, household.pets)
+        : user
+          ? householdCast([{ userId: user.id, name: user.name, avatar: user.avatar }])
+          : [],
+    [household, user],
+  );
+  return <PaintedRoom room={room} cast={cast} seed={household?.id ?? user?.id ?? 'house'} style={style} />;
+}
+
+/**
+ * A room's scene with whoever is passed in drawn into it, for screens with no household behind them yet, such as
+ * signing in. `RoomScene` is this with the person's own household.
+ */
+export function PaintedRoom({
+  room,
+  cast,
+  seed,
+  style,
+}: {
+  room: RoomId;
+  cast: CastMember[];
+  seed: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { theme, roomStyle, seasonal } = useAppearance();
+  const scheme = useScheme();
   const day = localDay(new Date());
 
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const art = useMemo(() => {
-    // On your own, it's just you; in a household, everyone, people first.
-    const cast = household
-      ? householdCast(household.members, household.pets)
-      : user
-        ? householdCast([{ userId: user.id, name: user.name, avatar: user.avatar }])
-        : [];
-    return roomSceneArt({
-      room,
-      cast,
-      seed: household?.id ?? user?.id ?? 'house',
-      rotation: day,
-      ink: scheme === 'dark' ? '#FFFFFFCC' : '#00000059',
-    });
-  }, [room, household, user, day, scheme]);
+  const art = useMemo(
+    () => roomSceneArt({ room, cast, seed, rotation: day, ink: scheme === 'dark' ? '#FFFFFFCC' : '#00000059' }),
+    [room, cast, seed, day, scheme],
+  );
 
-  const furnishing = roomStyleFor(roomStyle, room, day, household?.id ?? user?.id ?? 'house');
+  const furnishing = roomStyleFor(roomStyle, room, day, seed);
   const moment = seasonal ? sceneMomentFor(day) : null;
 
   const painting = (

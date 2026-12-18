@@ -13,6 +13,15 @@ export function useDockSpace() {
 }
 
 /**
+ * For a screen with its own bar floating just above the menu, such as the shopping list's: the page under it pads by
+ * the menu and the bar together, so its last row can still be scrolled clear of both.
+ */
+export function RaiseDock({ by, children }: { by: number; children: ReactNode }) {
+  const space = useContext(DockSpace);
+  return <DockSpace.Provider value={space + by}>{children}</DockSpace.Provider>;
+}
+
+/**
  * Lays the screens out full height, with the menu floating over their bottom edge, and tells the screens how tall it is.
  * `dock` is what floats: the shopping bar and the menu.
  */

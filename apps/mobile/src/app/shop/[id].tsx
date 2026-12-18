@@ -1,9 +1,11 @@
 import { AISLES, aisleOf, formatAmount, parseQuickEntry, requestedItems, type Aisle } from '@homefarer/shared';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { RaiseDock, useDockSpace } from '@/components/dock-space';
 import { ProgressBar } from '@/components/shopping-trip-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -51,6 +53,12 @@ function Trip() {
       refetchInterval: 30_000,
     })),
   });
+  // The footer floats above the menu, so the list pads by its height too and its last row can scroll clear of both.
+  const [footerHeight, setFooterHeight] = useState(0);
+  const onFooterLayout = useCallback((e: LayoutChangeEvent) => {
+    const next = Math.ceil(e.nativeEvent.layout.height);
+    setFooterHeight((was) => (was === next ? was : next));
+  }, []);
   const finish = useMutation({
     mutationFn: () => api.finishTrip(id),
     onSuccess: (t) => {
@@ -89,79 +97,81 @@ function Trip() {
 
   return (
     <View style={styles.flex}>
-      <Screen>
-        <Stack.Screen options={{ title: over ? 'Shopping trip' : mine ? "You're shopping" : `${t.shopper.name} is shopping` }} />
-        <View style={styles.header}>
-          <ThemedView type="backgroundSelected" style={styles.pill}>
-            <ThemedText type="smallBold">
-              {over
-                ? 'This trip is finished'
-                : mine
-                  ? t.announce
-                    ? "Family can see you're shopping"
-                    : 'The family chat shows how far along you are'
-                  : `${t.shopper.name} is in the shop now`}
-            </ThemedText>
-          </ThemedView>
-          <ThemedText type="subtitle">{title}</ThemedText>
-          <View style={styles.progress}>
-            <View style={styles.flex}>
-              <ProgressBar done={done} total={rows.length} />
+      <RaiseDock by={footerHeight}>
+        <Screen>
+          <Stack.Screen options={{ title: over ? 'Shopping trip' : mine ? "You're shopping" : `${t.shopper.name} is shopping` }} />
+          <View style={styles.header}>
+            <ThemedView type="backgroundSelected" style={styles.pill}>
+              <ThemedText type="smallBold">
+                {over
+                  ? 'This trip is finished'
+                  : mine
+                    ? t.announce
+                      ? "Family can see you're shopping"
+                      : 'The family chat shows how far along you are'
+                    : `${t.shopper.name} is in the shop now`}
+              </ThemedText>
+            </ThemedView>
+            <ThemedText type="subtitle">{title}</ThemedText>
+            <View style={styles.progress}>
+              <View style={styles.flex}>
+                <ProgressBar done={done} total={rows.length} />
+              </View>
+              <ThemedText type="smallBold">
+                {done} of {rows.length}
+              </ThemedText>
             </View>
-            <ThemedText type="smallBold">
-              {done} of {rows.length}
-            </ThemedText>
+            {t.otherLists ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                And {t.otherLists} of {t.shopper.name}&apos;s own {t.otherLists === 1 ? 'list' : 'lists'}, which only they see.
+              </ThemedText>
+            ) : null}
           </View>
-          {t.otherLists ? (
+
+          {/* Late additions waiting for the shopper: add to the list or say no, without leaving it. */}
+          {!over ? t.requests.map((r) => <TripRequestCard key={r.id} request={r} inList />) : null}
+          {!over && loaded.length ? <Requests chatId={t.chatId} since={t.startedAt} myId={myId} lists={loaded} rows={rows} /> : null}
+
+          {lists.some((q) => q.isPending) ? <Loading /> : null}
+          {rows.length === 0 && lists.every((q) => !q.isPending) ? (
             <ThemedText type="small" themeColor="textSecondary">
-              And {t.otherLists} of {t.shopper.name}&apos;s own {t.otherLists === 1 ? 'list' : 'lists'}, which only they see.
+              Nothing on these lists yet. Add something below.
             </ThemedText>
           ) : null}
-        </View>
-
-        {/* Late additions waiting for the shopper: add to the list or say no, without leaving it. */}
-        {!over ? t.requests.map((r) => <TripRequestCard key={r.id} request={r} inList />) : null}
-        {!over && loaded.length ? <Requests chatId={t.chatId} since={t.startedAt} myId={myId} lists={loaded} rows={rows} /> : null}
-
-        {lists.some((q) => q.isPending) ? <Loading /> : null}
-        {rows.length === 0 && lists.every((q) => !q.isPending) ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            Nothing on these lists yet. Add something below.
-          </ThemedText>
-        ) : null}
-        {rows.length > 0 && groups.size === 0 ? (
-          <ThemedText type="smallBold" style={styles.center}>
-            Everything&apos;s in the basket.
-          </ThemedText>
-        ) : null}
-
-        {AISLES.filter((a) => groups.has(a)).map((aisle) => (
-          <View key={aisle} style={styles.group}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.aisle}>
-              {aisle.toUpperCase()}
+          {rows.length > 0 && groups.size === 0 ? (
+            <ThemedText type="smallBold" style={styles.center}>
+              Everything&apos;s in the basket.
             </ThemedText>
-            <Card style={styles.items}>
-              {groups
-                .get(aisle)!
-                .sort((a, b) => a.item.text.localeCompare(b.item.text))
-                .map((r) => (
+          ) : null}
+
+          {AISLES.filter((a) => groups.has(a)).map((aisle) => (
+            <View key={aisle} style={styles.group}>
+              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.aisle}>
+                {aisle.toUpperCase()}
+              </ThemedText>
+              <Card style={styles.items}>
+                {groups
+                  .get(aisle)!
+                  .sort((a, b) => a.item.text.localeCompare(b.item.text))
+                  .map((r) => (
+                    <ItemRow key={r.item.id} row={r} myId={myId} names={names} showList={many} />
+                  ))}
+              </Card>
+            </View>
+          ))}
+
+          {basket.length ? (
+            <CollapsibleSection title="In the basket" summary={String(basket.length)}>
+              <Card style={styles.items}>
+                {basket.map((r) => (
                   <ItemRow key={r.item.id} row={r} myId={myId} names={names} showList={many} />
                 ))}
-            </Card>
-          </View>
-        ))}
-
-        {basket.length ? (
-          <CollapsibleSection title="In the basket" summary={String(basket.length)}>
-            <Card style={styles.items}>
-              {basket.map((r) => (
-                <ItemRow key={r.item.id} row={r} myId={myId} names={names} showList={many} />
-              ))}
-            </Card>
-          </CollapsibleSection>
-        ) : null}
-        <ErrorText error={finish.error} />
-      </Screen>
+              </Card>
+            </CollapsibleSection>
+          ) : null}
+          <ErrorText error={finish.error} />
+        </Screen>
+      </RaiseDock>
 
       {/* Always in reach while shopping: add something, the chat, and Done. */}
       <TripFooter
@@ -173,6 +183,7 @@ function Trip() {
         finishing={finish.isPending}
         online={online}
         onDone={() => finish.mutate()}
+        onLayout={onFooterLayout}
       />
     </View>
   );
@@ -268,6 +279,7 @@ function TripFooter({
   finishing,
   online,
   onDone,
+  onLayout,
 }: {
   lists: ShoppingList[];
   /** Everyone but the shopper asks for things instead of adding them. */
@@ -278,21 +290,30 @@ function TripFooter({
   finishing: boolean;
   online: boolean;
   onDone: () => void;
+  onLayout: (e: LayoutChangeEvent) => void;
 }) {
   const theme = useTheme();
   const chats = useChats();
+  const dock = useDockSpace();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const unread = chats.data?.find((c) => c.id === chatId)?.unread ?? 0;
+  // A card floating just above the menu, the same width as it on phones, like the "Back to my list" bar elsewhere.
+  // With the menu away (while typing) it sits on the bottom edge, clear of the home bar.
+  const bottom = dock || (Platform.OS === 'web' ? 0 : insets.bottom);
   return (
-    <View style={[styles.footer, { backgroundColor: theme.backgroundElement, borderTopColor: theme.border }]}>
-      {ask ? <AskShopper {...ask} compact /> : lists.length ? <AddItem lists={lists} /> : null}
-      <View style={styles.actions}>
-        <Button
-          kind="secondary"
-          title={unread ? `Chat · ${unread} new` : 'Chat'}
-          style={styles.flex}
-          onPress={() => router.push({ pathname: '/chats/[id]', params: { id: chatId } })}
-        />
-        {showDone ? <Button title={doneTitle} style={styles.flex} busy={finishing} disabled={!online} onPress={onDone} /> : null}
+    <View pointerEvents="box-none" style={[styles.footerSpot, { bottom }]} onLayout={onLayout}>
+      <View style={[styles.footer, { backgroundColor: theme.backgroundElement, borderColor: theme.border, width: Math.min(width - 24, 560) }]}>
+        {ask ? <AskShopper {...ask} compact /> : lists.length ? <AddItem lists={lists} /> : null}
+        <View style={styles.actions}>
+          <Button
+            kind="secondary"
+            title={unread ? `Chat · ${unread} new` : 'Chat'}
+            style={styles.flex}
+            onPress={() => router.push({ pathname: '/chats/[id]', params: { id: chatId } })}
+          />
+          {showDone ? <Button title={doneTitle} style={styles.flex} busy={finishing} disabled={!online} onPress={onDone} /> : null}
+        </View>
       </View>
     </View>
   );
@@ -385,7 +406,16 @@ const styles = StyleSheet.create({
   addRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   actions: { flexDirection: 'row', gap: Spacing.two },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.two },
+  // The spot's own height is what the list pads by: the card and the gap under it to the menu.
+  footerSpot: { position: 'absolute', left: 0, right: 0, paddingBottom: Spacing.two },
+  footer: {
+    alignSelf: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 24,
+    padding: Spacing.three,
+    gap: Spacing.two,
+    boxShadow: '0 6px 20px rgba(0,0,0,0.28)',
+  },
   addBox: { gap: Spacing.two },
   center: { textAlign: 'center' },
 });

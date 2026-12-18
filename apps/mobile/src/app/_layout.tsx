@@ -13,6 +13,7 @@ import { roomPalette } from '@/constants/theme';
 import { RoomProvider, useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
 import { useTelemetry } from '@/lib/analytics';
+import { useSendPastMeals } from '@/lib/health-log';
 import { useLiveUpdates } from '@/lib/live';
 import { api } from '@/lib/api';
 import { keys, persister, queryClient } from '@/lib/queries';
@@ -119,6 +120,7 @@ function Root() {
             <Stack.Screen name="shop/index" options={{ title: "I'm going shopping" }} />
             <Stack.Screen name="shop/[id]" options={{ title: 'Shopping' }} />
             <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
+            <Stack.Screen name="plan/health-log" options={{ title: 'Tracked meals' }} />
             <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
             <Stack.Screen name="visitors/index" options={{ title: 'Usage analytics' }} />
@@ -129,7 +131,7 @@ function Root() {
             <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
             <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
             <Stack.Screen name="welcome" options={{ title: 'Welcome to Homefarer', headerBackVisible: false }} />
-            <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
+            <Stack.Screen name="sign-in" options={{ title: 'Sign in', headerShown: false }} />
             <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
           </Stack>
         </DockLayout>
@@ -144,5 +146,6 @@ function Live() {
   // Whether this person turned detailed analytics off, once they're signed in.
   const me = useQuery({ queryKey: keys.me, queryFn: api.me, enabled: signedIn });
   useTelemetry(Boolean(signedIn && me.data?.analyticsOptOut));
+  useSendPastMeals(signedIn);
   return null;
 }

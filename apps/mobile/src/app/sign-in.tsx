@@ -1,10 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { defaultAvatar, type CastMember } from '@homefarer/shared';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { localDay } from '@/components/family-scene';
+import { RoomBackdrop, SceneFade, useSceneHeight, useWall } from '@/components/room-backdrop';
+import { SCENE_ASPECT } from '@/components/room-header';
+import { PaintedRoom } from '@/components/room-scene';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText, Screen, TextField } from '@/components/ui';
+import { ThemedView } from '@/components/themed-view';
+import { Button, Card, Chip, ErrorText, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -114,7 +121,7 @@ export default function SignInScreen() {
 
   if (mode === 'forgot') {
     return (
-      <Screen>
+      <Welcoming>
         <Card>
           <ThemedText type="smallBold">Forgot your password?</ThemedText>
           {resetSent ? (
@@ -150,7 +157,7 @@ export default function SignInScreen() {
             }}
           />
         </Card>
-      </Screen>
+      </Welcoming>
     );
   }
 
@@ -173,9 +180,11 @@ export default function SignInScreen() {
   }
 
   return (
-    <Screen>
+    <Welcoming>
       <View style={styles.hero}>
-        <ThemedText type="subtitle">{firstAccount ? 'Set up your Homefarer' : 'Homefarer'}</ThemedText>
+        <ThemedText style={styles.title} accessibilityRole="header">
+          {firstAccount ? 'Set up your Homefarer' : mode === 'sign-up' ? 'Welcome to Homefarer' : 'Welcome home'}
+        </ThemedText>
         <ThemedText themeColor="textSecondary">
           {firstAccount
             ? "Nobody has an account here yet. Yours is the first: you'll start your household and invite everyone else."
@@ -292,12 +301,59 @@ export default function SignInScreen() {
           </ThemedText>
         )}
       </Card>
-    </Screen>
+    </Welcoming>
   );
 }
 
+/**
+ * Signing in opens on the living room, like Home: its scene runs edge to edge from the top and its wall carries on
+ * behind the welcome and the form before fading into the page. Nobody has a household yet, so the sofa holds a
+ * stand-in family (two grown-ups, a child and a pet) in the app's default looks, a different one each day.
+ */
+function Welcoming({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const wall = useWall('living');
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
+  const day = localDay(new Date());
+  const cast = useMemo(() => standInFamily(day), [day]);
+  return (
+    <ThemedView style={[styles.fill, { backgroundColor: wall.top }]}>
+      <SafeAreaView style={styles.fill} edges={['top', 'bottom', 'left', 'right']}>
+        <ScrollView
+          style={{ backgroundColor: theme.background }}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled">
+          <RoomBackdrop room="living" from={sceneHeight} />
+          <View style={[styles.scene, { height: sceneHeight }]}>
+            <PaintedRoom room="living" cast={cast} seed="sign-in" style={StyleSheet.absoluteFill} />
+            <SceneFade room="living" />
+          </View>
+          <View style={styles.page}>{children}</View>
+        </ScrollView>
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+/** A made-up household for the sign-in scene: nobody's real avatar, and no names anyone will see. */
+function standInFamily(day: string): CastMember[] {
+  const look = (kind: 'adult' | 'kid' | 'dog' | 'cat', who: string) => ({
+    id: who,
+    name: who,
+    avatar: defaultAvatar(kind, `${who}:${day}`),
+  });
+  // Dogs some days, cats on others.
+  const pet = Number(day.slice(-2)) % 3 === 0 ? 'cat' : 'dog';
+  return [look('adult', 'one'), look('adult', 'two'), look('kid', 'three'), look(pet, 'four')];
+}
+
 const styles = StyleSheet.create({
-  hero: { gap: Spacing.two, paddingVertical: Spacing.four },
+  fill: { flex: 1 },
+  scroll: { flexGrow: 1, alignItems: 'center' },
+  scene: { width: '100%', overflow: 'hidden' },
+  page: { width: '100%', maxWidth: 520, padding: Spacing.three, gap: Spacing.three },
+  hero: { gap: Spacing.two, paddingBottom: Spacing.two },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: 700, letterSpacing: -0.4 },
   passwordRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginVertical: Spacing.one },

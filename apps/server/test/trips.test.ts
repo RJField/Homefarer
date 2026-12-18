@@ -104,7 +104,7 @@ describe("shopping trips", () => {
     const chat = await json<Thread>(sam.request(`/api/chats/${trip.chatId}`));
     // A new chat for the trip, which everyone in the household reads.
     expect(chat.kind).toBe("trip");
-    expect(chat.title).toBe("Robin's shop");
+    expect(chat.title).toBe("Robin's Shopping Trip");
     expect(chat.members.map((m) => m.userId).sort()).toEqual([robin.id, sam.id, alex.id].sort());
     const intro = chat.messages.find((m) => m.attachment?.type === "shopping_trip")!;
     // The intro names only lists everyone can see.
