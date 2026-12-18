@@ -175,7 +175,7 @@ function ChoreForm({ chore }: { chore?: Chore }) {
       </Card>
 
       <Card>
-        <ThemedText type="smallBold">Who does it</ThemedText>
+        <ThemedText type="smallBold">{repeat ? 'Who usually does it' : 'Who does it'}</ThemedText>
         <View style={styles.chips}>
           {members.map((m) => (
             <Chip key={m.userId} label={m.userId === me.data?.user.id ? `${m.name} (me)` : m.name} selected={assigneeId === m.userId} onPress={() => setAssigneeId(m.userId)} />
@@ -186,6 +186,7 @@ function ChoreForm({ chore }: { chore?: Chore }) {
           {assigneeId
             ? 'It shows on their Chores tab, and in their Google calendar if they connected it. They mark it done there.'
             : 'Anyone at home can pick it up and mark it done.'}
+          {repeat ? ' To hand one time to someone else, open that day from the Chores list.' : ''}
         </ThemedText>
       </Card>
 

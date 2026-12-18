@@ -639,3 +639,20 @@ export const householdIngredient = pgTable(
   },
   (t) => [primaryKey({ columns: [t.householdId, t.key] })],
 );
+
+/**
+ * Who does one time a repeating chore comes up, when it isn't the chore's
+ * usual person: "Sam does the bins this Tuesday". No row: the usual person.
+ * A row with no assignee: nobody that time, so anyone can take it.
+ */
+export const choreAssignment = pgTable(
+  "chore_assignment",
+  {
+    choreId: uuid("chore_id").notNull().references(() => chore.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    assignedBy: text("assigned_by").references(() => user.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.choreId, t.day] }), index("chore_assignment_assignee_idx").on(t.assigneeId)],
+);

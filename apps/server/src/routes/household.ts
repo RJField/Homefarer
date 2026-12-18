@@ -15,11 +15,11 @@ const settingsSchema = z
 
 import { viewersOf } from "../access";
 import type { AppEnv } from "../app";
-import { background, calendarAccessLost } from "../calendar/sync";
+import { background, calendarAccessLost, choreChanged } from "../calendar/sync";
 import { ensureMealChores, mealChoresFor } from "../chores/meal-chores";
 import type { Db } from "../db";
 import { systemDb } from "../db/request";
-import { chat, chatMember, chore, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
+import { chat, chatMember, chore, choreAssignment, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
 import { notify } from "../live";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -72,12 +72,18 @@ async function handOver(tx: Tx, householdId: string, removedId: string, ownerId:
     await tx.delete(itemShare).where(and(eq(itemShare.itemType, type), eq(itemShare.userId, removedId), inArray(itemShare.itemId, familyItems)));
   }
 
-  // Their chores wait for someone else to be picked.
+  // Their chores wait for someone else to be picked; times they'd taken on go back to the usual person.
+  const householdChores = tx.select({ id: chore.id }).from(chore).where(eq(chore.householdId, householdId));
+  const tookOn = await tx
+    .delete(choreAssignment)
+    .where(and(eq(choreAssignment.assigneeId, removedId), inArray(choreAssignment.choreId, householdChores)))
+    .returning({ choreId: choreAssignment.choreId, day: choreAssignment.day });
   await tx.update(chore).set({ assigneeId: null }).where(and(eq(chore.householdId, householdId), eq(chore.assigneeId, removedId)));
 
   const chats = tx.select({ id: chat.id }).from(chat).where(eq(chat.householdId, householdId));
   await tx.delete(chatMember).where(and(eq(chatMember.userId, removedId), inArray(chatMember.chatId, chats)));
   await tx.delete(member).where(and(eq(member.organizationId, householdId), eq(member.userId, removedId)));
+  return tookOn;
 }
 
 /** Meals, family events and chores in the household that may be in someone's Google calendar, with who sees them now. */
@@ -124,13 +130,21 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
       .where(and(eq(member.organizationId, householdId), eq(member.userId, userId)));
     if (!target) return null;
     const before = await calendarItems(tx as unknown as Db, householdId);
-    await handOver(tx, householdId, userId, viewer.userId);
+    const tookOn = await handOver(tx, householdId, userId, viewer.userId);
     const remaining = await tx.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
-    return { before, remaining: remaining.map((m) => m.userId) };
+    return { before, tookOn, remaining: remaining.map((m) => m.userId) };
   });
   if (!result) return c.json({ error: "Not found" }, 404);
 
   calendarAccessLost(result.before);
+  // Times they'd taken on leave their calendar; the usual person gets those days back.
+  const tookOnChores = [...new Set(result.tookOn.map((t) => t.choreId))];
+  if (tookOnChores.length > 0) {
+    const rows = await systemDb.select().from(chore).where(inArray(chore.id, tookOnChores));
+    for (const row of rows) {
+      choreChanged(row, { people: [userId], days: result.tookOn.filter((t) => t.choreId === row.id).map((t) => t.day) });
+    }
+  }
   // Everyone's screens change: the member list, and what the removed person sees.
   notify([...result.remaining, userId], { type: "household" });
   return c.body(null, 204);

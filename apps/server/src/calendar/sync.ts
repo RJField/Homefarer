@@ -1,10 +1,10 @@
-import { choreRecurrence, choreRepeatLabel, nextChoreDay, type MealSlot } from "@homefarer/shared";
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { choreFallsOn, choreRecurrence, choreRepeatLabel, nextChoreDay, type MealSlot } from "@homefarer/shared";
+import { and, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 
 import { loadViewer, viewersOf, visibleTo } from "../access";
 import { auth } from "../auth";
 import type { Db } from "../db";
-import { calendarLink, chore, householdEvent, householdPet, mealPlanEntry, recipe } from "../db/schema";
+import { calendarLink, chore, choreAssignment, householdEvent, householdPet, mealPlanEntry, recipe } from "../db/schema";
 import { env } from "../env";
 import { afterCommit, systemDb } from "../db/request";
 import { googleCalendar, type CalendarEvent } from "./google";
@@ -44,6 +44,8 @@ export const eventId = (mealId: string) => `hf${mealId.replace(/-/g, "")}`;
 export const familyEventId = (id: string) => `hfe${id.replace(/-/g, "")}`;
 /** Chores too: one repeating event per chore, in the calendar of the person doing it. */
 export const choreEventId = (id: string) => `hfc${id.replace(/-/g, "")}`;
+/** One time of a repeating chore that someone other than its usual person does: its own event in their calendar. */
+export const choreTimeEventId = (id: string, day: string) => `hfc${id.replace(/-/g, "")}${day.replace(/-/g, "")}`;
 
 function nextDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -94,16 +96,23 @@ export const CHORE_FOOTER = "A chore from Homefarer. Mark it done or add a comme
  * if it never comes up. Chores at a time get half an hour; the others are
  * all-day reminders.
  */
-export function choreEvent(c: Chore, timeZone: string, petName: string | null): CalendarEvent | null {
+export function choreEvent(c: Chore, timeZone: string, petName: string | null, except: string[] = []): CalendarEvent | null {
   // Google counts the start as a time even when the rule wouldn't, so start on a real one.
   const first = nextChoreDay(c, c.startDay);
   if (!first) return null;
   const rule = choreRecurrence(c);
+  // Times someone else does (or nobody): left out of the usual person's repeating event.
+  const skip = except.filter((d) => d >= first).sort().map((d) => d.replace(/-/g, ""));
+  const exdate = !rule || skip.length === 0
+    ? null
+    : c.time
+      ? `EXDATE;TZID=${timeZone}:${skip.map((d) => `${d}T${c.time!.replace(":", "")}00`).join(",")}`
+      : `EXDATE;VALUE=DATE:${skip.join(",")}`;
   const base = {
     status: "confirmed" as const,
     summary: petName ? `${c.title} (${petName})` : c.title,
-    description: [c.notes, `${choreRepeatLabel(c)}.`, `${CHORE_FOOTER} ${env.PUBLIC_URL}/chores`].filter(Boolean).join("\n\n"),
-    ...(rule ? { recurrence: [rule] } : {}),
+    description: [c.notes, c.repeat ? `${choreRepeatLabel(c)}.` : null, `${CHORE_FOOTER} ${env.PUBLIC_URL}/chores`].filter(Boolean).join("\n\n"),
+    ...(rule ? { recurrence: exdate ? [rule, exdate] : [rule] } : {}),
   };
   if (!c.time) return { ...base, start: { date: first }, end: { date: nextDay(first) } };
   const start = minutesOf(c.time);
@@ -169,11 +178,30 @@ async function petNameOf(db: Db, c: Chore): Promise<string | null> {
   return pet?.name ?? null;
 }
 
-function pushChore(db: Db, link: Link, c: Chore, removed: boolean) {
-  return push(db, link, choreEventId(c.id), async () => {
-    if (removed) return null;
-    return choreEvent(c, link.timeZone, await petNameOf(db, c));
-  });
+type ChoreTime = { day: string; assigneeId: string | null };
+
+/**
+ * Brings one person's calendar in step with a chore: the repeating event if
+ * they're its usual person (without the times others do), and a single event
+ * for each time they do in someone else's place. `days` are times to check
+ * beyond those with their own person, such as one just handed back.
+ */
+async function pushChore(db: Db, link: Link, c: Chore, removed: boolean, times: ChoreTime[], days: string[] = []) {
+  const petName = await petNameOf(db, c);
+  const own = new Map(times.map((t) => [t.day, t.assigneeId]));
+  const away = times.filter((t) => t.assigneeId !== c.assigneeId).map((t) => t.day);
+  const usual = !removed && c.assigneeId === link.userId;
+  await push(db, link, choreEventId(c.id), usual ? async () => choreEvent(c, link.timeZone, petName, away) : null);
+  if (!c.repeat && times.length === 0 && days.length === 0) return;
+  for (const day of new Set([...own.keys(), ...days])) {
+    const who = own.has(day) ? own.get(day)! : c.assigneeId;
+    const theirs = !removed && who === link.userId && who !== c.assigneeId && choreFallsOn(c, day);
+    await push(db, link, choreTimeEventId(c.id, day), theirs ? async () => choreEvent({ ...c, startDay: day, repeat: null }, link.timeZone, petName) : null);
+  }
+}
+
+async function choreTimes(db: Db, choreId: string): Promise<ChoreTime[]> {
+  return db.select({ day: choreAssignment.day, assigneeId: choreAssignment.assigneeId }).from(choreAssignment).where(eq(choreAssignment.choreId, choreId));
 }
 
 const pending = new Set<Promise<void>>();
@@ -231,14 +259,27 @@ export function familyEventChanged(
  * Like mealChanged, for a chore: it goes into the calendar of the person
  * doing it, and comes out of the calendar of whoever did it before.
  */
-export function choreChanged(c: Chore, opts: { removed?: boolean; before?: Chore } = {}): void {
+export function choreChanged(
+  c: Chore,
+  opts: {
+    removed?: boolean;
+    before?: Chore;
+    /** Others whose calendars may change, such as who did a time before it was handed on. */
+    people?: (string | null)[];
+    /** Times with their own person, when the chore's rows are already gone (it was removed). */
+    times?: ChoreTime[];
+    /** Times to check beyond those with their own person, such as one just handed back. */
+    days?: string[];
+  } = {},
+): void {
   background(async (db) => {
-    const now = opts.removed ? null : c.assigneeId;
-    const was = opts.removed ? c.assigneeId : (opts.before?.assigneeId ?? null);
-    const everyone = [...new Set([now, was])].filter((id): id is string => id !== null);
+    const times = opts.times ?? (opts.removed ? [] : await choreTimes(db, c.id));
+    const everyone = [...new Set([c.assigneeId, opts.before?.assigneeId, ...(opts.people ?? []), ...times.map((t) => t.assigneeId)])].filter(
+      (id): id is string => typeof id === "string",
+    );
     if (everyone.length === 0) return;
     const links = await db.select().from(calendarLink).where(inArray(calendarLink.userId, everyone));
-    await Promise.all(links.map((link) => pushChore(db, link, c, link.userId !== now)));
+    await Promise.all(links.map((link) => pushChore(db, link, c, Boolean(opts.removed), times, opts.days)));
   });
 }
 
@@ -314,9 +355,21 @@ export async function backfill(db: Db, link: Link, today: string): Promise<{ mea
   for (const ev of events) await pushFamilyEvent(db, link, ev, false);
 
   const households = [...viewer.memberships.keys()];
-  const chores = households.length
-    ? await db.select().from(chore).where(and(eq(chore.assigneeId, link.userId), inArray(chore.householdId, households)))
+  // Chores they usually do, and ones where they do some times in someone else's place.
+  const stepIns = households.length
+    ? await db.select({ choreId: choreAssignment.choreId }).from(choreAssignment).where(eq(choreAssignment.assigneeId, link.userId))
     : [];
-  for (const c of chores) await pushChore(db, link, c, false);
+  const chores = households.length
+    ? await db
+        .select()
+        .from(chore)
+        .where(
+          and(
+            inArray(chore.householdId, households),
+            stepIns.length ? or(eq(chore.assigneeId, link.userId), inArray(chore.id, stepIns.map((s) => s.choreId))) : eq(chore.assigneeId, link.userId),
+          ),
+        )
+    : [];
+  for (const c of chores) await pushChore(db, link, c, false, await choreTimes(db, c.id));
   return { meals: meals.length, events: events.length, chores: chores.length };
 }
