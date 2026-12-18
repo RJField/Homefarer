@@ -11,6 +11,9 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Self-hosting
 
+- CI installs every change the way the README says (`deploy/test/install-test.sh`):
+  setup, sign-in, backup, restore, and an upgrade from the last published
+  image. An image is only published after that passes.
 - HTTPS in a few lines of `.env`: `COMPOSE_PROFILES=caddy` (your domain, a
   Let's Encrypt certificate), `tailscale` (a private `ts.net` address for your
   own devices) or `cloudflare` (a Cloudflare Tunnel). `HOMEFARER_LISTEN` keeps
