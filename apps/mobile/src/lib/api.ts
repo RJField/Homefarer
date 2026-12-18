@@ -487,7 +487,14 @@ export interface ChoreDay {
   petId: string | null;
   mealId: string | null;
   mealRole: MealChoreRole | null;
+  /** Who does this time: its own person if one was picked, else the chore's usual person. */
   assigneeId: string | null;
+  /** Who usually does the chore. */
+  usualAssigneeId: string | null;
+  /** This time has its own person (or nobody), not the usual one. */
+  reassigned: boolean;
+  /** It's a repeating chore, so single times can be handed to someone else. */
+  repeats: boolean;
   status: ChoreStatus;
   statusBy: string | null;
   statusAt: string | null;
@@ -669,6 +676,9 @@ export const api = {
   /** "I'll do it": take a chore nobody has yet. */
   takeChore: (id: string) => request<Chore>(`/api/chores/${id}/take`, { method: 'POST' }),
   letGoOfChore: (id: string) => request<Chore>(`/api/chores/${id}/let-go`, { method: 'POST' }),
+  /** Who does one time of a repeating chore; null leaves that time with nobody. */
+  setChoreDayAssignee: (id: string, day: string, assigneeId: string | null) =>
+    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/assignee`, { method: 'PUT', body: { assigneeId } }),
   setMealChores: (householdId: string, mealChores: MealChoreSettings) =>
     request<{ mealChores: MealChoreSettings }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealChores } }),
   removeChore: (id: string) => request<void>(`/api/chores/${id}`, { method: 'DELETE' }),
