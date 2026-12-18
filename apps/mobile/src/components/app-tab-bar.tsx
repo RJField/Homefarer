@@ -5,73 +5,43 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '@/hooks/use-theme';
+import { roomPalette, type Room } from '@/constants/theme';
+import { useScheme, useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { useAppearance } from '@/lib/appearance';
 import { authClient } from '@/lib/auth';
 import { keys } from '@/lib/queries';
+import { ROOM_TAB_PATHS, ROOMS, rememberTab, roomFor, roomHref, under } from '@/lib/rooms';
 
-type Tab = {
-  href: Href;
+type Dock = {
+  room: Room;
   label: string;
   icon: SymbolViewProps['name'];
-  /** Whether a path belongs to this tab, so it stays lit on that tab's own screens too. */
-  owns: (path: string) => boolean;
 };
 
-export const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
-
-const TABS: Tab[] = [
-  {
-    href: '/',
-    label: 'Home',
-    icon: { ios: 'house', android: 'home', web: 'home' },
-    owns: (p) => p === '/',
-  },
-  {
-    href: '/lists',
-    label: 'Lists',
-    icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
-    owns: (p) => under(p, '/lists', '/shop'),
-  },
-  {
-    href: '/plan',
-    label: 'Plan',
-    icon: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
-    owns: (p) => under(p, '/plan', '/events'),
-  },
-  {
-    href: '/recipes',
-    label: 'Recipes',
-    icon: { ios: 'book', android: 'menu_book', web: 'menu_book' },
-    owns: (p) => under(p, '/recipes'),
-  },
-  {
-    href: '/chores',
-    label: 'Chores',
-    icon: { ios: 'sparkles', android: 'cleaning_services', web: 'cleaning_services' },
-    owns: (p) => under(p, '/chores'),
-  },
-  {
-    href: '/chats',
-    label: 'Chats',
-    icon: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
-    owns: (p) => under(p, '/chats', '/checkin'),
-  },
+/**
+ * Home, then the four rooms, always in this order and place. Each icon is a thing you'd find in that room:
+ * the pot in the kitchen, the basket in the pantry, the washer in the utility room, the sofa in the living room.
+ */
+const DOCK: Dock[] = [
+  { room: 'house', label: 'Home', icon: { ios: 'house', android: 'home', web: 'home' } },
+  { room: 'kitchen', label: ROOMS.kitchen.name, icon: { ios: 'frying.pan', android: 'skillet', web: 'skillet' } },
+  { room: 'pantry', label: ROOMS.pantry.name, icon: { ios: 'basket', android: 'shopping_basket', web: 'shopping_basket' } },
+  { room: 'utility', label: ROOMS.utility.name, icon: { ios: 'washer', android: 'local_laundry_service', web: 'local_laundry_service' } },
+  { room: 'living', label: ROOMS.living.name, icon: { ios: 'sofa', android: 'weekend', web: 'weekend' } },
 ];
 
 /** Screens for people outside the app, or not signed in yet: no menu there. */
 export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
 
-// Household is a tab screen too, opened from your avatar on Home, but has no button here.
-const TAB_PATHS = new Set(['/', '/lists', '/plan', '/recipes', '/chores', '/chats', '/household']);
-
 /**
- * The app's main menu. It sits under every screen, not only the six tab
- * screens, so it stays in place when a list, recipe or chat is open.
- * Household and your own settings open from your avatar on Home.
+ * The dock: the way between Home and the rooms. It sits under every screen, not only the rooms' own,
+ * so it stays in place when a list, recipe or chat is open. A room opens on the screen it was left on.
  */
 export function AppTabBar() {
   const theme = useTheme();
+  const { theme: themeName } = useAppearance();
+  const scheme = useScheme();
   const path = usePathname();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -79,6 +49,9 @@ export function AppTabBar() {
   const signedIn = Boolean(authClient.useSession().data);
   const chats = useQuery({ queryKey: keys.chats, queryFn: api.chats, enabled: signedIn });
   const unread = (chats.data ?? []).reduce((n, c) => n + c.unread, 0);
+  const here = roomFor(path);
+
+  useEffect(() => rememberTab(path), [path]);
 
   if (keyboard || under(path, ...WITHOUT_TAB_BAR)) return null;
 
@@ -92,27 +65,30 @@ export function AppTabBar() {
         styles.bar,
         { backgroundColor: theme.backgroundElement, borderTopColor: theme.border, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
       ]}>
-      {TABS.map((tab) => {
-        const active = tab.owns(path);
-        const color = active ? theme.tint : theme.textSecondary;
+      {DOCK.map((item) => {
+        const active = item.room === here;
+        // Each room lights in its own colour and soft wash, the same light as the screens behind it.
+        const lit = roomPalette(themeName, scheme, item.room);
+        const color = active ? lit.tint : theme.textSecondary;
+        const badge = item.room === 'living' && unread > 0;
         return (
           <Pressable
-            key={tab.label}
+            key={item.room}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            accessibilityLabel={tab.href === '/chats' && unread > 0 ? `${tab.label}, ${unread} unread` : tab.label}
-            onPress={() => open(tab.href, path)}
+            accessibilityLabel={badge ? `${item.label}, ${unread} unread` : item.label}
+            onPress={() => open(roomHref(item.room), path)}
             style={[styles.tab, wide && styles.tabWide]}>
-            <View>
-              <SymbolView name={tab.icon} tintColor={color} size={24} />
-              {tab.href === '/chats' && unread > 0 ? (
+            <View style={[styles.icon, active && { backgroundColor: lit.backgroundSelected }]}>
+              <SymbolView name={item.icon} tintColor={color} size={22} />
+              {badge ? (
                 <View style={[styles.badge, { backgroundColor: theme.accent }]} accessibilityLabel={`${unread} unread`}>
-                  <Text style={[styles.badgeText, { color: theme.onTint }]}>{unread > 99 ? '99+' : unread}</Text>
+                  <Text style={[styles.badgeText, { color: theme.onAccent }]}>{unread > 99 ? '99+' : unread}</Text>
                 </View>
               ) : null}
             </View>
-            <Text numberOfLines={1} style={[styles.label, wide && styles.labelWide, { color }]}>
-              {tab.label}
+            <Text numberOfLines={1} style={[styles.label, wide && styles.labelWide, { color }, active && styles.labelActive]}>
+              {item.label}
             </Text>
           </Pressable>
         );
@@ -123,7 +99,7 @@ export function AppTabBar() {
 
 function open(href: Href, path: string) {
   // On a tab screen, just switch tabs. Further in, close what's open and land on the tab.
-  if (TAB_PATHS.has(path)) router.navigate(href);
+  if (path === '/' || ROOM_TAB_PATHS.has(path)) router.navigate(href);
   else router.dismissTo(href);
 }
 
@@ -160,10 +136,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
+  icon: {
+    paddingHorizontal: 14,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
   badge: {
     position: 'absolute',
-    top: -4,
-    right: -10,
+    top: -6,
+    right: -4,
     minWidth: 18,
     height: 18,
     borderRadius: 9,
@@ -178,6 +159,9 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 10,
     fontWeight: '500',
+  },
+  labelActive: {
+    fontWeight: '700',
   },
   labelWide: {
     fontSize: 13,

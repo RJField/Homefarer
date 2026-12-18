@@ -7,11 +7,14 @@ import { View } from 'react-native';
 
 import { AppTabBar } from '@/components/app-tab-bar';
 import { TripBar } from '@/components/trip-bar';
-import { useScheme, useTheme } from '@/hooks/use-theme';
+import { RoomTitle } from '@/components/room-header';
+import { roomPalette } from '@/constants/theme';
+import { RoomProvider, useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
 import { authClient } from '@/lib/auth';
 import { useLiveUpdates } from '@/lib/live';
 import { persister, queryClient } from '@/lib/queries';
+import { roomFor } from '@/lib/rooms';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -26,7 +29,7 @@ export default function RootLayout() {
 function Root() {
   const scheme = useScheme();
   const theme = useTheme();
-  const { ready } = useAppearance();
+  const { ready, theme: themeName } = useAppearance();
 
   // Wait for the saved theme, so the app doesn't open in the default colours and then change.
   useEffect(() => {
@@ -69,7 +72,22 @@ function Root() {
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <ThemeProvider value={navigationTheme}>
         <View style={{ flex: 1 }}>
-          <Stack screenOptions={{ headerShadowVisible: false }}>
+          <Stack
+            // Each screen knows its room from its own route, so the screens underneath keep theirs.
+            screenLayout={({ route, children }) => <RoomProvider route={route.name}>{children}</RoomProvider>}
+            screenOptions={({ route }) => {
+              // A screen further into a room keeps the room's light: its colour on the back button and a soft wash
+              // behind the header, with the room's name over the title.
+              const room = roomFor(route.name);
+              if (room === 'house') return { headerShadowVisible: false };
+              const lit = roomPalette(themeName, scheme, room);
+              return {
+                headerShadowVisible: false,
+                headerTintColor: lit.tint,
+                headerStyle: { backgroundColor: lit.backgroundSelected },
+                headerTitle: ({ children }) => <RoomTitle room={room}>{children}</RoomTitle>,
+              };
+            }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
             <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />
             <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
@@ -93,7 +111,9 @@ function Root() {
           </Stack>
         </View>
         {/* While you're shopping, the way back to your list stays on every screen. */}
-        <TripBar />
+        <RoomProvider route="shop">
+          <TripBar />
+        </RoomProvider>
         {/* The main menu stays under every screen, not just the five tabs. */}
         <AppTabBar />
       </ThemeProvider>

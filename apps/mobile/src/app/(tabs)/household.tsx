@@ -37,7 +37,13 @@ export default function HouseholdScreen() {
 
 function HouseholdDetail() {
   const me = useMe();
-  if (me.isPending) return <Loading />;
+  // Keep the room header in place while the screen loads.
+  if (me.isPending)
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    );
   const household = me.data?.households[0];
 
   return (

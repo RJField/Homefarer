@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,17 +8,24 @@ import {
   View,
   type TextInputProps,
   type StyleProp,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RoomIntro, RoomTabs } from '@/components/room-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useRoomTab, useTheme } from '@/hooks/use-theme';
 
 /** A scrollable page, centred and width-limited on large screens. */
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+  // A room's own screens open with the room's name, scene and tabs, and draw under the status bar themselves.
+  const inRoom = Boolean(useRoomTab());
+  if (inRoom) return <RoomScreen scroll={scroll}>{children}</RoomScreen>;
   const content = <View style={styles.content}>{children}</View>;
   return (
     <ThemedView style={styles.fill}>
@@ -29,6 +36,55 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
           </ScrollView>
         ) : (
           content
+        )}
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+/**
+ * A room's own screen. The scene scrolls away, the room's tabs stay pinned at the top, and once the scene is gone
+ * the room's name joins the tabs.
+ */
+function RoomScreen({ children, scroll }: { children: ReactNode; scroll: boolean }) {
+  const [compact, setCompact] = useState(false);
+  const introHeight = useRef(0);
+  const onIntroLayout = useCallback((e: LayoutChangeEvent) => {
+    introHeight.current = e.nativeEvent.layout.height;
+  }, []);
+  // Only re-render when the scene crosses the top, not on every scrolled pixel.
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = introHeight.current > 0 && e.nativeEvent.contentOffset.y >= introHeight.current;
+    setCompact((was) => (was === next ? was : next));
+  }, []);
+
+  const intro = (
+    <View onLayout={onIntroLayout} style={[styles.content, styles.roomIntro]}>
+      <RoomIntro />
+    </View>
+  );
+  const body = <View style={[styles.content, styles.roomBody]}>{children}</View>;
+
+  return (
+    <ThemedView style={styles.fill}>
+      <SafeAreaView style={styles.fill} edges={['top', 'bottom', 'left', 'right']}>
+        {scroll ? (
+          <ScrollView
+            contentContainerStyle={styles.roomScroll}
+            stickyHeaderIndices={[1]}
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+            keyboardShouldPersistTaps="handled">
+            {intro}
+            <RoomTabs compact={compact} />
+            {body}
+          </ScrollView>
+        ) : (
+          <>
+            {intro}
+            <RoomTabs compact={false} />
+            {body}
+          </>
         )}
       </SafeAreaView>
     </ThemedView>
@@ -205,6 +261,9 @@ const styles = StyleSheet.create({
   collapsibleHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   chevron: { width: 16, textAlign: 'center', fontSize: 20 },
   scroll: { flexGrow: 1, alignItems: 'center' },
+  roomScroll: { flexGrow: 1 },
+  roomIntro: { alignSelf: 'center', paddingBottom: Spacing.two },
+  roomBody: { alignSelf: 'center', flexGrow: 1 },
   content: {
     width: '100%',
     maxWidth: MaxContentWidth,

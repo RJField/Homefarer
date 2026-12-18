@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent, type StyleProp, ty
 import Svg from 'react-native-svg';
 
 import { Shape } from '@/components/avatar';
-import type { Palette } from '@/constants/theme';
+import { mix, type Palette } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Household } from '@/lib/api';
 
@@ -88,14 +88,6 @@ export function sceneTint(theme: Palette): RecipeTint {
 /** The device's local date, as YYYY-MM-DD. */
 function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/** `a` with `amount` (0 to 1) of `b` mixed in. Both are #RRGGBB. */
-function mix(a: string, b: string, amount: number): string {
-  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
-  return `#${[0, 1, 2]
-    .map((i) => Math.round(channel(a, i) * (1 - amount) + channel(b, i) * amount).toString(16).padStart(2, '0'))
-    .join('')}`;
 }
 
 const styles = StyleSheet.create({
