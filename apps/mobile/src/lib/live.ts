@@ -64,6 +64,8 @@ export function useLiveUpdates(enabled: boolean) {
         }
         if (message.type === 'chores') {
           qc.invalidateQueries({ queryKey: keys.chores });
+          // Meals show who cooks them.
+          qc.invalidateQueries({ queryKey: keys.plan });
           return;
         }
         if (message.type === 'events') {

@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentAi } from "../ai/current";
 import { aiEnabledFor, mealTimesFor } from "../ai/household";
+import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
@@ -60,18 +61,20 @@ export const me = new Hono<AppEnv>()
       user: self,
       ai,
       aiAvailable,
-      households: households.map((h) => ({
+      households: await Promise.all(households.map(async (h) => ({
         ...h,
         role: viewer.memberships.get(h.id),
         aiEnabled: aiSetting.get(h.id) ?? true,
         // Which meals the household plans: days of the week and breakfast, lunch, dinner.
         mealTimes: mealTimes.get(h.id),
+        // Whether planned meals need a cook, and someone to clean up after.
+        mealChores: await mealChoresFor(db, h.id),
         members: members
           .filter((m) => m.householdId === h.id)
           .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role, avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),
         // Pets have no account; they're listed after the people.
         pets: pets.filter((p) => p.householdId === h.id).map(({ id, name, avatar }) => ({ id, name, avatar })),
-      })),
+      }))),
     });
   })
 

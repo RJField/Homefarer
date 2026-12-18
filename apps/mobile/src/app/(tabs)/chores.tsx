@@ -120,7 +120,7 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
       ) : null}
       <Section title="Today">
         {todays.length ? (
-          todays.map((d) => <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showWho={!mine} />)
+          todays.map((d) => <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showWho={!mine} offerTake={!mine} />)
         ) : (
           <ThemedText type="small" themeColor="textSecondary">
             {mine ? 'Nothing to do today.' : 'No chores today.'}
@@ -128,9 +128,9 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
         )}
       </Section>
       {free.length ? (
-        <Section title="Nobody's picked yet this week">
+        <Section title="Still needs someone this week">
           {free.map((d) => (
-            <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showDay />
+            <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showDay offerTake />
           ))}
         </Section>
       ) : null}
@@ -139,7 +139,7 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
           {ahead
             .filter((d) => d.day === day)
             .map((d) => (
-              <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showWho={!mine} />
+              <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showWho={!mine} offerTake={!mine} />
             ))}
         </Section>
       ))}
@@ -155,6 +155,11 @@ function AllChores({ household }: { household: Household }) {
   return (
     <>
       {canManage ? <Button title="New chore" onPress={() => router.push('/chores/edit')} /> : null}
+      <ThemedText type="small" themeColor="textSecondary">
+        {household.mealChores?.cook === false && !household.mealChores?.cleanUp
+          ? 'Cooking can be a chore too: turn it on under Household.'
+          : 'Cooking (and cleaning up) for planned meals shows under Mine and Everyone, and on each meal in the plan.'}
+      </ThemedText>
       {chores.data.length === 0 ? (
         <ThemedText themeColor="textSecondary" style={styles.empty}>
           {canManage ? 'No chores yet. Add the jobs that come back, and pick who does them.' : 'No chores yet. An adult can set them up.'}

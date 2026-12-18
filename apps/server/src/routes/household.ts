@@ -1,16 +1,17 @@
-import { ALL_MEAL_TIMES, mealTimesSchema } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, mealChoreSettingsSchema, mealTimesSchema } from "@homefarer/shared";
 import { and, eq, gte, inArray, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-/** Either setting or both; what isn't given stays as it was. */
+/** Any of the settings; what isn't given stays as it was. */
 const settingsSchema = z
-  .object({ aiEnabled: z.boolean().optional(), mealTimes: mealTimesSchema.optional() })
-  .refine((s) => s.aiEnabled !== undefined || s.mealTimes !== undefined);
+  .object({ aiEnabled: z.boolean().optional(), mealTimes: mealTimesSchema.optional(), mealChores: mealChoreSettingsSchema.optional() })
+  .refine((s) => s.aiEnabled !== undefined || s.mealTimes !== undefined || s.mealChores !== undefined);
 
 import { viewersOf } from "../access";
 import type { AppEnv } from "../app";
-import { calendarAccessLost } from "../calendar/sync";
+import { background, calendarAccessLost } from "../calendar/sync";
+import { ensureMealChores, mealChoresFor } from "../chores/meal-chores";
 import type { Db } from "../db";
 import { systemDb } from "../db/request";
 import { chat, chatMember, chore, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
@@ -136,11 +137,12 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
     if (!role) return c.json({ error: "Not found" }, 404);
     if (role === "child") return c.json({ error: "Only adults can change household settings" }, 403);
     const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
-    if (!input.success) return c.json({ error: "Say whether AI is on, or pick at least one day and one meal to plan" }, 400);
-    const { aiEnabled, mealTimes } = input.data;
+    if (!input.success) return c.json({ error: "Say whether AI is on, which meals to plan, or which meal chores to make" }, 400);
+    const { aiEnabled, mealTimes, mealChores } = input.data;
     const changes = {
       ...(aiEnabled === undefined ? {} : { aiEnabled }),
       ...(mealTimes === undefined ? {} : { mealTimes }),
+      ...(mealChores === undefined ? {} : { mealChores }),
       updatedBy: viewer.userId,
     };
     const [saved] = await db
@@ -150,5 +152,15 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
       .returning();
     const people = await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
     notify(people.map((p) => p.userId), { type: "household" });
-    return c.json({ aiEnabled: saved!.aiEnabled, mealTimes: saved!.mealTimes ?? ALL_MEAL_TIMES });
+    if (mealChores) {
+      // Upcoming meals get or lose their cooking and clean-up chores.
+      const from = new Date().toISOString().slice(0, 10);
+      const to = new Date(Date.now() + 62 * 86_400_000).toISOString().slice(0, 10);
+      background(() => ensureMealChores(householdId, from, to));
+    }
+    return c.json({
+      aiEnabled: saved!.aiEnabled,
+      mealTimes: saved!.mealTimes ?? ALL_MEAL_TIMES,
+      mealChores: saved!.mealChores ?? (await mealChoresFor(db, householdId)),
+    });
   });

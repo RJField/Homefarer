@@ -246,6 +246,20 @@
       "when": 1797557606690,
       "tag": "0034_staples_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797558416324,
+      "tag": "0035_meal_chores",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797558417045,
+      "tag": "0036_meal_chores_rls",
+      "breakpoints": true
     }
   ]
 }
