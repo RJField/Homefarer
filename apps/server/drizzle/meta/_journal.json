@@ -218,6 +218,34 @@
       "when": 1797555570937,
       "tag": "0030_household_meal_times",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797556406298,
+      "tag": "0031_chores",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797556419690,
+      "tag": "0032_chores_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797557148100,
+      "tag": "0033_pantry",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797557148613,
+      "tag": "0034_pantry_rls",
+      "breakpoints": true
     }
   ]
 }

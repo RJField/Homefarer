@@ -1,7 +1,7 @@
 /**
  * Fills an empty Homefarer with a sample household to click around in:
  * three people, a dog and a cat with avatars, recipes, shopping lists, a
- * week's meal plan, family events and chats. Everything goes through the real API, so it follows the same
+ * week's meal plan, family events, chores and chats. Everything goes through the real API, so it follows the same
  * rules as the app. Run once: `pnpm demo` (or, with Docker,
  * `docker compose exec server pnpm demo`).
  */
@@ -213,6 +213,19 @@ async function main() {
     sharedWith: [ids.get("sam")!],
     notes: "Only Robin and Sam can see this.",
   });
+
+  // Chores and maintenance, picked by hand.
+  const id = (k: Key) => ids.get(k)!;
+  const weekly = (...weekDays: number[]) => ({ every: 1, unit: "week", weekDays });
+  const bins = await call<{ id: string }>("robin", "POST", "/api/chores", { title: "Bins out", startDay: day(0), time: "19:00", repeat: weekly(2), assigneeId: id("alex") });
+  await call("robin", "POST", "/api/chores", { title: "Walk", startDay: day(0), time: "07:30", repeat: { every: 1, unit: "day" }, assigneeId: id("sam"), petId: biscuit.id });
+  await call("robin", "POST", "/api/chores", { title: "Clean the litter tray", startDay: day(0), repeat: { every: 2, unit: "day" }, assigneeId: id("robin"), petId: pepper.id });
+  await call("robin", "POST", "/api/chores", { title: "Hoover downstairs", startDay: day(0), repeat: weekly(3, 6), assigneeId: id("robin") });
+  await call("sam", "POST", "/api/chores", { title: "Water the plants", startDay: day(0), repeat: weekly(1, 4), assigneeId: id("alex") });
+  await call("robin", "POST", "/api/chores", { title: "Flea treatment", startDay: day(4), repeat: { every: 1, unit: "month" }, petId: biscuit.id, notes: "The tube is in the hall cupboard." });
+  await call("sam", "POST", "/api/chores", { title: "Clean the gutters", startDay: day(12), repeat: { every: 6, unit: "month" }, assigneeId: id("sam") });
+  await call("alex", "PUT", `/api/chores/${bins.id}/days/${day(1)}`, { status: "done" });
+  await call("alex", "POST", `/api/chores/${bins.id}/days/${day(1)}/comments`, { body: "Recycling was full, put the boxes next to it." });
 
   // Chats.
   const householdChat = (await call<{ id: string; kind: string }[]>("robin", "GET", "/api/chats")).find((c) => c.kind === "household");

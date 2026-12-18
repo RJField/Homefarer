@@ -1,5 +1,9 @@
 import type {
   Avatar,
+  ChoreRepeat,
+  ChoreStatus,
+  CreateChore,
+  UpdateChore,
   MealTimes,
   CreateListItem,
   CreateChat,
@@ -429,6 +433,56 @@ export interface Recipe extends Omit<RecipeSummary, 'ingredients'> {
   conflicts: PersonConflict[];
 }
 
+/** A chore the household set up. Everyone at home sees them all. */
+export interface Chore {
+  id: string;
+  title: string;
+  notes: string | null;
+  startDay: string;
+  /** "HH:MM", or null for any time that day. */
+  time: string | null;
+  /** Null: it happens once. */
+  repeat: ChoreRepeat | null;
+  assigneeId: string | null;
+  petId: string | null;
+  /** The next time it comes up, today included; null once a one-off chore is past. */
+  nextDay: string | null;
+  /** The viewer can change it (the owner and adults). */
+  canManage: boolean;
+}
+
+/** One time a chore comes up, and how it went. */
+export interface ChoreDay {
+  choreId: string;
+  day: string;
+  title: string;
+  time: string | null;
+  petId: string | null;
+  assigneeId: string | null;
+  status: ChoreStatus;
+  statusBy: string | null;
+  statusAt: string | null;
+  /** How many comments it has. */
+  comments: number;
+  /** The viewer may set its status: it's theirs, nobody's, or they're an adult. */
+  canSetStatus: boolean;
+}
+
+export interface ChoreComment {
+  id: string;
+  authorId: string | null;
+  body: string;
+  createdAt: string;
+  mine: boolean;
+}
+
+export interface ChoreDayDetail extends Omit<ChoreDay, 'comments'> {
+  notes: string | null;
+  repeat: ChoreRepeat | null;
+  startDay: string;
+  comments: ChoreComment[];
+}
+
 export interface PushDevice {
   id: string;
   device: string | null;
@@ -576,6 +630,19 @@ export const api = {
   createEvent: (body: CreateEvent) => request<FamilyEvent>('/api/events', { method: 'POST', body }),
   updateEvent: (id: string, body: UpdateEvent) => request<FamilyEvent>(`/api/events/${id}`, { method: 'PATCH', body }),
   removeEvent: (id: string) => request<void>(`/api/events/${id}`, { method: 'DELETE' }),
+  chores: (today: string) => request<Chore[]>(`/api/chores?today=${today}`),
+  chore: (id: string, today: string) => request<Chore>(`/api/chores/${id}?today=${today}`),
+  choreDays: (from: string, to: string) => request<ChoreDay[]>(`/api/chores/days?from=${from}&to=${to}`),
+  createChore: (body: CreateChore) => request<Chore>('/api/chores', { method: 'POST', body }),
+  updateChore: (id: string, body: UpdateChore) => request<Chore>(`/api/chores/${id}`, { method: 'PATCH', body }),
+  removeChore: (id: string) => request<void>(`/api/chores/${id}`, { method: 'DELETE' }),
+  choreDay: (id: string, day: string) => request<ChoreDayDetail>(`/api/chores/${id}/days/${day}`),
+  setChoreStatus: (id: string, day: string, status: ChoreStatus) =>
+    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}`, { method: 'PUT', body: { status } }),
+  addChoreComment: (id: string, day: string, body: string) =>
+    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/comments`, { method: 'POST', body: { body } }),
+  removeChoreComment: (id: string, day: string, commentId: string) =>
+    request<void>(`/api/chores/${id}/days/${day}/comments/${commentId}`, { method: 'DELETE' }),
   shareLinks: (type: 'recipe' | 'list', id: string) =>
     request<ShareLink[]>(`/api/shares?type=${type}&id=${encodeURIComponent(id)}`),
   createShareLink: (body: CreateShareLink) =>

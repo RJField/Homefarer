@@ -2,7 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, DietaryNeeds, MealTimes } from "@homefarer/shared";
+import type { Avatar, ChoreRepeat, DietaryNeeds, MealTimes } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -564,4 +564,65 @@ export const pantryItem = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex("pantry_item_household_key_idx").on(t.householdId, t.key)],
+);
+
+export const choreStatus = pgEnum("chore_status", ["open", "started", "done", "skipped"]);
+
+/**
+ * A job around the home that comes back: bins out every Tuesday, the gutters
+ * every 6 months, a pet's flea treatment every month. It belongs to the
+ * household: everyone in it sees every chore, and the owner and adults set
+ * them up. The schedule is a first day plus a repeat (see chores.ts in
+ * @homefarer/shared); the days it falls on are worked out, not stored.
+ */
+export const chore = pgTable(
+  "chore",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    notes: text("notes"),
+    startDay: date("start_day", { mode: "string" }).notNull(),
+    /** "HH:MM" in the household's time; null for any time that day. */
+    time: text("time"),
+    /** Null: it happens once. */
+    repeat: jsonb("repeat").$type<ChoreRepeat | null>(),
+    /** Who does it, picked by hand. Null: nobody yet. */
+    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    /** A pet the chore is for. */
+    petId: uuid("pet_id").references(() => householdPet.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    ...timestamps,
+  },
+  (t) => [index("chore_household_idx").on(t.householdId), index("chore_assignee_idx").on(t.assigneeId)],
+);
+
+/**
+ * One time a chore comes up, once someone has done something with it: its
+ * status and who set it. Days nobody touched have no row and are "open".
+ */
+export const choreDay = pgTable(
+  "chore_day",
+  {
+    choreId: uuid("chore_id").notNull().references(() => chore.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    status: choreStatus("status").notNull().default("open"),
+    statusBy: text("status_by").references(() => user.id, { onDelete: "set null" }),
+    statusAt: timestamp("status_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.choreId, t.day] })],
+);
+
+/** A note on one time a chore comes up: "Did the front only, ran out of bags". */
+export const choreComment = pgTable(
+  "chore_comment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    choreId: uuid("chore_id").notNull().references(() => chore.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chore_comment_chore_day_idx").on(t.choreId, t.day, t.createdAt)],
 );

@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvatarView, personKind } from '@/components/avatar';
+import { ChoreRow } from '@/components/chore-row';
 import { FamilyScene } from '@/components/family-scene';
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
 import { DietNuggetsCard } from '@/components/diet-nuggets-card';
@@ -23,6 +24,7 @@ import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, toDay,
 import {
   keys,
   useChats,
+  useChoreDays,
   useIsOnline,
   useList,
   useEvents,
@@ -48,7 +50,7 @@ export default function HomeScreen() {
 }
 
 /**
- * Each person's start page: what needs them, the next meal, chats, open
+ * Each person's start page: what needs them, their chores, the next meal, chats, open
  * lists, notes on the coming week's food, the week's meals at a glance and
  * what's coming up. Built from the
  * same data as the other tabs, so it works offline from the cache too.
@@ -66,6 +68,7 @@ function Home() {
   const header = <Greeting name={me.data?.user.name ?? ''} myId={me.data?.user.id} household={household} wide={wide} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
   const needs = household ? <NeedsYou /> : null;
+  const chores = household ? <MyChores household={household} myId={me.data!.user.id} /> : null;
   const next = <NextMeal />;
   const useSoon = household ? <UseSoonCard /> : null;
   const chats = household ? <ChatsCard /> : null;
@@ -100,6 +103,7 @@ function Home() {
                 <View style={styles.columns}>
                   <View style={styles.column}>
                     {needs}
+                    {chores}
                     {next}
                     {useSoon}
                     {coming}
@@ -113,6 +117,7 @@ function Home() {
             ) : (
               <>
                 {needs}
+                {chores}
                 {next}
                 {useSoon}
                 {chats}
@@ -389,6 +394,23 @@ function NeedsYou() {
       {householdChat
         ? waiting.map((p) => <MealProposalCard key={p.id} proposal={p} chatId={householdChat.id} />)
         : null}
+    </View>
+  );
+}
+
+/** The person's chores for today, and any from the last few days still not done. Hidden when there are none. */
+function MyChores({ household, myId }: { household: Household; myId: string }) {
+  const now = today();
+  const days = useChoreDays(addDays(now, -3), now);
+  const mine = (days.data ?? []).filter((d) => d.assigneeId === myId && (d.day === now || d.status === 'open' || d.status === 'started'));
+  if (mine.length === 0) return null;
+  const left = mine.filter((d) => d.status !== 'done' && d.status !== 'skipped').length;
+  return (
+    <View style={styles.cardGap}>
+      <SectionTitle title="Your chores" extra={left ? <Badge count={left} /> : null} link="/chores" linkLabel="All chores" />
+      {mine.map((d) => (
+        <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showDay={d.day !== now} />
+      ))}
     </View>
   );
 }
