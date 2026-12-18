@@ -318,7 +318,9 @@ async function raw(path: string, init: { method?: string; body?: unknown } = {})
 
 async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await raw(path, init);
-  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+  // 202 and 204 replies (like the test notification) have no body to parse.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 
