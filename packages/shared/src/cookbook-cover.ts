@@ -455,7 +455,7 @@ function tableCover(
   order.forEach((m, i) => {
     const w = slot(m) * 1.08 * size;
     const kid = m.avatar.kind === "kid";
-    const pose: AvatarPose = kid ? "up" : i === 0 ? "wave" : i === order.length - 1 ? "point" : (["hold", "wave"] as const)[(seed + i) % 2]!;
+    const pose: AvatarPose = kid ? "up" : i === 0 ? "wave" : i === order.length - 1 ? "point" : (["hold", "wave", "clap", "hips"] as const)[(seed + i) % 4]!;
     nodes.push(figure(m, at + w / 2, kid ? floorY - size * 0.16 : floorY, size, moods[(seed + i) % moods.length]!, pose, false, p.outline));
     at += w;
   });

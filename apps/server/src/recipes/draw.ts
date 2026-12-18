@@ -53,6 +53,7 @@ export function applyTransform(doc: PDFKit.PDFDocument, transform: string): void
     const v = args!.split(/[\s,]+/).filter(Boolean).map(Number);
     if (op === "translate") doc.translate(v[0] ?? 0, v[1] ?? 0);
     else if (op === "scale") doc.scale(v[0] ?? 1, v[1] ?? v[0] ?? 1, { origin: [0, 0] });
-    else if (op === "rotate") doc.rotate(v[0] ?? 0, { origin: [0, 0] });
+    // "rotate(a cx cy)" turns about (cx, cy), as in SVG.
+    else if (op === "rotate") doc.rotate(v[0] ?? 0, { origin: [v[1] ?? 0, v[2] ?? 0] });
   }
 }

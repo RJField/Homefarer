@@ -28,7 +28,7 @@ export type TopPattern = (typeof TOP_PATTERNS)[number];
 export const AVATAR_MOODS = ["happy", "joy", "wink", "wow", "sleepy"] as const;
 export type AvatarMood = (typeof AVATAR_MOODS)[number];
 
-export const AVATAR_POSES = ["down", "wave", "up", "hold", "push", "point"] as const;
+export const AVATAR_POSES = ["down", "wave", "up", "hold", "push", "point", "hips", "think", "shrug", "clap", "cross"] as const;
 export type AvatarPose = (typeof AVATAR_POSES)[number];
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a color like #4F7CF0");
@@ -199,6 +199,16 @@ const ARMS: Record<AvatarPose, [Pt, Pt, Pt, Pt]> = {
   hold: [[40, 69], [54, 73], [80, 69], [66, 73]],
   push: [[58, 64], [78, 61], [80, 57], [96, 55]],
   point: [[38.5, 68], [40, 84], [88, 52], [102, 48]],
+  /** Hands on hips, elbows out. */
+  hips: [[30, 63], [43, 73], [90, 63], [77, 73]],
+  /** Chin in hand, the other arm down. */
+  think: [[38.5, 68], [40, 84], [80, 68], [64, 46]],
+  /** Palms up at the sides. */
+  shrug: [[37, 66], [27, 56], [83, 66], [93, 56]],
+  /** Hands together in front of the chest. */
+  clap: [[41, 68], [57, 57], [79, 68], [63, 57]],
+  /** Arms folded across the chest. */
+  cross: [[43, 70], [73, 63], [77, 70], [47, 63]],
 };
 /** A small head tilt carries each mood. */
 const TILT: Record<AvatarMood, number> = { happy: 0, joy: -6, wink: 7, wow: -2, sleepy: 10 };
@@ -234,7 +244,7 @@ function topPattern(kind: TopPattern, accent: string): AvatarNode[] {
   }
   if (kind === "confetti") {
     for (const [x, y, r] of [[47, 57, 20], [58, 61, -30], [70, 56, 45], [51, 69, -15], [65, 71, 30], [73, 78, -40], [48, 80, 10], [59, 81, 60]] as [number, number, number][]) {
-      out.push(G(`rotate(${r} ${x} ${y})`, [R(x - 1.8, y - 1, 3.6, 2, 0.4, accent)]));
+      out.push(G(`translate(${x} ${y}) rotate(${r})`, [R(-1.8, -1, 3.6, 2, 0.4, accent)]));
     }
   }
   if (kind === "pocket") out.push(R(64, 60, 7, 8, 1, accent), R(64, 60, 7, 1.6, 0.6, shadeOf(accent)));
@@ -244,7 +254,7 @@ function topPattern(kind: TopPattern, accent: string): AvatarNode[] {
 function hairBack(a: Avatar): AvatarNode[] {
   if (a.hairStyle !== "long") return [];
   const h = a.colors.hair;
-  // A blunt bob, square at the jaw.
+  // A blunt bob, square at the jaw. It's drawn behind the body, so the shoulders cover its ends instead of the hair covering the top.
   return [P("M46.6 44V25Q46.6 11 60 11Q73.4 11 73.4 25V44Q73.4 45.5 72 45.5H48Q46.6 45.5 46.6 44Z", h), P("M66 11.8Q73.4 14 73.4 25V44Q73.4 45.5 72 45.5H68Z", shadeOf(h))];
 }
 
@@ -322,29 +332,35 @@ function person(a: Avatar, mood: AvatarMood, pose: AvatarPose): AvatarNode[] {
     P(TORSO_SHADE, shadeOf(top)),
     P(TORSO_LIGHT, lightOf(top)),
     P("M54.4 46Q60 51.8 65.6 46Z", shadeOf(skin)),
-    P(`M42 52L${le[0]} ${le[1]}L${lh[0]} ${lh[1]}`, "none", lightOf(top), 7.6),
-    P(`M78 52L${re[0]} ${re[1]}L${rh[0]} ${rh[1]}`, "none", shadeOf(top), 7.6),
-    C(lh[0], lh[1], 3.3, skin),
-    C(rh[0], rh[1], 3.3, shadeOf(skin)),
+    // The rim of light belongs to the torso, so an arm across the chest covers it.
     P("M39.7 57Q40 46.4 49 46.2H57", "none", RIM, 1.1),
-  ];
-  // The head sits low on the shoulders (a short neck) and tilts with the mood.
-  const head: AvatarNode[] = [
-    G("translate(0 5)", [
-      ...hairBack(a),
-      R(51, 13.6, 18, 24.4, 9, skin),
-      P("M64 14.2Q69 15.6 69 24V28.6Q69 37.6 60.6 38Q65.6 34 66.2 27Q66.6 18.4 64 14.2Z", shadeOf(skin)),
-      P("M51.4 30Q50.6 18 56 15", "none", RIM, 1),
-      ...hairFront(a),
-      ...face(a, mood),
-    ]),
+    // Each hand right after its own arm, so the far arm's hand never sits on top of the near arm.
+    P(`M42 52L${le[0]} ${le[1]}L${lh[0]} ${lh[1]}`, "none", lightOf(top), 7.6),
+    C(lh[0], lh[1], 3.3, skin),
+    P(`M78 52L${re[0]} ${re[1]}L${rh[0]} ${rh[1]}`, "none", shadeOf(top), 7.6),
+    C(rh[0], rh[1], 3.3, shadeOf(skin)),
   ];
   const tilt = TILT[mood];
+  // The head sits low on the shoulders (a short neck) and tilts with the mood, turning about the base of the neck at (60, 47).
   // A child: a smaller body and a slightly bigger head for it, so they read as a child without looking like a baby.
+  // The neck point is moved to where the child's smaller body puts it, so the head always sits on the neck.
+  // Rotations are written as translate, rotate, translate (never "rotate(a cx cy)"), which every renderer, the PDF one included, reads the same.
   const neckY = kid ? r1(116 - (116 - 47) * 0.74) : 47;
+  const headAt = `translate(60 ${neckY})${kid ? " scale(0.84)" : ""}${tilt ? ` rotate(${tilt})` : ""} translate(-60 -47)`;
+  const bodyAt = kid ? "translate(60 116) scale(0.74) translate(-60 -116)" : "translate(0 0)";
+  const back = hairBack(a);
   return [
-    G(kid ? "translate(60 116) scale(0.74) translate(-60 -116)" : "translate(0 0)", body),
-    G(kid ? `translate(60 ${neckY}) scale(0.84) rotate(${tilt}) translate(-60 -47)` : `rotate(${tilt} 60 47)`, head),
+    ...(back.length ? [G(headAt, [G("translate(0 5)", back)])] : []),
+    G(bodyAt, body),
+    G(headAt, [
+      G("translate(0 5)", [
+        R(51, 13.6, 18, 24.4, 9, skin),
+        P("M64 14.2Q69 15.6 69 24V28.6Q69 37.6 60.6 38Q65.6 34 66.2 27Q66.6 18.4 64 14.2Z", shadeOf(skin)),
+        P("M51.4 30Q50.6 18 56 15", "none", RIM, 1),
+        ...hairFront(a),
+        ...face(a, mood),
+      ]),
+    ]),
   ];
 }
 
