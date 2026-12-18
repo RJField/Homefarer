@@ -26,6 +26,9 @@ const assistantSchema = z.object({
   history: z.array(z.object({ from: z.enum(["person", "homefarer"]), text: z.string().max(1000) })).max(20).default([]),
 });
 
+/** How many open items a list's card names on the Lists tab. */
+const LIST_PREVIEW = 3;
+
 type ListRow = typeof shoppingList.$inferSelect;
 
 /** Tells everyone who can see the list that it changed. */
@@ -144,7 +147,34 @@ export const lists = new Hono<AppEnv>()
       .leftJoin(openItems, eq(openItems.listId, shoppingList.id))
       .where(visibleTo(db, viewer, ITEM_TYPE, shoppingList))
       .orderBy(desc(shoppingList.updatedAt));
-    return c.json(rows.map((r) => ({ ...r.list, openItems: r.openItems ?? 0 })));
+    const ids = rows.map((r) => r.list.id);
+    // What's on each list at a glance: a few open items, newest first, who added the newest, and how many are ticked.
+    const open = ids.length
+      ? await db
+        .select({ listId: listItem.listId, text: listItem.text, at: listItem.createdAt, by: user.name })
+        .from(listItem)
+        .leftJoin(user, eq(user.id, listItem.addedBy))
+        .where(and(inArray(listItem.listId, ids), eq(listItem.checked, false)))
+        .orderBy(desc(listItem.createdAt))
+      : [];
+    const ticked = ids.length
+      ? await db
+        .select({ listId: listItem.listId, count: count() })
+        .from(listItem)
+        .where(and(inArray(listItem.listId, ids), eq(listItem.checked, true)))
+        .groupBy(listItem.listId)
+      : [];
+    return c.json(rows.map((r) => {
+      const mine = open.filter((i) => i.listId === r.list.id);
+      const newest = mine[0];
+      return {
+        ...r.list,
+        openItems: r.openItems ?? 0,
+        checkedItems: ticked.find((t) => t.listId === r.list.id)?.count ?? 0,
+        preview: mine.slice(0, LIST_PREVIEW).map((i) => i.text),
+        lastAdded: newest ? { name: newest.by, at: newest.at } : null,
+      };
+    }));
   })
 
   .post("/", async (c) => {

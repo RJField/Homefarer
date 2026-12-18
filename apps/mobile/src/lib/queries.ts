@@ -183,12 +183,17 @@ function updateList(listId: string, change: (list: ShoppingList) => ShoppingList
   if (list) queryClient.setQueryData(keys.list(listId), change(list));
 }
 
-function adjustOpenCount(listId: string, delta: number) {
+/** Keeps the Lists tab's counts in step with an edit before the server answers. `ticked` moves items into the basket. */
+function adjustOpenCount(listId: string, delta: number, ticked = 0) {
   const lists = queryClient.getQueryData<ShoppingListSummary[]>(keys.lists);
   if (lists) {
     queryClient.setQueryData(
       keys.lists,
-      lists.map((l) => (l.id === listId ? { ...l, openItems: Math.max(0, l.openItems + delta) } : l)),
+      lists.map((l) =>
+        l.id === listId
+          ? { ...l, openItems: Math.max(0, l.openItems + delta), checkedItems: Math.max(0, (l.checkedItems ?? 0) + ticked) }
+          : l,
+      ),
     );
   }
 }
@@ -224,7 +229,7 @@ queryClient.setMutationDefaults(['item', 'tick'], {
       ...l,
       items: l.items.map((i) => (i.id === itemId ? { ...i, checked, checkedBy: undefined, checkedAt: checked ? new Date().toISOString() : null } : i)),
     }));
-    adjustOpenCount(listId, checked ? -1 : 1);
+    adjustOpenCount(listId, checked ? -1 : 1, checked ? 1 : -1);
   },
   onSettled: (_d, _e, { listId }: TickVars) => settle(listId),
 });
