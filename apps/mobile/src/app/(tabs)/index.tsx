@@ -7,25 +7,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AvatarView, personKind } from '@/components/avatar';
 import { FamilyScene } from '@/components/family-scene';
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
-import { MealProposalCard } from '@/components/meal-proposal-card';
+import { NeedsYou, useNeeds } from '@/components/needs-you';
 import { RoomDoors } from '@/components/room-doors';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type AssistantTurn, type Household, type ShoppingListSummary } from '@/lib/api';
-import { longDay, today, weekStart } from '@/lib/dates';
-import {
-  keys,
-  useChats,
-  useIsOnline,
-  useList,
-  useLists,
-  useMe,
-  useOpenProposals,
-  usePeekCheckin,
-} from '@/lib/queries';
+import { longDay, toDay } from '@/lib/dates';
+import { keys, useIsOnline, useList, useLists, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 /** Wide enough for two columns: tablets and the web. */
@@ -45,6 +37,8 @@ export default function HomeScreen() {
  * works offline from the cache too.
  */
 function Home() {
+  // Home stays open in its tab: this moves the day, the greeting and everything below on at midnight.
+  const now = useNow();
   const me = useMe();
   const lists = useLists();
   const { width } = useWindowDimensions();
@@ -57,7 +51,7 @@ function Home() {
 
   if (me.isPending) return <Loading />;
 
-  const header = <Greeting name={me.data?.user.name ?? ''} myId={me.data?.user.id} household={household} wide={wide} />;
+  const header = <Greeting now={now} name={me.data?.user.name ?? ''} myId={me.data?.user.id} household={household} wide={wide} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
   const setup = household ? null : (
     <Card>
@@ -115,15 +109,15 @@ function greetingFor(hour: number) {
   return 'Good evening';
 }
 
-function Greeting({ name, myId, household, wide }: { name: string; myId?: string; household?: Household; wide: boolean }) {
+function Greeting({ now, name, myId, household, wide }: { now: Date; name: string; myId?: string; household?: Household; wide: boolean }) {
   const first = name.split(' ')[0];
   const hello = (
     <View style={styles.greeting}>
       <ThemedText type="small" themeColor="textSecondary">
-        {longDay(today())}
+        {longDay(toDay(now))}
       </ThemedText>
       <ThemedText style={styles.hello} accessibilityRole="header">
-        {greetingFor(new Date().getHours())}
+        {greetingFor(now.getHours())}
         {first ? `, ${first}` : ''}
       </ThemedText>
     </View>
@@ -324,62 +318,6 @@ function SectionTitle({ title, extra, link, linkLabel }: { title: string; extra?
   );
 }
 
-/** What's waiting on this person: the week's check-in, if they haven't answered, and meal votes. */
-function useNeeds() {
-  const me = useMe();
-  const checkin = usePeekCheckin(weekStart(today()));
-  const proposals = useOpenProposals();
-  const chats = useChats();
-  const householdChat = chats.data?.find((c) => c.kind === 'household');
-  const myId = me.data?.user.id;
-  const c = checkin.data;
-  const iAnswered = c?.members.some((m) => m.userId === myId && m.answered) ?? false;
-  const answered = c?.members.filter((m) => m.answered && m.userId !== myId).map((m) => m.name.split(' ')[0]) ?? [];
-  const waiting = (proposals.data ?? []).filter((p) => p.mine || p.myVote === null);
-  const showCheckin = !checkin.isPending && !iAnswered;
-  return { showCheckin, answered, waiting, householdChat, any: showCheckin || waiting.length > 0 };
-}
-
-/** Only what's waiting on this person. Hidden when there's nothing. */
-function NeedsYou({ needs }: { needs: ReturnType<typeof useNeeds> }) {
-  const theme = useTheme();
-  const { showCheckin, answered, waiting, householdChat } = needs;
-  if (!needs.any) return null;
-
-  return (
-    <View style={[styles.card, { backgroundColor: theme.backgroundSelected }]}>
-      <SectionTitle title="Needs you" />
-      {showCheckin ? (
-        <Link href="/checkin" asChild>
-          <Pressable accessibilityRole="link" style={styles.needsRow}>
-            <View style={styles.flex}>
-              <ThemedText type="smallBold">Weekly check-in</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {answered.length
-                  ? `${joinNames(answered)} ${answered.length === 1 ? 'has' : 'have'} answered. What do you need this week?`
-                  : 'What do you need this week? Tell the family here.'}
-              </ThemedText>
-            </View>
-            <View style={[styles.pill, { backgroundColor: theme.tint }]}>
-              <ThemedText type="smallBold" style={{ color: theme.onTint }}>
-                Answer
-              </ThemedText>
-            </View>
-          </Pressable>
-        </Link>
-      ) : null}
-      {householdChat
-        ? waiting.map((p) => <MealProposalCard key={p.id} proposal={p} chatId={householdChat.id} />)
-        : null}
-    </View>
-  );
-}
-
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   flex: { flex: 1, minWidth: 0 },
@@ -403,7 +341,6 @@ const styles = StyleSheet.create({
   quickAdd: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingLeft: Spacing.three, paddingRight: 6, minHeight: 52 },
   quickAddInput: { flex: 1, fontSize: 16, minHeight: 44, minWidth: 0 },
   quickAddButton: { minHeight: 40, minWidth: 56, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.three },
   house: { gap: Spacing.three },
   houseWide: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.four },
   needsWide: { width: '42%' },
@@ -411,6 +348,4 @@ const styles = StyleSheet.create({
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   sectionTitleText: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two, flexShrink: 1 },
   h2: { fontSize: 18, lineHeight: 24, fontWeight: 700 },
-  needsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  pill: { minHeight: 40, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });
