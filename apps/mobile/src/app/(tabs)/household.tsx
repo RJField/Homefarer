@@ -1,6 +1,8 @@
 import type { Avatar, AvatarKind } from '@homefarer/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { AddressWarning } from '@/components/address-warning';
+import { ServerCard } from '@/components/server-card';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
@@ -49,6 +51,7 @@ function HouseholdDetail() {
       {household && household.role === 'owner' ? <InviteCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} setup={me.data.aiSetup} /> : null}
       {household ? <WordsCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} /> : null}
+      {me.data?.serverAdmin ? <ServerCard /> : null}
       {/* Below here is about you and this device, not the household. */}
       <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
         You
@@ -230,46 +233,49 @@ function Account({ name, email, optedOut }: { name: string; email: string; opted
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
   const source = options.data?.sourceUrl;
   return (
-    <Card>
-      <ThemedText type="small" themeColor="textSecondary">
-        Signed in as {name} ({email})
-      </ThemedText>
-      <Button
-        kind="secondary"
-        title="Sign out"
-        onPress={async () => {
-          // This device stops getting the account's notifications.
-          await turnOffPush().catch(() => undefined);
-          try {
-            await authClient.signOut();
-          } finally {
-            // Nothing of this account stays on the device after signing out,
-            // even when the server couldn't be reached to end the session.
-            forgetSignedIn();
-            qc.clear();
-            await Promise.resolve(persister.removeClient()).catch(() => undefined);
-            router.replace('/sign-in');
-          }
-        }}
-      />
-      {options.data?.analyticsMode === 'detailed' ? (
-        <UsageSharing optedOut={optedOut} />
-      ) : options.data?.visitorAnalytics ? (
+    <>
+      <AddressWarning publicUrl={options.data?.publicUrl} />
+      <Card>
         <ThemedText type="small" themeColor="textSecondary">
-          This Homefarer counts which screens and features get used, for whoever runs it. It's anonymous, without
-          cookies, IP addresses or names, and stays on this server. Turn on Do Not Track or Global Privacy Control in
-          your browser to be left out.
+          Signed in as {name} ({email})
         </ThemedText>
-      ) : null}
-      {source ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Homefarer{options.data?.version ? ` ${options.data.version}` : ''} is free software under the AGPL-3.0.{' '}
-          <ThemedText type="small" style={styles.linkText} onPress={() => Linking.openURL(source)}>
-            Source code
+        <Button
+          kind="secondary"
+          title="Sign out"
+          onPress={async () => {
+            // This device stops getting the account's notifications.
+            await turnOffPush().catch(() => undefined);
+            try {
+              await authClient.signOut();
+            } finally {
+              // Nothing of this account stays on the device after signing out,
+              // even when the server couldn't be reached to end the session.
+              forgetSignedIn();
+              qc.clear();
+              await Promise.resolve(persister.removeClient()).catch(() => undefined);
+              router.replace('/sign-in');
+            }
+          }}
+        />
+        {options.data?.analyticsMode === 'detailed' ? (
+          <UsageSharing optedOut={optedOut} />
+        ) : options.data?.visitorAnalytics ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            This Homefarer counts which screens and features get used, for whoever runs it. It's anonymous, without
+            cookies, IP addresses or names, and stays on this server. Turn on Do Not Track or Global Privacy Control in
+            your browser to be left out.
           </ThemedText>
-        </ThemedText>
-      ) : null}
-    </Card>
+        ) : null}
+        {source ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Homefarer{options.data?.version ? ` ${options.data.version}` : ''} is free software under the AGPL-3.0.{' '}
+            <ThemedText type="small" style={styles.linkText} onPress={() => Linking.openURL(source)}>
+              Source code
+            </ThemedText>
+          </ThemedText>
+        ) : null}
+      </Card>
+    </>
   );
 }
 

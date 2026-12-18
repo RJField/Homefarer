@@ -9,7 +9,7 @@ import { env } from "./env";
 export type Mail = { to: string; subject: string; text: string };
 
 let transport: Transporter | null = env.SMTP_URL ? nodemailer.createTransport(env.SMTP_URL) : null;
-const from = env.MAIL_FROM ?? `Homefarer <no-reply@${new URL(env.PUBLIC_URL).hostname}>`;
+export const mailFrom = env.MAIL_FROM ?? `Homefarer <no-reply@${new URL(env.PUBLIC_URL).hostname}>`;
 
 export const mailEnabled = () => transport !== null;
 
@@ -25,13 +25,19 @@ export function useMailTransport(t: Transporter | null) {
 export async function sendMail(mail: Mail): Promise<boolean> {
   if (!transport) return false;
   try {
-    await transport.sendMail({ from, ...mail });
+    await transport.sendMail({ from: mailFrom, ...mail });
     return true;
   } catch (e) {
     // The address is personal data: log the failure, not the recipient.
     console.error("email not sent:", e instanceof Error ? e.message : e);
     return false;
   }
+}
+
+/** Sends one email, failing with the mail server's own error: for the server page's test. */
+export async function sendMailOrThrow(mail: Mail): Promise<void> {
+  if (!transport) throw new Error("Email is off");
+  await transport.sendMail({ from: mailFrom, ...mail });
 }
 
 /** Keeps names people typed from breaking a subject line. */

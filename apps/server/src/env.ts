@@ -111,6 +111,15 @@ const envSchema = z.object({
    * opt out on their Household page.
    */
   ANALYTICS: tidy(z.enum(["off", "on", "detailed"]).default("off")),
+  /**
+   * Email addresses, comma-separated, of the people who run this server: they
+   * see its setup (email, sign-in, AI, backups) on the Household page and can
+   * test it. Unset: the first account made on this server.
+   */
+  SERVER_ADMINS: z
+    .string()
+    .default("")
+    .transform((s) => s.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)),
   /** Email addresses, comma-separated, of the people who may see the visitor analytics in the app. */
   ANALYTICS_ADMINS: z
     .string()

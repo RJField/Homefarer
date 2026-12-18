@@ -18,6 +18,7 @@ import { useLiveUpdates } from '@/lib/live';
 import { api } from '@/lib/api';
 import { keys, persister, queryClient } from '@/lib/queries';
 import { roomFor } from '@/lib/rooms';
+import { useServer } from '@/lib/server';
 import { useSignedIn } from '@/lib/session';
 import { registerServiceWorker } from '@/lib/web-app';
 
@@ -29,9 +30,15 @@ registerServiceWorker()?.catch(() => undefined);
 export default function RootLayout() {
   return (
     <AppearanceProvider>
-      <Root />
+      <ServerRoot />
     </AppearanceProvider>
   );
+}
+
+/** The phone apps can move to another server: everything below starts again when they do. */
+function ServerRoot() {
+  const { url } = useServer();
+  return <Root key={url} />;
 }
 
 function Root() {
@@ -132,6 +139,7 @@ function Root() {
             <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
             <Stack.Screen name="welcome" options={{ title: 'Welcome to Homefarer', headerBackVisible: false }} />
             <Stack.Screen name="sign-in" options={{ title: 'Sign in', headerShown: false }} />
+            <Stack.Screen name="connect" options={{ title: 'Your Homefarer server' }} />
             <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
           </Stack>
         </DockLayout>

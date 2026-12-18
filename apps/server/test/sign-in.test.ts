@@ -17,10 +17,16 @@ describe("ways to sign in", () => {
     // Tests run with SIGN_UPS=open.
     expect(await res.json()).toEqual({
       password: true, passkey: true, google: false, apple: false, email: false, sourceUrl: "https://github.com/RJField/Homefarer",
-      version: expect.stringMatching(/^\d+\.\d+\.\d+-dev$/), signUps: "open", firstAccount: false,
+      version: expect.stringMatching(/^\d+\.\d+\.\d+-dev$/), publicUrl: "http://localhost:3000", signUps: "open", firstAccount: false,
       // Off unless ANALYTICS=on, so the app sends no screen views.
       visitorAnalytics: false, analyticsMode: "off",
     });
+  });
+
+  it("tells a phone app it found a Homefarer, without signing in", async () => {
+    const res = await app.request("/api/public/server-info");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ app: "homefarer", version: expect.stringMatching(/^\d+\.\d+\.\d+-dev$/), publicUrl: "http://localhost:3000" });
   });
 
   it("offers a signed-in person to add a passkey for this server's address", async () => {

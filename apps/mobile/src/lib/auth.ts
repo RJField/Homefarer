@@ -6,16 +6,18 @@ import { createAuthClient } from 'better-auth/react';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import { serverUrl } from './server';
+import { onServerChange, serverUrl } from './server';
 
 const organization = organizationClient({ ac: householdAc, roles: householdRoles });
 
 /**
  * Sign-in client. On the web the browser keeps the session cookie; on iOS and
- * Android it is kept in the device's secure storage.
+ * Android it is kept in the device's secure storage. The phone apps can move
+ * to another server, so the client is made again when that happens: always
+ * use it as `authClient` from this module, never a copy kept from before.
  */
-export const authClient =
-  Platform.OS === 'web'
+function makeAuthClient() {
+  return Platform.OS === 'web'
     ? createAuthClient({ baseURL: serverUrl(), plugins: [organization, passkeyClient()] })
     : createAuthClient({
         baseURL: serverUrl(),
@@ -26,6 +28,12 @@ export const authClient =
           passkeyClient(),
         ],
       });
+}
+
+export let authClient = makeAuthClient();
+onServerChange(() => {
+  authClient = makeAuthClient();
+});
 
 /** The session cookie to send with API calls on native. Empty on the web. */
 export function sessionCookie(): string {
@@ -49,6 +57,8 @@ export interface SignInOptions {
   sourceUrl?: string;
   /** The server's version, such as 0.2.0. */
   version?: string;
+  /** The address the server is set up for (PUBLIC_URL). */
+  publicUrl?: string;
   apple: boolean;
   /** Who may make an account: everyone, or (the default) only people a household invited. */
   signUps?: 'open' | 'invite';

@@ -37,7 +37,7 @@ function setup(address = "http://localhost:3000") {
   }
   // Hex secrets have no characters that would need escaping inside DATABASE_URL.
   console.log(`# Homefarer settings, made by \`homefarer setup\` (${serverVersion}). Keep this file private.
-# Every setting is explained in the self-hosting guide: https://github.com/RJField/Homefarer#self-hosting
+# Every setting is explained in the self-hosting guide: https://github.com/RJField/Homefarer/blob/main/docs/self-hosting/README.md
 
 POSTGRES_PASSWORD=${secret()}
 BETTER_AUTH_SECRET=${secret()}
@@ -54,6 +54,14 @@ TZ=Etc/UTC
 BACKUP_HOUR=3
 BACKUP_KEEP_DAYS=7
 BACKUP_KEEP_WEEKS=4
+
+# https: caddy, tailscale or cloudflare (see "HTTPS" in the guide), or empty for none.
+# With one of them, set HOMEFARER_LISTEN=127.0.0.1:3000 too.
+COMPOSE_PROFILES=
+HOMEFARER_LISTEN=
+# For tailscale: an auth key. For cloudflare: the tunnel token.
+TS_AUTHKEY=
+CLOUDFLARE_TUNNEL_TOKEN=
 
 # Optional. Each is explained in the guide; leave blank to keep it off.
 # AI: off, anthropic (Claude, needs AI_API_KEY) or openai-compatible (your own model server)

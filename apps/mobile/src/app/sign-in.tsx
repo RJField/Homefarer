@@ -2,9 +2,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { defaultAvatar, homeSceneFor, type CastMember } from '@homefarer/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AddressWarning } from '@/components/address-warning';
+import { ServerPicker } from '@/components/server-picker';
 import { localDay } from '@/components/family-scene';
 import { RoomBackdrop, SceneFade, useSceneHeight, useWall } from '@/components/room-backdrop';
 import { SCENE_ASPECT } from '@/components/room-header';
@@ -18,7 +20,8 @@ import { api } from '@/lib/api';
 import { useAppearance } from '@/lib/appearance';
 import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
 import { inviteIdInPath, passwordStrength, ROLE_NAME } from '@/lib/onboarding';
-import { serverUrl } from '@/lib/server';
+import { serverUrl, useServer } from '@/lib/server';
+import { connectLink } from '@/lib/server-address';
 import { track } from '@/lib/analytics';
 
 export default function SignInScreen() {
@@ -34,6 +37,9 @@ export default function SignInScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [signedUp, setSignedUp] = useState(false);
+  // The phone apps pick their server here: first at first launch, and again from "Change server".
+  const server = useServer();
+  const [changingServer, setChangingServer] = useState(false);
   const session = authClient.useSession();
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
   const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
@@ -80,6 +86,23 @@ export default function SignInScreen() {
   // Once signed in, go back to where the person was headed. Only in-app paths, never a full address. Someone who just
   // made an account goes to the welcome flow, unless they came to accept an invite.
   if (session.data) return <Redirect href={(signedUp && target === '/' ? '/welcome' : target) as never} />;
+
+  if (Platform.OS !== 'web' && (server.needed || changingServer)) {
+    return (
+      <Welcoming>
+        <View style={styles.hero}>
+          <ThemedText style={styles.title} accessibilityRole="header">
+            Welcome to Homefarer
+          </ThemedText>
+          <ThemedText themeColor="textSecondary">
+            Your household&apos;s Homefarer runs on a server: your own, or one someone runs for you. Everything you add
+            stays there.
+          </ThemedText>
+        </View>
+        <ServerPicker onCancel={server.needed ? undefined : () => setChangingServer(false)} />
+      </Welcoming>
+    );
+  }
 
   async function withPasskey() {
     setBusy(true);
@@ -192,6 +215,22 @@ export default function SignInScreen() {
             : 'Meals, shopping, chores and chats for your household.'}
         </ThemedText>
       </View>
+      <AddressWarning publicUrl={options.data?.publicUrl} />
+      {Platform.OS !== 'web' ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          On {new URL(server.url).host}.{' '}
+          <ThemedText type="small" themeColor="tint" onPress={() => setChangingServer(true)} accessibilityRole="button">
+            Change server
+          </ThemedText>
+        </ThemedText>
+      ) : inviteId && !invite.error && onAPhone() ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Have the Homefarer app on this phone?{' '}
+          <ThemedText type="small" themeColor="tint" onPress={() => Linking.openURL(connectLink(serverUrl(), inviteId))} accessibilityRole="link">
+            Open this invite in the app
+          </ThemedText>
+        </ThemedText>
+      ) : null}
       {invite.data ? (
         <Card>
           <ThemedText type="smallBold">
@@ -362,3 +401,8 @@ const styles = StyleSheet.create({
   divider: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginVertical: Spacing.one },
   line: { flex: 1, height: StyleSheet.hairlineWidth },
 });
+
+/** The web app open in a phone's browser, where the Homefarer app may be installed too. */
+function onAPhone(): boolean {
+  return typeof navigator !== 'undefined' && /Android|iPhone|iPad/.test(navigator.userAgent);
+}

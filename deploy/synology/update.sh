@@ -2,7 +2,7 @@
 # Updates Homefarer to the newest image: backs up the database first, then
 # downloads the new image, restarts the app on it (database changes run on
 # start) and deletes old images. Run it from DSM Task Scheduler as root; see
-# docs/synology.md.
+# docs/self-hosting/synology.md.
 set -eu
 export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
 DIR="$(cd "$(dirname "$0")" && pwd)"

@@ -11,6 +11,28 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Self-hosting
 
+- CI installs every change the way the README says (`deploy/test/install-test.sh`):
+  setup, sign-in, backup, restore, and an upgrade from the last published
+  image. An image is only published after that passes.
+- HTTPS in a few lines of `.env`: `COMPOSE_PROFILES=caddy` (your domain, a
+  Let's Encrypt certificate), `tailscale` (a private `ts.net` address for your
+  own devices) or `cloudflare` (a Cloudflare Tunnel). `HOMEFARER_LISTEN` keeps
+  plain http to the machine itself.
+- The sign-in screen and Household page say when the web app is open at
+  another address than `PUBLIC_URL`, or without https, since passkeys and
+  notifications quietly fail there.
+- A **This server** card on the Household page, for the first account made on
+  the server (or the people in `SERVER_ADMINS`): version, address, last backup,
+  which integrations are on and what each still needs, and buttons to send a
+  test email and try the AI.
+- The iOS and Android apps ask which server to use at first launch, and take an
+  address, an invite link, or a QR code from the server's card. A build with
+  `EXPO_PUBLIC_SERVER_URL` uses that server unless the person changes it.
+  `/api/public/server-info` lets the apps check an address is a Homefarer.
+- The self-hosting guide moved to `docs/self-hosting/`, with the Synology guide
+  beside it. `SECURITY.md` says how to report a problem privately, and
+  Dependabot opens weekly update PRs for packages, base images and actions.
+
 - Install from the published image, with no clone and no build: download
   `docker-compose.yml`, run `docker run --rm ghcr.io/rjfield/homefarer setup <address> > .env`,
   then `docker compose up -d`.
