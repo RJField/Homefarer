@@ -10,9 +10,11 @@
     "dev:server": "pnpm --filter @homefarer/server dev",
     "dev:app": "pnpm --filter @homefarer/mobile start",
     "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm --filter @homefarer/mobile lint",
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @homefarer/server db:generate",
     "db:migrate": "pnpm --filter @homefarer/server db:migrate",
+    "db:check": "pnpm --filter @homefarer/server db:check",
     "demo": "pnpm --filter @homefarer/server demo",
     "stencil:coverage": "pnpm --filter @homefarer/server stencil:coverage"
   },

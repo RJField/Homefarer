@@ -2,7 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, ChoreRepeat, DietaryNeeds, MealChoreRole, MealChoreSettings, MealTimes } from "@homefarer/shared";
+import type { Avatar, ChoreRepeat, DietaryNeeds, MealChoreRole, MealChoreSettings, MealTimes, Unit } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -106,7 +106,8 @@ export const recipeIngredient = pgTable(
     recipeId: uuid("recipe_id").notNull().references(() => recipe.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
     quantity: numeric("quantity", { mode: "number" }),
-    unit: text("unit"),
+    /** One of the shared units; the routes check it before saving. */
+    unit: text("unit").$type<Unit>(),
     name: text("name").notNull(),
     note: text("note"),
     group: text("group"),

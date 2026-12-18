@@ -99,6 +99,8 @@ Several things are tied to the address in `PUBLIC_URL`: passkeys, sign-in cookie
 
 Run it behind HTTPS for anything beyond your own computer: passkeys, offline use and notifications all need it.
 
+Who can make an account: by default (`SIGN_UPS=invite`) the first person to sign up, then only people a household invited, by the invited email address. That keeps strangers who find the address from making accounts. Set `SIGN_UPS=open` to let anyone who can reach the server sign up.
+
 The database user in `DATABASE_URL` needs to be able to create roles for the first migration that sets up row-level security (the Docker setup's user can). On a managed database, create the role once yourself with `CREATE ROLE homefarer_app NOLOGIN;` before upgrading.
 
 ### Reaching it from outside your home: Cloudflare Tunnel and Access (optional)
@@ -204,6 +206,8 @@ What is sent: for recipes, only the recipe's text (plus the tag names already us
 
 If the AI doesn't answer, the Home add box says why, and so does the server log.
 
+Each person can make up to 60 AI calls an hour (`AI_LIMIT_PER_HOUR`, 0 for no cap), so a runaway client or a stranger can't run up your AI bill. Over the cap, imports and tags use the simple rules and the chat features say to try again later.
+
 ## Development
 
 A pnpm monorepo:
@@ -234,10 +238,15 @@ Tests:
 
 ```bash
 pnpm typecheck
+pnpm lint                                                                         # the app's ESLint rules
 TEST_DATABASE_URL=postgres://user:pass@localhost:5432/homefarer_test pnpm test   # this database is wiped
 ```
 
+What the server sends back is typed once, in `packages/shared/src/api-types.ts`. The app reads those types, and `apps/server/src/api-contract.ts` makes the server's type check fail when a route's reply stops matching them. A new route the app calls gets a line there.
+
 After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a migration.
+
+If another branch added a migration first, renumber yours after it and give it a later `when` in `drizzle/meta/_journal.json`; never edit a migration that's already on main. `pnpm db:check origin/main` checks all of that, and CI runs it on every pull request.
 
 Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. To see which ingredients in your recipes have no motif yet, most common first:
 

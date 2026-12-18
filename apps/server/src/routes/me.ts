@@ -1,4 +1,4 @@
-import { avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentAi } from "../ai/current";
@@ -7,6 +7,7 @@ import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
+import { asRole } from "../access";
 
 /**
  * The signed-in user, their households and who else is in them (for sharing),
@@ -24,7 +25,7 @@ export const me = new Hono<AppEnv>()
       .leftJoin(userAvatar, eq(userAvatar.userId, user.id))
       .leftJoin(dietaryNeed, eq(dietaryNeed.userId, user.id))
       .where(eq(user.id, viewer.userId));
-    self!.dietary ??= NO_DIETARY_NEEDS;
+    const person = { ...self!, dietary: self!.dietary ?? NO_DIETARY_NEEDS };
 
     const householdIds = [...viewer.memberships.keys()];
     // aiAvailable: the server has an AI set up. ai: it's on for this person,
@@ -32,7 +33,7 @@ export const me = new Hono<AppEnv>()
     const aiAvailable = currentAi() !== null;
     const aiSetting = await aiEnabledFor(db, householdIds);
     const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
-    if (householdIds.length === 0) return c.json({ user: self, households: [], ai, aiAvailable });
+    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable });
 
     const [households, members, pets, mealTimes, aiRecipes] = await Promise.all([
       db
@@ -59,22 +60,22 @@ export const me = new Hono<AppEnv>()
     ]);
 
     return c.json({
-      user: self,
+      user: person,
       ai,
       aiAvailable,
       households: await Promise.all(households.map(async (h) => ({
         ...h,
-        role: viewer.memberships.get(h.id),
+        role: viewer.memberships.get(h.id)!,
         aiEnabled: aiSetting.get(h.id) ?? true,
         // Whether the Home assistant may look through recipes (with AI on).
         aiRecipes: aiRecipes.get(h.id) ?? true,
         // Which meals the household plans: days of the week and breakfast, lunch, dinner.
-        mealTimes: mealTimes.get(h.id),
+        mealTimes: mealTimes.get(h.id) ?? ALL_MEAL_TIMES,
         // Whether planned meals need a cook, and someone to clean up after.
         mealChores: await mealChoresFor(db, h.id),
         members: members
           .filter((m) => m.householdId === h.id)
-          .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role, avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),
+          .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role: asRole(role), avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),
         // Pets have no account; they're listed after the people.
         pets: pets.filter((p) => p.householdId === h.id).map(({ id, name, avatar }) => ({ id, name, avatar })),
       }))),

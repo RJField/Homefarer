@@ -195,7 +195,7 @@ export const trips = new Hono<AppEnv>()
       .where(and(inArray(shoppingTrip.householdId, households), isNull(shoppingTrip.endedAt)))
       .orderBy(desc(shoppingTrip.startedAt));
     rows.sort((a, b) => Number(b.shopperId === viewer.userId) - Number(a.shopperId === viewer.userId));
-    return c.json((await Promise.all(rows.map((r) => tripView(db, viewer, r.id)))).filter(Boolean));
+    return c.json((await Promise.all(rows.map((r) => tripView(db, viewer, r.id)))).filter((t) => t !== null));
   })
 
   .get("/:id", async (c) => {
@@ -214,7 +214,7 @@ export const trips = new Hono<AppEnv>()
 
     // One trip at a time: carry on with the one going.
     const going = await db.query.shoppingTrip.findFirst({ where: and(eq(shoppingTrip.shopperId, viewer.userId), isNull(shoppingTrip.endedAt)) });
-    if (going) return c.json(await tripView(db, viewer, going.id), 200);
+    if (going) return c.json((await tripView(db, viewer, going.id))!, 200);
 
     const listIds = [...new Set(input.data.listIds)];
     const lists = await db.select().from(shoppingList).where(inArray(shoppingList.id, listIds));
@@ -257,7 +257,7 @@ export const trips = new Hono<AppEnv>()
           })),
       );
     }
-    return c.json(await tripView(db, viewer, trip.id), 201);
+    return c.json((await tripView(db, viewer, trip.id))!, 201);
   })
 
   /** The shopper is done: says what they got and what they couldn't find, and lets the household know. */
@@ -266,7 +266,7 @@ export const trips = new Hono<AppEnv>()
     const trip = await load(db, c.req.param("id"));
     if (!trip || !viewer.memberships.has(trip.householdId)) return c.json({ error: "Not found" }, 404);
     if (trip.shopperId !== viewer.userId) return c.json({ error: "Only the shopper can finish the trip" }, 403);
-    if (trip.endedAt) return c.json(await tripView(db, viewer, trip.id));
+    if (trip.endedAt) return c.json((await tripView(db, viewer, trip.id))!);
 
     await db.update(shoppingTrip).set({ endedAt: new Date() }).where(eq(shoppingTrip.id, trip.id));
     const view = (await tripView(db, viewer, trip.id))!;
@@ -319,7 +319,7 @@ export const trips = new Hono<AppEnv>()
           })),
       );
     }
-    return c.json(await tripView(db, viewer, trip.id));
+    return c.json((await tripView(db, viewer, trip.id))!);
   })
 
   /**
@@ -353,7 +353,7 @@ export const trips = new Hono<AppEnv>()
         message: { title: `${me?.name ?? "Someone"} asks for ${label}`, body: "Add it to your list, or say no.", url: `/shop/${trip.id}`, tag: `trip-request-${r!.id}` },
       },
     ]);
-    return c.json(await requestView(db, viewer, r!.id, trip), 201);
+    return c.json((await requestView(db, viewer, r!.id, trip))!, 201);
   })
 
   /**
@@ -397,5 +397,5 @@ export const trips = new Hono<AppEnv>()
     const ch = (await db.query.chat.findFirst({ where: eq(chat.id, trip.chatId) }))!;
     await tellChat(db, ch);
     notify(await householdIds(db, trip.householdId), { type: "trips" });
-    return c.json(await requestView(db, viewer, r.id));
+    return c.json((await requestView(db, viewer, r.id))!);
   });

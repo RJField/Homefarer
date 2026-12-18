@@ -1,19 +1,15 @@
 import type {
   Avatar,
-  ChoreRepeat,
   ChoreStatus,
   CreateChore,
-  MealChoreRole,
   MealChoreSettings,
   UpdateChore,
   MealTimes,
   CreateListItem,
   CreateChat,
   CreateMeal,
-  DietaryConflict,
   DietaryNeeds,
   SendChatMessage,
-  MealSlot,
   UpdateMeal,
   CreateShoppingList,
   CreateShareLink,
@@ -21,13 +17,39 @@ import type {
   OwnEventInput,
   UpdateEvent,
   RecipeDraft,
-  RecipeIngredient,
   RecipeInput,
-  Role,
   StartShoppingTrip,
   TripRequestInput,
   UpdateListItem,
-  Visibility,
+  CalendarStatus,
+  ChatSummary,
+  ChatThread,
+  Checkin,
+  Chore,
+  ChoreDay,
+  ChoreDayDetail,
+  DietNuggets,
+  FamilyEvent,
+  HouseholdPet,
+  IngredientCategoryEntry,
+  ListItem,
+  Me,
+  Meal,
+  MealProposal,
+  MealVote,
+  NotificationSettings,
+  OwnEvent,
+  PublicShare,
+  PushDevice,
+  Recipe,
+  RecipeSummary,
+  SavedRecipe,
+  ShareLink,
+  Sharing,
+  ShoppingList,
+  ShoppingListSummary,
+  ShoppingTrip,
+  TripRequest,
 } from '@homefarer/shared';
 import { Platform } from 'react-native';
 
@@ -42,252 +64,46 @@ export interface PickedFile {
   file?: File;
 }
 
-export interface ChatSummary {
-  id: string;
-  /** 'trip': one shopping trip's chat, which the whole household reads. */
-  kind: 'household' | 'group' | 'direct' | 'trip';
-  title: string;
-  members: { userId: string; name: string }[];
-  lastMessage: { body: string; authorName: string | null; hasAttachment: boolean; createdAt: string } | null;
-  unread: number;
-  lastMessageAt: string;
-  /** Set once the chat is done with, such as a finished shopping trip's: read-only, found under Archived. */
-  archivedAt: string | null;
-  createdAt: string;
-}
-
-export interface ChatMessage {
-  id: string;
-  authorId: string | null;
-  authorName: string | null;
-  body: string;
-  attachment:
-    | { type: 'recipe' | 'list'; id: string; title: string | null; visible: boolean }
-    | { type: 'meal_proposal'; id: string; title: string | null; visible: boolean; proposal?: MealProposal }
-    | { type: 'shopping_trip'; id: string; title: string | null; visible: boolean; trip?: ShoppingTrip }
-    /** One item ticked off on a shopping trip; the message text says which. */
-    | { type: 'shopping_tick'; id: string; title: null; visible: boolean }
-    /** "Can you also get...?" asked of someone out shopping. */
-    | { type: 'trip_request'; id: string; title: string | null; visible: boolean; request?: TripRequest }
-    | null;
-  createdAt: string;
-}
-
-export type MealVote = 'yes' | 'meh' | 'no';
-
-/** A meal suggested in the household chat, waiting for the person who suggested it to decide. */
-export interface MealProposal {
-  id: string;
-  title: string;
-  day: string;
-  slot: MealSlot;
-  servings: number;
-  recipeId: string | null;
-  status: 'open' | 'accepted' | 'cancelled';
-  proposedBy: { id: string; name: string };
-  mine: boolean;
-  votes: { userId: string; name: string; choice: MealVote }[];
-  myVote: MealVote | null;
-}
-
-/** Someone out shopping, as this person sees it: only the lists they can open are named. */
-export interface ShoppingTrip {
-  id: string;
-  householdId: string;
-  shopper: { userId: string; name: string };
-  chatId: string;
-  /** The shopper let the household know. */
-  announce: boolean;
-  lists: { id: string; name: string; visibility: Visibility; total: number; done: number }[];
-  /** Lists on the trip this person can't open, such as the shopper's own. */
-  otherLists: number;
-  total: number;
-  done: number;
-  /** The last thing in the basket on this trip, on lists this person can open. */
-  lastTicked: { text: string; at: string; byShopper: boolean } | null;
-  /** Late additions still waiting for the shopper. */
-  requests: TripRequest[];
-  startedAt: string;
-  endedAt: string | null;
-}
-
-/** Something the family asked the shopper for once the trip started. Nothing goes on the list until the shopper adds it. */
-export interface TripRequest {
-  id: string;
-  tripId: string;
-  text: string;
-  quantity: number | null;
-  unit: string | null;
-  /** "2 l oat milk" */
-  label: string;
-  status: 'open' | 'added' | 'declined' | 'withdrawn';
-  requestedBy: { id: string; name: string };
-  shopper: { id: string; name: string };
-  /** This person asked, so they can take it back. */
-  mine: boolean;
-  /** This person is the shopper, so they decide. */
-  toDecide: boolean;
-  tripOver: boolean;
-  createdAt: string;
-  decidedAt: string | null;
-}
-
-export interface NotificationSettings {
-  shoppingTrips: boolean;
-}
-
-export interface ChatThread extends ChatSummary {
-  messages: ChatMessage[];
-  hasMore: boolean;
-}
-
-/** An event in the person's own Google calendar. Read live from Google, shown only to them. */
-export interface OwnEvent {
-  id: string;
-  title: string;
-  day: string;
-  endDay: string | null;
-  startTime: string | null;
-  endTime: string | null;
-  location: string | null;
-  notes: string | null;
-  canEdit: boolean;
-  recurring: boolean;
-  link: string | null;
-}
-
-export interface CalendarStatus {
-  ownScope: string;
-  ownCalendars: boolean;
-  available: boolean;
-  scope: string;
-  connected: boolean;
-  timeZone: string | null;
-  lastError: string | null;
-  slotTimes: Record<MealSlot, { start: string; minutes: number; label: string }>;
-}
-
-export interface CheckinMessage {
-  id: string;
-  /** Null for the app's own replies. */
-  authorId: string | null;
-  authorName: string | null;
-  body: string;
-  added: { text: string; quantity: number | null; unit: string | null }[];
-  createdAt: string;
-}
-
-export interface Checkin {
-  id: string;
-  weekStart: string;
-  list: { id: string; name: string } | null;
-  /** Whether the server has AI on, so the check-in can hold a real conversation. */
-  ai: boolean;
-  members: { userId: string; name: string; answered: boolean }[];
-  messages: CheckinMessage[];
-  /** Staples this week's meals use: they stay off the list, so the household confirms they're stocked. Absent from older servers. */
-  staples?: {
-    items: { key: string; name: string; meals: string[]; onList: boolean }[];
-    checkedBy: string | null;
-    checkedAt: string | null;
-  };
-}
-
-/** What the household says about an ingredient, for every recipe. For now: it's a staple. */
-export interface IngredientCategoryEntry {
-  key: string;
-  name: string;
-  category: 'staple';
-}
-
-export interface Meal {
-  id: string;
-  day: string;
-  slot: MealSlot;
-  title: string;
-  servings: number;
-  /** Null when there is no recipe, or it isn't shared with you. */
-  recipeId: string | null;
-  shared: boolean;
-  listedAt: string | null;
-  listId: string | null;
-  ownerId: string;
-  /** Whose dietary needs the meal clashes with: everyone it's planned for. */
-  conflicts: PersonConflict[];
-  /** Who cooks it: the meal's cooking chore. Null when the household doesn't make one (or an older server). */
-  cook?: MealChoreSlot | null;
-  /** Who cleans up after, when the household wants that as a chore too. */
-  cleanUp?: MealChoreSlot | null;
-}
-
-/** A meal's chore slot: the chore behind it, and who does it (null: nobody yet). */
-export interface MealChoreSlot {
-  choreId: string;
-  assigneeId: string | null;
-}
-
-/** Three short notes about the next 7 days of meals, for Home. */
-export interface DietNuggets {
-  from: string;
-  to: string;
-  nuggets: { emoji: string; text: string }[];
-  /** "ai" when the AI wrote them, "facts" when they're simple facts from the rules. */
-  source: 'ai' | 'facts';
-  /** How many meals they're about. */
-  meals: number;
-}
-
-/** A clash between a meal or recipe and one person's dietary needs. */
-export interface PersonConflict extends DietaryConflict {
-  userId: string;
-  name: string;
-}
-
-export interface FamilyEvent {
-  id: string;
-  title: string;
-  day: string;
-  endDay: string | null;
-  startTime: string | null;
-  endTime: string | null;
-  location: string | null;
-  notes: string | null;
-  visibility: Visibility;
-  sharedWith: string[];
-  ownerId: string;
-  canEdit: boolean;
-  canManage: boolean;
-}
-
-export interface ShareLink {
-  id: string;
-  expiresAt: string | null;
-  createdAt: string;
-}
-
-/** What someone outside the household sees when they open a link. No names, no ids. */
-export type PublicShare =
-  | {
-      type: 'recipe';
-      expiresAt: string | null;
-      recipe: {
-        title: string;
-        description: string | null;
-        servings: number;
-        prepMinutes: number | null;
-        cookMinutes: number | null;
-        tags: string[];
-        sourceUrl: string | null;
-        ingredients: RecipeIngredient[];
-        prepSteps: string[];
-        steps: string[];
-      };
-    }
-  | {
-      type: 'list';
-      expiresAt: string | null;
-      list: { name: string; items: { text: string; quantity: number | null; unit: string | null; checked: boolean }[] };
-    };
+// What the server sends back. One copy, in the shared package, for the server and the app.
+export type {
+  CalendarStatus,
+  ChatMessage,
+  ChatSummary,
+  ChatThread,
+  Checkin,
+  CheckinMessage,
+  Chore,
+  ChoreComment,
+  ChoreDay,
+  ChoreDayDetail,
+  DietNuggets,
+  FamilyEvent,
+  Household,
+  HouseholdMember,
+  HouseholdPet,
+  IngredientCategoryEntry,
+  ItemSource,
+  ListItem,
+  Me,
+  Meal,
+  MealChoreSlot,
+  MealProposal,
+  MealVote,
+  NotificationSettings,
+  OwnEvent,
+  PersonConflict,
+  PublicShare,
+  PushDevice,
+  Recipe,
+  RecipeSummary,
+  SavedRecipe,
+  ShareLink,
+  Sharing,
+  ShoppingList,
+  ShoppingListSummary,
+  ShoppingTrip,
+  TripRequest,
+} from '@homefarer/shared';
 
 export class ApiError extends Error {
   constructor(
@@ -323,80 +139,6 @@ async function request<T>(path: string, init: { method?: string; body?: unknown 
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-
-export interface HouseholdMember {
-  userId: string;
-  name: string;
-  role: Role;
-  /** Their own avatar, or null until they make one. */
-  avatar: Avatar | null;
-  /** Diets, allergies and ingredients they avoid. */
-  dietary: DietaryNeeds;
-}
-
-/** A pet: a name and an avatar, no account. */
-export interface HouseholdPet {
-  id: string;
-  name: string;
-  avatar: Avatar | null;
-}
-
-export interface Household {
-  id: string;
-  name: string;
-  role: Role;
-  members: HouseholdMember[];
-  pets: HouseholdPet[];
-  /** The household lets the app use AI (the owner can turn it off). */
-  aiEnabled: boolean;
-  /** With AI on, the Home assistant may look through the recipes each person can see. */
-  aiRecipes: boolean;
-  /** Which meals the household plans: days of the week and breakfast, lunch, dinner. */
-  mealTimes: MealTimes;
-  /** Whether planned meals need a cook, and someone to clean up after. */
-  mealChores?: MealChoreSettings;
-}
-
-export interface Me {
-  user: { id: string; name: string; email: string; avatar: Avatar | null; dietary: DietaryNeeds };
-  households: Household[];
-  /** Whether AI is on for this person: the server has one and their household hasn't turned it off. */
-  ai: boolean;
-  /** Whether the server has an AI set up at all. */
-  aiAvailable: boolean;
-}
-
-export interface ShoppingListSummary {
-  id: string;
-  name: string;
-  kind: 'personal' | 'household' | 'store';
-  ownerId: string;
-  householdId: string | null;
-  visibility: Visibility;
-  openItems: number;
-  /** Ticked off but still on the list. */
-  checkedItems: number;
-  /** A few open items, newest first. */
-  preview: string[];
-  /** Who added the newest open item, and when. */
-  lastAdded: { name: string | null; at: string } | null;
-  updatedAt: string;
-}
-
-export interface ListItem {
-  id: string;
-  text: string;
-  quantity: number | null;
-  unit: string | null;
-  checked: boolean;
-  addedBy: string | null;
-  /** Who ticked it and when; missing on edits still waiting to be sent. */
-  checkedBy?: string | null;
-  checkedAt?: string | null;
-  /** Where the line came from: each recipe, meal or check-in that added to it. Missing on lines not yet synced. */
-  sources?: ItemSource[];
-}
-
 export interface AssistantTurn {
   from: 'person' | 'homefarer';
   text: string;
@@ -404,126 +146,6 @@ export interface AssistantTurn {
   recipes?: { id: string; title: string }[];
 }
 
-export interface ItemSource {
-  source: 'manual' | 'recipe' | 'meal_plan' | 'chat';
-  /**
-   * Recipe or meal title; null when it's someone's recipe you can't open.
-   * For chat: "Home" when asked on the Home screen, null for the weekly check-in.
-   */
-  label: string | null;
-  recipeId: string | null;
-  day: string | null;
-  slot: 'breakfast' | 'lunch' | 'dinner' | null;
-  quantity: number | null;
-  unit: string | null;
-  addedBy: string | null;
-  addedByName: string | null;
-}
-
-export interface ShoppingList extends Omit<ShoppingListSummary, 'openItems' | 'checkedItems' | 'preview' | 'lastAdded'> {
-  sharedWith: string[];
-  items: ListItem[];
-}
-
-export interface Sharing {
-  householdId: string | null;
-  visibility: Visibility;
-  sharedWith: string[];
-}
-
-export interface RecipeSummary {
-  id: string;
-  title: string;
-  servings: number;
-  prepMinutes: number | null;
-  cookMinutes: number | null;
-  tags: string[];
-  imageUrl: string | null;
-  ownerId: string;
-  householdId: string | null;
-  visibility: Visibility;
-  description: string | null;
-  /** Ingredient names, in order, for search. The full recipe has the amounts. */
-  ingredients: string[];
-}
-
-export interface Recipe extends Omit<RecipeSummary, 'ingredients'> {
-  sourceUrl: string | null;
-  ingredients: RecipeIngredient[];
-  prepSteps: string[];
-  steps: string[];
-  sharedWith: string[];
-  /** Who in the family it clashes with. */
-  conflicts: PersonConflict[];
-}
-
-/** A chore the household set up. Everyone at home sees them all. */
-export interface Chore {
-  id: string;
-  title: string;
-  notes: string | null;
-  startDay: string;
-  /** "HH:MM", or null for any time that day. */
-  time: string | null;
-  /** Null: it happens once. */
-  repeat: ChoreRepeat | null;
-  assigneeId: string | null;
-  petId: string | null;
-  /** For a meal's cooking or clean-up slot: the meal. */
-  mealId: string | null;
-  mealRole: MealChoreRole | null;
-  /** The next time it comes up, today included; null once a one-off chore is past. */
-  nextDay: string | null;
-  /** The viewer can change it (the owner and adults). */
-  canManage: boolean;
-}
-
-/** One time a chore comes up, and how it went. */
-export interface ChoreDay {
-  choreId: string;
-  day: string;
-  title: string;
-  time: string | null;
-  petId: string | null;
-  mealId: string | null;
-  mealRole: MealChoreRole | null;
-  /** Who does this time: its own person if one was picked, else the chore's usual person. */
-  assigneeId: string | null;
-  /** Who usually does the chore. */
-  usualAssigneeId: string | null;
-  /** This time has its own person (or nobody), not the usual one. */
-  reassigned: boolean;
-  /** It's a repeating chore, so single times can be handed to someone else. */
-  repeats: boolean;
-  status: ChoreStatus;
-  statusBy: string | null;
-  statusAt: string | null;
-  /** How many comments it has. */
-  comments: number;
-  /** The viewer may set its status: it's theirs, nobody's, or they're an adult. */
-  canSetStatus: boolean;
-}
-
-export interface ChoreComment {
-  id: string;
-  authorId: string | null;
-  body: string;
-  createdAt: string;
-  mine: boolean;
-}
-
-export interface ChoreDayDetail extends Omit<ChoreDay, 'comments'> {
-  notes: string | null;
-  repeat: ChoreRepeat | null;
-  startDay: string;
-  comments: ChoreComment[];
-}
-
-export interface PushDevice {
-  id: string;
-  device: string | null;
-  createdAt: string;
-}
 
 export const api = {
   me: () => request<Me>('/api/me'),
@@ -590,8 +212,8 @@ export const api = {
     return body;
   },
   createRecipe: (body: Partial<RecipeInput> & { title: string }) =>
-    request<Recipe>('/api/recipes', { method: 'POST', body }),
-  updateRecipe: (id: string, body: RecipeDraft) => request<Recipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
+    request<SavedRecipe>('/api/recipes', { method: 'POST', body }),
+  updateRecipe: (id: string, body: RecipeDraft) => request<SavedRecipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
   suggestTags: (body: {
     title: string;
     ingredients: string[];
@@ -602,7 +224,7 @@ export const api = {
   }) => request<{ tags: string[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/suggest-tags', { method: 'POST', body }),
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
-    request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+    request<SavedRecipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
   pushKey: () => request<{ publicKey: string }>('/api/push/key'),
   pushDevices: () => request<PushDevice[]>('/api/push/subscriptions'),
   addPushDevice: (body: { endpoint: string; keys: { p256dh: string; auth: string }; device: string }) =>

@@ -1,4 +1,4 @@
-import { ALL_MEAL_TIMES, type MealTimes } from '@homefarer/shared';
+import { ALL_MEAL_TIMES, type MealTimes, type Unit } from '@homefarer/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import {
@@ -14,8 +14,6 @@ import * as Crypto from 'expo-crypto';
 import * as Network from 'expo-network';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
-
-import type { Unit } from '@homefarer/shared';
 
 import { api, type ListItem, type ShoppingList, type ShoppingListSummary, type Sharing } from './api';
 
@@ -173,6 +171,14 @@ export function useSetSharing(listId: string) {
 // here by key. Every edit is safe to send twice: new items carry an id chosen
 // on the device, ticks send the wanted state rather than "toggle", and
 // deleting a missing item is not an error.
+//
+// A list's edits run one at a time, in the order they were made (their
+// scope). Otherwise a replay after being offline sends them all at once: a
+// tick could reach the server before the item it ticks, and every edit would
+// finish while the others still look pending, so the list never refetched.
+
+/** Runs a list's item edits one after another; kept with queued edits across restarts. */
+export const listScope = (listId: string) => ({ id: `list-items:${listId}` });
 
 type AddVars = { listId: string; item: { id: string; text: string; quantity: number | null; unit: Unit | null } };
 type TickVars = { listId: string; itemId: string; checked: boolean };
@@ -248,7 +254,7 @@ queryClient.setMutationDefaults(['item', 'delete'], {
 });
 
 export function useAddItem(listId: string) {
-  const m = useMutation<ListItem, Error, AddVars>({ mutationKey: ['item', 'add', listId] });
+  const m = useMutation<ListItem, Error, AddVars>({ mutationKey: ['item', 'add', listId], scope: listScope(listId) });
   return {
     ...m,
     add: (item: Omit<AddVars['item'], 'id'>) => m.mutate({ listId, item: { ...item, id: newId() } }),
@@ -256,12 +262,12 @@ export function useAddItem(listId: string) {
 }
 
 export function useTickItem(listId: string) {
-  const m = useMutation<ListItem, Error, TickVars>({ mutationKey: ['item', 'tick', listId] });
+  const m = useMutation<ListItem, Error, TickVars>({ mutationKey: ['item', 'tick', listId], scope: listScope(listId) });
   return (item: ListItem) => m.mutate({ listId, itemId: item.id, checked: !item.checked });
 }
 
 export function useDeleteItem(listId: string) {
-  const m = useMutation<void, Error, DeleteVars>({ mutationKey: ['item', 'delete', listId] });
+  const m = useMutation<void, Error, DeleteVars>({ mutationKey: ['item', 'delete', listId], scope: listScope(listId) });
   return (itemId: string) => m.mutate({ listId, itemId });
 }
 

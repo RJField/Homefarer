@@ -63,28 +63,32 @@ async function loadChat(db: Db, viewer: Viewer, id: string): Promise<Chat | null
 /** What a shared recipe or list looks like to this viewer: its title only if they may open it. */
 async function attachmentView(db: Db, viewer: Viewer, a: ChatAttachment | null) {
   if (!a) return null;
+  const { id } = a;
   if (a.type === "shopping_trip") {
-    const trip = await tripView(db, viewer, a.id);
-    return trip ? { ...a, title: `${trip.shopper.name} is shopping`, visible: true, trip } : { ...a, title: null, visible: false };
+    const type = a.type;
+    const trip = await tripView(db, viewer, id);
+    return trip ? { type, id, title: `${trip.shopper.name} is shopping`, visible: true, trip } : { type, id, title: null, visible: false };
   }
   // The message text says what was ticked; the list was one the household can see.
-  if (a.type === "shopping_tick") return { ...a, title: null, visible: true };
+  if (a.type === "shopping_tick") return { type: a.type, id, title: null, visible: true };
   if (a.type === "trip_request") {
-    const request = await requestView(db, viewer, a.id);
-    return request ? { ...a, title: request.text, visible: true, request } : { ...a, title: null, visible: false };
+    const type = a.type;
+    const request = await requestView(db, viewer, id);
+    return request ? { type, id, title: request.text, visible: true, request } : { type, id, title: null, visible: false };
   }
   if (a.type === "meal_proposal") {
-    const proposal = await proposalView(db, viewer, a.id);
-    return proposal ? { ...a, title: proposal.title, visible: true, proposal } : { ...a, title: null, visible: false };
+    const type = a.type;
+    const proposal = await proposalView(db, viewer, id);
+    return proposal ? { type, id, title: proposal.title, visible: true, proposal } : { type, id, title: null, visible: false };
   }
   if (a.type === "recipe") {
-    const r = await db.query.recipe.findFirst({ where: eq(recipe.id, a.id) });
+    const r = await db.query.recipe.findFirst({ where: eq(recipe.id, id) });
     const ok = r && (await loadAccess(db, viewer, "recipe", r)).view;
-    return { ...a, title: ok ? r.title : null, visible: Boolean(ok) };
+    return { type: a.type, id, title: ok ? r.title : null, visible: Boolean(ok) };
   }
-  const l = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, a.id) });
+  const l = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, id) });
   const ok = l && (await loadAccess(db, viewer, "shopping_list", l)).view;
-  return { ...a, title: ok ? l.name : null, visible: Boolean(ok) };
+  return { type: a.type, id, title: ok ? l.name : null, visible: Boolean(ok) };
 }
 
 function title(c: Chat, members: { userId: string; name: string }[], viewerId: string, householdName: string): string {

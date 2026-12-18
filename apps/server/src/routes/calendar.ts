@@ -195,8 +195,9 @@ export const calendar = new Hono<AppEnv>()
     const input = ownEventSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: z.treeifyError(input.error) }, 400);
     try {
-      const created = await clientFor(link).insertEvent("primary", toGoogle(input.data, link.timeZone));
-      return c.json(presentOwn(created, link.timeZone), 201);
+      const created = presentOwn(await clientFor(link).insertEvent("primary", toGoogle(input.data, link.timeZone)), link.timeZone);
+      // Google answered with an event we can't show (such as a cancelled one): say so rather than send nothing.
+      return created ? c.json(created, 201) : c.json({ error: "Google didn't send the event back" }, 502);
     } catch (e) {
       const f = googleFailure(e);
       return c.json({ error: f.error }, f.status);
@@ -211,7 +212,8 @@ export const calendar = new Hono<AppEnv>()
     if (!input.success) return c.json({ error: z.treeifyError(input.error) }, 400);
     try {
       const updated = await clientFor(link).patchEvent("primary", c.req.param("id"), toGoogle(input.data, link.timeZone));
-      return c.json(presentOwn(updated, link.timeZone));
+      const shown = presentOwn(updated, link.timeZone);
+      return shown ? c.json(shown) : c.json({ error: "Not found" }, 404);
     } catch (e) {
       if (e instanceof GoogleError && e.status === 404) return c.json({ error: "Not found" }, 404);
       const f = googleFailure(e);

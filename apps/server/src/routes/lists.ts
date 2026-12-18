@@ -1,5 +1,5 @@
 import {
-  createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema,
+  createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema, type MealSlot,
 } from "@homefarer/shared";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -47,7 +47,7 @@ export interface ItemSource {
   label: string | null;
   recipeId: string | null;
   day: string | null;
-  slot: string | null;
+  slot: MealSlot | null;
   quantity: number | null;
   unit: string | null;
   addedBy: string | null;
@@ -297,7 +297,7 @@ export const lists = new Hono<AppEnv>()
     const input = assistantSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Write a message first" }, 400);
     // A shared list follows its household's choice; a private one, its owner's household.
-    const ai = list.householdId ? await aiForHousehold(db, list.householdId) : await aiForViewer(db, viewer);
+    const ai = list.householdId ? await aiForHousehold(db, list.householdId, viewer.userId) : await aiForViewer(db, viewer);
     if (!ai) return c.json({ error: "AI is off" }, 409);
 
     // Recipes follow the person's own household's choice: they're the person's to show.
