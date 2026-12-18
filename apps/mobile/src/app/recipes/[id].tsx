@@ -97,7 +97,7 @@ function RecipeDetail() {
       </Card>
 
       {/* What's in a serving, estimated from the ingredients on the device. */}
-      <NutritionCard ingredients={r.ingredients} servings={r.servings} />
+      <NutritionCard ingredients={r.ingredients} servings={r.servings} log={{ name: r.title, source: `recipe:${r.id}:${today()}` }} />
 
       {r.conflicts?.length ? (
         <Card>
