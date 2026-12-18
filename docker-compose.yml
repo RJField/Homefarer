@@ -3,8 +3,8 @@
 #   docker run --rm ghcr.io/rjfield/homefarer setup https://homefarer.example.com > .env
 #   docker compose up -d
 #
-# It uses the published image. To build from a checkout instead:
-#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# It uses the published image. From a git checkout, `docker compose up -d --build`
+# builds the image from the checkout instead.
 # The full guide is in the README under "Self-hosting".
 services:
   db:
@@ -24,6 +24,8 @@ services:
   app:
     # Set HOMEFARER_TAG in .env to stay on a release line, such as 0.2.
     image: ghcr.io/rjfield/homefarer:${HOMEFARER_TAG:-latest}
+    # Used with --build, or when the image can't be downloaded and this is a checkout.
+    build: .
     restart: unless-stopped
     depends_on:
       db:
