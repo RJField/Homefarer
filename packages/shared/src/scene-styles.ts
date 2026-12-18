@@ -29,6 +29,16 @@ export type SceneMoment = (typeof SCENE_MOMENTS)[number];
 function hash(seed: string): number {
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return mix(h);
+}
+
+/** Stirs a hash so its low bits depend on all of it: FNV's low bits only see the low bits of each letter. */
+export function mix(h: number): number {
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
   return h >>> 0;
 }
 
@@ -39,6 +49,21 @@ function hash(seed: string): number {
 export function roomStyleFor(choice: RoomStyleChoice, room: string, day: string, seed = ""): RoomStyle {
   if (choice !== "daily") return choice;
   return ROOM_STYLES[hash(`${seed}:${room}:${day}`) % ROOM_STYLES.length]!;
+}
+
+/** Where Home's scene is set: the living room, or one of the extra places. */
+export type HomeScene = "living" | ScenePlace;
+
+/**
+ * Where Home's scene is set on a day. In one style everywhere it's always the living room; when the person mixes it
+ * up, it's the living room some days and, on the others, the household is out in the hallway, at the dining table, in
+ * the garden, at the market, in the study or the bedroom. Like the styles, it stays put all day and matches on
+ * everyone's phones.
+ */
+export function homeSceneFor(choice: RoomStyleChoice, day: string, seed = ""): HomeScene {
+  if (choice !== "daily") return "living";
+  const spots: HomeScene[] = ["living", "living", ...SCENE_PLACES];
+  return spots[hash(`${seed}:home:${day}`) % spots.length]!;
 }
 
 /**

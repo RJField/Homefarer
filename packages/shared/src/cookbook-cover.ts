@@ -264,7 +264,15 @@ function lineup(cast: CastMember[], x: number, width: number, ground: number, ma
   order.forEach((m, i) => {
     const w = slot(m) * size;
     const pet = isPet(m);
-    const pose: AvatarPose = pet ? "down" : m.avatar.kind === "kid" ? "up" : i === 0 ? "wave" : i === order.length - 1 - pets.length ? "point" : "hold";
+    const pose: AvatarPose = pet
+      ? "down"
+      : m.avatar.kind === "kid"
+        ? (["up", "clap", "up", "wave"] as const)[(seed + i) % 4]!
+        : i === 0
+          ? (["wave", "hips", "wave", "cross"] as const)[seed % 4]!
+          : i === order.length - 1 - pets.length
+            ? (["point", "point", "clap"] as const)[seed % 3]!
+            : (["hold", "clap", "hips", "think", "shrug"] as const)[(seed + i) % 5]!;
     nodes.push(figure(m, at + w / 2, ground, size, pet ? "joy" : moods[(seed + i) % moods.length]!, pose, pet, outline));
     at += w;
   });
@@ -455,7 +463,13 @@ function tableCover(
   order.forEach((m, i) => {
     const w = slot(m) * 1.08 * size;
     const kid = m.avatar.kind === "kid";
-    const pose: AvatarPose = kid ? "up" : i === 0 ? "wave" : i === order.length - 1 ? "point" : (["hold", "wave", "clap", "hips"] as const)[(seed + i) % 4]!;
+    const pose: AvatarPose = kid
+      ? (["up", "clap", "up", "wave"] as const)[(seed + i) % 4]!
+      : i === 0
+        ? (["wave", "hips", "wave", "clap"] as const)[seed % 4]!
+        : i === order.length - 1
+          ? (["point", "wave", "clap"] as const)[seed % 3]!
+          : (["hold", "wave", "clap", "hips", "think", "shrug"] as const)[(seed + i) % 6]!;
     nodes.push(figure(m, at + w / 2, kid ? floorY - size * 0.16 : floorY, size, moods[(seed + i) % moods.length]!, pose, false, p.outline));
     at += w;
   });

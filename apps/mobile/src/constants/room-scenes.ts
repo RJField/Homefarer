@@ -1,4 +1,4 @@
-import type { RoomStyle, SceneMoment, ScenePlace } from '@homefarer/shared';
+import type { HomeScene, RoomStyle, SceneMoment, ScenePlace } from '@homefarer/shared';
 
 import type { RoomId, ThemeName } from '@/constants/theme';
 
@@ -319,6 +319,87 @@ export const PLACE_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<Sce
     },
   },
 };
+
+/** The colours each extra place is painted with, like `ROOM_WALLS`: worked out by `placeWall` in `scripts/scenes/paint.ts`. */
+export const PLACE_WALLS: Record<ThemeName, Record<'light' | 'dark', Record<ScenePlace, { top: string; bottom: string; glow: string }>>> = {
+  field: {
+    light: {
+      hallway: { top: '#cdd0c0', bottom: '#e9eae3', glow: '#f7f8f5' },
+      dining: { top: '#dac8bc', bottom: '#efe7e2', glow: '#f9f6f5' },
+      garden: { top: '#c6d3c0', bottom: '#e6ece3', glow: '#f6f8f5' },
+      market: { top: '#dacfb9', bottom: '#efeae0', glow: '#f9f8f4' },
+      study: { top: '#c5c8d1', bottom: '#e6e7eb', glow: '#f6f6f8' },
+      bedroom: { top: '#c9c3ce', bottom: '#e7e5e9', glow: '#f7f6f7' },
+    },
+    dark: {
+      hallway: { top: '#191b12', bottom: '#353926', glow: '#b0be80' },
+      dining: { top: '#1f160f', bottom: '#432e20', glow: '#de9a6a' },
+      garden: { top: '#141b12', bottom: '#2b3b26', glow: '#8ec480' },
+      market: { top: '#1f1a0c', bottom: '#42371a', glow: '#ddb756' },
+      study: { top: '#14171d', bottom: '#2b303d', glow: '#8ea1cc' },
+      bedroom: { top: '#17151d', bottom: '#322d3d', glow: '#a595cc' },
+    },
+  },
+  inkClay: {
+    light: {
+      hallway: { top: '#cbcdc3', bottom: '#e8e9e5', glow: '#f7f7f6' },
+      dining: { top: '#d8c6be', bottom: '#eee6e3', glow: '#f9f6f5' },
+      garden: { top: '#c4d1c3', bottom: '#e5ebe5', glow: '#f6f8f6' },
+      market: { top: '#d8cdbb', bottom: '#eee9e1', glow: '#f9f7f4' },
+      study: { top: '#c3c6d3', bottom: '#e5e6ec', glow: '#f6f6f8' },
+      bedroom: { top: '#c7c1d0', bottom: '#e7e4eb', glow: '#f6f5f8' },
+    },
+    dark: {
+      hallway: { top: '#181a13', bottom: '#343828', glow: '#acb986' },
+      dining: { top: '#1f1510', bottom: '#412d21', glow: '#da956f' },
+      garden: { top: '#131b13', bottom: '#2a3928', glow: '#8bbf86' },
+      market: { top: '#1e190d', bottom: '#41361c', glow: '#d9b35c' },
+      study: { top: '#13161d', bottom: '#2a2f3f', glow: '#8b9cd1' },
+      bedroom: { top: '#17141d', bottom: '#312c3f', glow: '#a291d1' },
+    },
+  },
+  workshop: {
+    light: {
+      hallway: { top: '#cacfc3', bottom: '#e8eae5', glow: '#f7f8f6' },
+      dining: { top: '#d6c8bf', bottom: '#ede7e3', glow: '#f9f6f5' },
+      garden: { top: '#c3d3c3', bottom: '#e5ece5', glow: '#f6f8f6' },
+      market: { top: '#d6cfbc', bottom: '#edeae2', glow: '#f9f7f5' },
+      study: { top: '#c1c8d4', bottom: '#e4e7ec', glow: '#f5f6f8' },
+      bedroom: { top: '#c5c2d1', bottom: '#e6e4eb', glow: '#f6f6f8' },
+    },
+    dark: {
+      hallway: { top: '#181a13', bottom: '#333829', glow: '#a9bc88' },
+      dining: { top: '#1e1510', bottom: '#402e22', glow: '#d69871' },
+      garden: { top: '#131b13', bottom: '#293a29', glow: '#87c288' },
+      market: { top: '#1e190d', bottom: '#40371c', glow: '#d5b65e' },
+      study: { top: '#13161e', bottom: '#293040', glow: '#879fd4' },
+      bedroom: { top: '#16151e', bottom: '#2f2c40', glow: '#9e94d4' },
+    },
+  },
+  lantern: {
+    light: {
+      hallway: { top: '#9CC25A', bottom: '#DDF2A8', glow: '#f5fbe5' },
+      dining: { top: '#F0886A', bottom: '#FFD0B0', glow: '#fff1e7' },
+      garden: { top: '#5CC86A', bottom: '#C8F5C0', glow: '#effcec' },
+      market: { top: '#F2C23A', bottom: '#FFEBA8', glow: '#fff9e5' },
+      study: { top: '#5A8AF0', bottom: '#BFD4FF', glow: '#ecf2ff' },
+      bedroom: { top: '#9A7AF0', bottom: '#DCCFFF', glow: '#f5f1ff' },
+    },
+    dark: {
+      hallway: { top: '#14240E', bottom: '#2F4A1C', glow: '#C8F27A' },
+      dining: { top: '#2A0F14', bottom: '#5E2430', glow: '#FF9A6A' },
+      garden: { top: '#0A2412', bottom: '#164A26', glow: '#7AF2A0' },
+      market: { top: '#261C06', bottom: '#574012', glow: '#FFD25A' },
+      study: { top: '#0E1638', bottom: '#22357A', glow: '#8AB0FF' },
+      bedroom: { top: '#140C33', bottom: '#33206E', glow: '#B89BFF' },
+    },
+  },
+};
+
+/** Anywhere a scene can be set: one of the four rooms, or one of the extra places (see `HomeScene`). */
+export type SceneSpot = RoomId | HomeScene;
+
+export const isPlace = (spot: SceneSpot): spot is ScenePlace => spot in PLACE_WALLS.field.light;
 
 /** The seasonal touches: see-through layers, the same size as the scenes, to lay over any of them. */
 export const SCENE_MOMENT_LAYERS: Record<SceneMoment, Record<'light' | 'dark', number>> = {

@@ -1,9 +1,11 @@
+import { homeSceneFor } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, Redirect, router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { localDay } from '@/components/family-scene';
 import { RoomBackdrop, SceneFade, useSceneHeight, useWall } from '@/components/room-backdrop';
 import { SCENE_ASPECT } from '@/components/room-header';
 import { RoomScene } from '@/components/room-scene';
@@ -17,6 +19,7 @@ import { Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
+import { useAppearance } from '@/lib/appearance';
 import { api, type AssistantTurn, type ShoppingListSummary } from '@/lib/api';
 import { longDay, toDay } from '@/lib/dates';
 import { keys, useIsOnline, useList, useLists, useMe } from '@/lib/queries';
@@ -47,9 +50,12 @@ function Home() {
   const wide = width >= WIDE;
   const theme = useTheme();
   const dock = useDockSpace();
-  const wall = useWall('living');
-  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const household = me.data?.households[0];
+  // The living room, or, when the person mixes the scenes up, somewhere else in or out of the house on some days.
+  const { roomStyle } = useAppearance();
+  const spot = homeSceneFor(roomStyle, localDay(now), household?.id ?? me.data?.user.id ?? 'house');
+  const wall = useWall(spot);
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const target = mainList(lists.data);
 
   const needs = useNeeds();
@@ -63,16 +69,16 @@ function Home() {
   const header = <Greeting now={now} name={me.data?.user.name ?? ''} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
   return (
-    // Home is the living room: its scene runs edge to edge from the top, everyone on the sofa, and fades into its
+    // Home is the living room (or the day's place): its scene runs edge to edge from the top, everyone on the sofa, and fades into its
     // wall, which carries on behind the greeting and the chat before fading into the page. Under the status bar,
     // the scene's own wall colour, so the scene runs to the top of the screen.
     <ThemedView style={[styles.fill, { backgroundColor: wall.top }]}>
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
         <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={[styles.scroll, { paddingBottom: dock }]} keyboardShouldPersistTaps="handled">
-          <RoomBackdrop room="living" from={sceneHeight} />
+          <RoomBackdrop room={spot} from={sceneHeight} />
           <View style={[styles.scene, { height: sceneHeight }]}>
-            <RoomScene room="living" style={StyleSheet.absoluteFill} />
-            <SceneFade room="living" />
+            <RoomScene room={spot} style={StyleSheet.absoluteFill} />
+            <SceneFade room={spot} />
           </View>
           <View style={[styles.page, wide && styles.pageWide]}>
             {header}
