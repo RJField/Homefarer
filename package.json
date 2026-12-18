@@ -13,6 +13,7 @@
     "test": "pnpm -r test",
     "db:generate": "pnpm --filter @homefarer/server db:generate",
     "db:migrate": "pnpm --filter @homefarer/server db:migrate",
+    "db:check": "pnpm --filter @homefarer/server db:check",
     "demo": "pnpm --filter @homefarer/server demo",
     "stencil:coverage": "pnpm --filter @homefarer/server stencil:coverage"
   },
