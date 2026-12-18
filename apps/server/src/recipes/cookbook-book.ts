@@ -221,7 +221,7 @@ function cover(doc: Doc, book: BookOptions): CookbookPalette {
 // ---------------------------------------------------------------------------
 // By
 
-const ROLE_LABEL: Record<string, string> = { owner: "Owner", admin: "Grown-up", adult: "Grown-up", member: "Grown-up", child: "Child" };
+const ROLE_LABEL: Record<string, string> = { owner: "Grown-up", admin: "Grown-up", adult: "Grown-up", member: "Grown-up", child: "Child" };
 
 /**
  * Who made the book: everyone in the household as they were on the day it was

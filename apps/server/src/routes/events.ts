@@ -153,7 +153,7 @@ export const events = new Hono<AppEnv>()
     const { sharedWith, visibility, ...fields } = input;
 
     const sharingChanges = visibility !== undefined || sharedWith !== undefined;
-    if (sharingChanges && !access.manage) return c.json({ error: "Only the owner or an adult can change who sees it" }, 403);
+    if (sharingChanges && !access.manage) return c.json({ error: "Only an adult can change who sees it" }, 403);
     if (visibility && visibility !== "private" && !ev.householdId) return c.json({ error: "Sharing needs a household" }, 400);
     if (sharedWith && ev.householdId && (await outsiders(db, ev.householdId, sharedWith)).length > 0) {
       return c.json({ error: "Only people in the household can be picked" }, 400);
@@ -196,7 +196,7 @@ export const events = new Hono<AppEnv>()
     const ev = await loadEvent(db, c.req.param("id"));
     const access = ev && (await loadAccess(db, viewer, ITEM_TYPE, ev));
     if (!ev || !access?.view) return c.json({ error: "Not found" }, 404);
-    if (!access.manage) return c.json({ error: "Only the owner or an adult can remove it" }, 403);
+    if (!access.manage) return c.json({ error: "Only an adult can remove it" }, 403);
     // Worked out before the delete, while the share list still exists.
     const viewers = await viewersOf(db, ITEM_TYPE, ev);
     await db.transaction(async (tx) => {

@@ -15,7 +15,7 @@ import { keys, useIngredientCategories, useIsOnline } from '@/lib/queries';
  * ones that week's recipes use are stocked. The owner changes them; everyone
  * else sees them.
  */
-export function StaplesCard({ canChange }: { canChange: boolean }) {
+export function StaplesCard({ canChange, keeper }: { canChange: boolean; keeper: string }) {
   const categories = useIngredientCategories();
   const online = useIsOnline();
   const qc = useQueryClient();
@@ -86,7 +86,7 @@ export function StaplesCard({ canChange }: { canChange: boolean }) {
       ) : null}
       {!canChange && categories.isSuccess ? (
         <ThemedText type="small" themeColor="textSecondary">
-          {staples.length ? '' : 'None yet. '}The household owner can change these.
+          {staples.length ? '' : 'None yet. '}{keeper} can change these.
         </ThemedText>
       ) : null}
       {canChange && ideas.length > 0 && categories.isSuccess ? (

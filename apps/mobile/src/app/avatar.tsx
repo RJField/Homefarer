@@ -21,6 +21,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui'
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { settingsKeeper } from '@/lib/onboarding';
 import { keys, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -63,7 +64,7 @@ function AvatarEditorLoader() {
     const pet = household?.pets.find((p) => p.id === petId);
     if (!pet || !household) return <Screen><ErrorText error="That pet isn't in your household" /></Screen>;
     if (household.role !== 'owner') {
-      return <Screen><ErrorText error="The household owner can change how your pets look" /></Screen>;
+      return <Screen><ErrorText error={`${settingsKeeper(household)} can change how your pets look`} /></Screen>;
     }
     return (
       <AvatarEditor

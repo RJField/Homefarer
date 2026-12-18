@@ -119,8 +119,8 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
 
   const role = viewer.memberships.get(householdId);
   if (!role) return c.json({ error: "Not found" }, 404);
-  if (role !== "owner") return c.json({ error: "Only the household owner can remove people" }, 403);
-  if (userId === viewer.userId) return c.json({ error: "The owner can't remove themselves" }, 400);
+  if (role !== "owner") return c.json({ error: "Only the adult who runs the household can remove people" }, 403);
+  if (userId === viewer.userId) return c.json({ error: "You can't remove yourself" }, 400);
 
   // The removal and the hand-over touch other people's rows, so they run as
   // the server, in one transaction, after the owner check above.
@@ -156,7 +156,7 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
     const householdId = c.req.param("householdId");
     const role = viewer.memberships.get(householdId);
     if (!role) return c.json({ error: "Not found" }, 404);
-    if (role !== "owner") return c.json({ error: "Only the household owner can change household settings" }, 403);
+    if (role !== "owner") return c.json({ error: "Only the adult who runs the household can change household settings" }, 403);
     const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Say whether AI is on, which meals to plan, which meal chores to make, or when planning starts over" }, 400);
     const { aiEnabled, aiRecipes, mealTimes, mealChores, planCycle } = input.data;

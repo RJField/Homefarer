@@ -59,7 +59,19 @@ export function suggestedHouseholdName(personName: string): string {
   return '';
 }
 
-export const ROLE_NAME: Record<Role, string> = { owner: 'the owner', adult: 'an adult', child: 'a child' };
+// The household's admin is "owner" underneath, but to the family they're an adult like any other.
+export const ROLE_NAME: Record<Role, string> = { owner: 'an adult', adult: 'an adult', child: 'a child' };
+
+/** The words for someone's role in the household. The admin is shown as an adult too. */
+export const ROLE_LABEL: Record<Role, string> = { owner: 'Adult', adult: 'Adult', child: 'Child' };
+
+/**
+ * Who looks after the household's settings, by name: the one adult who runs it.
+ * Starts a sentence, e.g. `${settingsKeeper(household)} can change this.`
+ */
+export function settingsKeeper(household: { members: { name: string; role: Role }[] } | undefined): string {
+  return household?.members.find((m) => m.role === 'owner')?.name || 'The adult who runs the household';
+}
 
 /** How much a password has going for it: just enough guidance, no rules beyond the 8-character minimum. */
 export function passwordStrength(password: string): { ok: boolean; label: string } {

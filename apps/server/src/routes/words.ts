@@ -46,7 +46,7 @@ export const words = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const householdId = householdOf(viewer);
     if (!householdId) return c.json({ error: "Not found" }, 404);
-    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the household owner can remove words" }, 403);
+    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the adult who runs the household can remove words" }, 403);
     const word = decodeURIComponent(c.req.param("word")).toLowerCase();
     await db.delete(householdWord).where(and(eq(householdWord.householdId, householdId), eq(householdWord.word, word)));
     return c.body(null, 204);

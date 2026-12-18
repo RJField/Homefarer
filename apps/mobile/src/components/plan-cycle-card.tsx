@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Chip, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { settingsKeeper } from '@/lib/onboarding';
 import { api, type Household, type Me } from '@/lib/api';
 import { addDays, fromDay, today } from '@/lib/dates';
 import { keys } from '@/lib/queries';
@@ -115,7 +116,7 @@ export function PlanCycleCard({ household }: { household: Household }) {
         </>
       ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          {LIST_MODES.find((m) => m.key === cycle.list)!.hint} The household owner can change this.
+          {LIST_MODES.find((m) => m.key === cycle.list)!.hint} {settingsKeeper(household)} can change this.
         </ThemedText>
       )}
       <ErrorText error={error} />

@@ -23,7 +23,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, type Household, type Me } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
 import {
-  householdSlug, inviteIdFrom, ROLE_NAME, STEP_TITLE, stepFrom, suggestedHouseholdName, welcomeSteps, type WelcomeStep,
+  householdSlug, inviteIdFrom, ROLE_NAME, settingsKeeper, STEP_TITLE, stepFrom, suggestedHouseholdName, welcomeSteps, type WelcomeStep,
 } from '@/lib/onboarding';
 import { keys, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
@@ -230,7 +230,7 @@ function InHousehold({ household }: { household: Household }) {
       <Intro title={`You're in ${household.name}`}>
         {isOwner
           ? 'You started it, so you look after it: you invite people, and only you change its settings. Next, how it eats.'
-          : `You joined as ${ROLE_NAME[household.role]}. The owner looks after its settings; you can change your own.`}
+          : `You joined as ${ROLE_NAME[household.role]}. ${settingsKeeper(household)} looks after its settings; you can change your own.`}
       </Intro>
       <FamilyScene household={household} height={140} onPress={() => undefined} />
       {isOwner ? (
@@ -370,7 +370,7 @@ function StartHousehold({ personName, onMade }: { personName: string; onMade: ()
     <Card>
       <ThemedText type="smallBold">Start a new household</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        You&apos;ll be its owner.{' '}
+        You&apos;ll look after its settings.{' '}
         {inviteOnly ? 'This Homefarer is invite-only, so you invite everyone else next.' : 'You can invite everyone else next.'}
       </ThemedText>
       <TextField label="Name" placeholder="e.g. The Field family" value={name} onChangeText={setName} onSubmitEditing={create} />

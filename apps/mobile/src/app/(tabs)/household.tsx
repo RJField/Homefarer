@@ -1,4 +1,4 @@
-import type { Avatar, AvatarKind, Role } from '@homefarer/shared';
+import type { Avatar, AvatarKind } from '@homefarer/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -21,8 +21,7 @@ import { turnOffPush } from '@/lib/push';
 import { WordsCard } from '@/components/words-card';
 import { AiCard } from '@/components/ai-card';
 import { forgetSignedIn, RequireSession } from '@/lib/session';
-
-const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', adult: 'Adult', child: 'Child' };
+import { ROLE_LABEL, settingsKeeper } from '@/lib/onboarding';
 
 export default function HouseholdScreen() {
   return (
@@ -49,7 +48,7 @@ function HouseholdDetail() {
       {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <NoHousehold />}
       {household && household.role === 'owner' ? <InviteCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} /> : null}
-      {household ? <WordsCard canChange={household.role === 'owner'} /> : null}
+      {household ? <WordsCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} /> : null}
       {/* Below here is about you and this device, not the household. */}
       <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
         You

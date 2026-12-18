@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { StaplesCard } from '@/components/staples-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Loading, Screen } from '@/components/ui';
+import { settingsKeeper } from '@/lib/onboarding';
 import { useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -27,7 +28,7 @@ function Staples() {
   return (
     <Screen>
       {household ? (
-        <StaplesCard canChange={household.role === 'owner'} />
+        <StaplesCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} />
       ) : (
         <Card>
           <ThemedText type="smallBold">Set up your household</ThemedText>
