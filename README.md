@@ -51,7 +51,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 - **Chats**: a household chat, direct chats between members, and the check-in and trip chats. Unread counts, sender names, live updates.
 - **Events**: the family calendar, a week at a time from today, showing only days with something on. Timed, all-day and multi-day events, each visible to the whole household or to picked people (so a surprise party stays a surprise).
-- **Household**: owner, adult and child roles, and pets as members. Invite people by email or link, see who hasn't joined yet, and take an invite back. Only the owner changes household settings and removes members.
+- **Household**: owner, adult and child roles, and pets as members. Each person belongs to one household. Invite people by email or link, see who hasn't joined yet, and take an invite back. Only the owner changes household settings and removes members.
 
 ### Getting started
 

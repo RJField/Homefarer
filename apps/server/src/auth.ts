@@ -84,6 +84,25 @@ export async function maySignUp(email: string): Promise<boolean> {
   return invited !== undefined;
 }
 
+/**
+ * One person belongs to one household, for now: the app shows one family's
+ * lists, plan and chores, and many places read "the" household. So someone
+ * already in a household can't start another or accept an invite to one.
+ */
+export const ONE_HOUSEHOLD_MESSAGE =
+  "You're already in a household. The owner of that household has to remove you before you can join or start another.";
+
+async function inAHousehold(userId: string): Promise<boolean> {
+  const [row] = await db.select({ id: schema.member.id }).from(schema.member).where(eq(schema.member.userId, userId)).limit(1);
+  return row !== undefined;
+}
+
+function oneHousehold(userId: string): Promise<void> {
+  return inAHousehold(userId).then((already) => {
+    if (already) throw new APIError("FORBIDDEN", { message: ONE_HOUSEHOLD_MESSAGE });
+  });
+}
+
 const publicUrl = new URL(env.PUBLIC_URL);
 export const auth = betterAuth({
   baseURL: env.PUBLIC_URL,
@@ -132,6 +151,18 @@ export const auth = betterAuth({
       ac: householdAc,
       roles: householdRoles,
       creatorRole: "owner",
+      // One household per person (see ONE_HOUSEHOLD_MESSAGE).
+      organizationHooks: {
+        beforeCreateOrganization: async ({ user }) => {
+          await oneHousehold(user.id);
+        },
+        beforeAcceptInvitation: async ({ user }) => {
+          await oneHousehold(user.id);
+        },
+        beforeAddMember: async ({ member }) => {
+          await oneHousehold(member.userId);
+        },
+      },
       // Households are small; this is a sanity limit, not a product rule.
       membershipLimit: 20,
       invitationExpiresIn: 7 * 24 * 60 * 60,
