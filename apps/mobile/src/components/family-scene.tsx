@@ -29,10 +29,12 @@ export function FamilyScene({
   const cast = useMemo(() => householdCast(household.members, household.pets), [household.members, household.pets]);
   const castKey = JSON.stringify(cast);
   const tint = useMemo(() => sceneTint(theme), [theme]);
+  // A household bigger than the scene takes turns: who's in it changes each day.
+  const today = localDay(new Date());
   const art = useMemo(
-    () => (width > 0 ? familySceneArt({ width, height, cast, seed: household.id, tint }) : null),
+    () => (width > 0 ? familySceneArt({ width, height, cast, seed: household.id, tint, rotation: today }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [width, height, castKey, household.id, tint],
+    [width, height, castKey, household.id, tint, today],
   );
 
   function onLayout(e: LayoutChangeEvent) {
@@ -69,7 +71,7 @@ export function FamilyScene({
 /**
  * The scene's colors from the theme, so it sits on the page like any other
  * card in light and dark mode: the card color for the band, a faint wash of
- * the theme's secondary color for the sprinkled hearts, the selected color
+ * the theme's secondary color for the sprinkled sparkles, the selected color
  * for the ground, and a soft outline round everyone so dark hair and fur
  * stay visible in dark mode (and white fur in light mode).
  */
@@ -81,6 +83,11 @@ export function sceneTint(theme: Palette): RecipeTint {
     ground: theme.backgroundSelected,
     outline: mix(theme.backgroundElement, theme.text, 0.22),
   };
+}
+
+/** The device's local date, as YYYY-MM-DD. */
+function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** `a` with `amount` (0 to 1) of `b` mixed in. Both are #RRGGBB. */
