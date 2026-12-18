@@ -11,6 +11,7 @@ import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { itemShare, member, recipe, recipeIngredient, shoppingList } from "../db/schema";
 import { conflictsAmong, loadNeeds } from "../dietary";
+import { asUser } from "../db/request";
 import { notify } from "../live";
 import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
@@ -223,7 +224,7 @@ export const recipes = new Hono<AppEnv>()
     }
     const ruled = recipeFromHtml(page.text, page.url);
     const text = ruled ? draftToText(ruled) : pageText(page.text);
-    const result = await withAi(await aiForViewer(c.var.db, c.var.viewer), ruled, text, page.url, ruled?.imageUrl ?? null);
+    const result = await withAi(await importAi(c.var.viewer), ruled, text, page.url, ruled?.imageUrl ?? null);
     if (!result) {
       return c.json({ error: "No recipe found on that page. Try the PDF import, or type it in." }, 422);
     }
@@ -250,7 +251,7 @@ export const recipes = new Hono<AppEnv>()
       return c.json({ error: "That PDF has no text to read. Scanned pages aren't supported yet." }, 422);
     }
     if (text.length > MAX_RECIPE_TEXT) return c.json({ error: "That PDF has too much text for one recipe" }, 413);
-    const result = await withAi(await aiForViewer(c.var.db, c.var.viewer), recipeFromText(text), text, null, null);
+    const result = await withAi(await importAi(c.var.viewer), recipeFromText(text), text, null, null);
     if (!result) {
       return c.json({ error: "No recipe found in that PDF. Try typing it in instead." }, 422);
     }
@@ -419,6 +420,14 @@ export const recipes = new Hono<AppEnv>()
     notify(await viewersOf(db, "shopping_list", list), { type: "list", id: list.id });
     return c.json({ added, merged });
   });
+
+/**
+ * The AI for an import. Imports run outside the request's transaction (see
+ * app.ts), so this reads the household's AI setting in a short one of its own.
+ */
+function importAi(viewer: AppEnv["Variables"]["viewer"]): Promise<Ai | null> {
+  return asUser(viewer.userId, (tx) => aiForViewer(tx, viewer));
+}
 
 type ImportResult = RecipeDraft & { importedWith: "ai" | "rules"; notice: string | null };
 
