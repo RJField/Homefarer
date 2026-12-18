@@ -8,6 +8,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="lists" options={{ title: 'Shopping lists' }} />
       <Tabs.Screen name="plan" options={{ title: 'Week plan' }} />
       <Tabs.Screen name="recipes" options={{ title: 'Recipes' }} />
+      <Tabs.Screen name="chores" options={{ title: 'Chores' }} />
       <Tabs.Screen name="chats" options={{ title: 'Chats' }} />
       <Tabs.Screen name="household" options={{ title: 'Household' }} />
     </Tabs>

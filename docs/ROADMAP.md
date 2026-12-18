@@ -2,6 +2,26 @@
 
 Ideas and planned work that aren't built yet. Each item says what it is, why, and roughly how it could work. Nothing here is a promise or a date.
 
+## Chores and maintenance
+
+### Choose how chores are assigned
+
+Today an adult picks who does each chore by hand. Let each household choose how chores get their person, per chore or for the whole household:
+
+- **By hand**, as now.
+- **Taking turns**: a rotation through picked people, moving on each time the chore comes up (or each week).
+- **Fair share**: the app spreads chores so everyone's load (counted in time or effort per chore) stays even, and kids can get only chores marked as fine for them.
+- **First come**: nobody is picked; whoever ticks it off first gets the credit.
+
+The server already answers with an assignee for each time a chore comes up, not only for the chore, so rotations can give each time its own person without changing the app's screens. Google Calendar would then get one event per time instead of one repeating event, for the next few weeks, topped up when the app is opened.
+
+### More from chores
+
+- Show "Done" in Google Calendar too, by changing that one time of the repeating event.
+- Reminders (notifications) when a chore is due or missed.
+- Chores that repeat "a while after it was last done" (change the filter 3 months after the last change), not only on fixed days.
+- A history per chore: who did it when, and the comments, for maintenance records such as the boiler or the car.
+
 ## AI
 
 ### Choose the AI model per kind of task

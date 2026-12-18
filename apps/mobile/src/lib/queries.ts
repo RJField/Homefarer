@@ -73,6 +73,11 @@ export const keys = {
   // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
   nuggets: (from: string) => ['plan', 'nuggets', from] as const,
   proposals: ['mealProposals'] as const,
+  chores: ['chores'] as const,
+  choreList: (today: string) => ['chores', 'all', today] as const,
+  chore: (id: string) => ['chores', 'one', id] as const,
+  choreDays: (from: string, to: string) => ['chores', 'days', from, to] as const,
+  choreDay: (id: string, day: string) => ['chores', 'day', id, day] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
@@ -108,6 +113,11 @@ export const useOwnEvents = (from: string, to: string, enabled: boolean) =>
   useQuery({ queryKey: keys.ownRange(from, to), queryFn: () => api.ownEvents(from, to), enabled, gcTime: 60_000 });
 /** Meal suggestions waiting for a decision. They change with the household chat, which refreshes them. */
 export const useOpenProposals = () => useQuery({ queryKey: keys.proposals, queryFn: api.openMealProposals });
+/** The household's chores, soonest first. */
+export const useChores = (today: string) => useQuery({ queryKey: keys.choreList(today), queryFn: () => api.chores(today) });
+/** Every time a chore comes up in the days, everyone's. */
+export const useChoreDays = (from: string, to: string) =>
+  useQuery({ queryKey: keys.choreDays(from, to), queryFn: () => api.choreDays(from, to) });
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
 export const useRecipe = (id: string | undefined) =>
   useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });

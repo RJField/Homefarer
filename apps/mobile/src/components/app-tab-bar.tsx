@@ -46,6 +46,12 @@ const TABS: Tab[] = [
     owns: (p) => under(p, '/recipes'),
   },
   {
+    href: '/chores',
+    label: 'Chores',
+    icon: { ios: 'sparkles', android: 'cleaning_services', web: 'cleaning_services' },
+    owns: (p) => under(p, '/chores'),
+  },
+  {
     href: '/chats',
     label: 'Chats',
     icon: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
@@ -57,10 +63,10 @@ const TABS: Tab[] = [
 export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
 
 // Household is a tab screen too, opened from your avatar on Home, but has no button here.
-const TAB_PATHS = new Set(['/', '/lists', '/plan', '/recipes', '/chats', '/household']);
+const TAB_PATHS = new Set(['/', '/lists', '/plan', '/recipes', '/chores', '/chats', '/household']);
 
 /**
- * The app's main menu. It sits under every screen, not only the five tab
+ * The app's main menu. It sits under every screen, not only the six tab
  * screens, so it stays in place when a list, recipe or chat is open.
  * Household and your own settings open from your avatar on Home.
  */

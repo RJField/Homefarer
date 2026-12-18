@@ -84,6 +84,8 @@ function Root() {
             <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
+            <Stack.Screen name="chores/edit" options={{ title: 'Chore' }} />
+            <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />
             <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
             <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
             <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
