@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
 import { inviteIdInPath, passwordStrength, ROLE_NAME } from '@/lib/onboarding';
@@ -41,6 +42,32 @@ export default function SignInScreen() {
   // A new server, or a fresh invite, most likely means a new account.
   const mode = picked ?? (firstAccount || invite.data?.status === 'pending' ? 'sign-up' : 'sign-in');
 
+  const theme = useTheme();
+  // The quicker ways in sit on the card as outlined buttons, so they read as buttons and not as text.
+  const outlined = { borderWidth: 1, borderColor: theme.border };
+  const others = options.data;
+  const passkeyOffered = Boolean(others?.passkey) && passkeysSupported();
+
+  // Where a passkey is saved for this site, the browser offers it right in the email field's suggestions (conditional
+  // UI), so signing in is one tap. Waits quietly in the background until picked; the button below does the same.
+  useEffect(() => {
+    if (mode !== 'sign-in' || !passkeyOffered) return;
+    const pkc = globalThis.PublicKeyCredential as unknown as { isConditionalMediationAvailable?: () => Promise<boolean> };
+    if (!pkc.isConditionalMediationAvailable) return;
+    let live = true;
+    pkc
+      .isConditionalMediationAvailable()
+      .then(async (ok) => {
+        if (!ok || !live) return;
+        const result = await authClient.signIn.passkey({ autoFill: true });
+        if (live && result && !result.error) queryClient.clear();
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [mode, passkeyOffered, queryClient]);
+
   // Once signed in, go back to where the person was headed. Only in-app paths, never a full address. Someone who just
   // made an account goes to the welcome flow, unless they came to accept an invite.
   if (session.data) return <Redirect href={(signedUp && target === '/' ? '/welcome' : target) as never} />;
@@ -59,13 +86,18 @@ export default function SignInScreen() {
 
   async function withProvider(provider: 'google' | 'apple') {
     setError(null);
-    // Goes to Google or Apple and comes back signed in.
-    const result = await authClient.signIn.social({ provider, callbackURL: target });
+    // Goes to Google or Apple and comes back signed in. A brand-new account goes on to the welcome flow, unless it
+    // came to accept an invite.
+    const result = await authClient.signIn.social({
+      provider,
+      callbackURL: target,
+      newUserCallbackURL: target === '/' ? '/welcome' : target,
+    });
     if (result?.error) setError(result.error.message ?? 'Something went wrong');
   }
 
-  const others = options.data;
-  const showPasskey = mode === 'sign-in' && others?.passkey && passkeysSupported();
+  const showPasskey = mode === 'sign-in' && passkeyOffered;
+  const quickWays = showPasskey || others?.apple || others?.google;
 
   async function sendReset() {
     setBusy(true);
@@ -168,6 +200,27 @@ export default function SignInScreen() {
       ) : null}
       <Card>
         <ThemedText type="smallBold">{mode === 'sign-in' ? 'Sign in' : 'Create your account'}</ThemedText>
+        {quickWays ? (
+          <>
+            {showPasskey ? <Button kind="secondary" title="Sign in with a passkey" onPress={withPasskey} busy={busy} style={outlined} /> : null}
+            {others?.apple ? <Button kind="secondary" title="Continue with Apple" onPress={() => withProvider('apple')} style={outlined} /> : null}
+            {others?.google ? <Button kind="secondary" title="Continue with Google" onPress={() => withProvider('google')} style={outlined} /> : null}
+            {mode === 'sign-up' && (others?.apple || others?.google) ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {inviteOnly && !firstAccount
+                  ? 'Google and Apple use the email address on that account, so pick the one your invite went to.'
+                  : 'Google and Apple use the email address on that account. No password needed.'}
+              </ThemedText>
+            ) : null}
+            <View style={styles.divider} accessibilityRole="text">
+              <View style={[styles.line, { backgroundColor: theme.border }]} />
+              <ThemedText type="small" themeColor="textSecondary">
+                or with your email
+              </ThemedText>
+              <View style={[styles.line, { backgroundColor: theme.border }]} />
+            </View>
+          </>
+        ) : null}
         {mode === 'sign-up' && (
           <TextField label="Name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
         )}
@@ -176,7 +229,8 @@ export default function SignInScreen() {
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
-          autoComplete="email"
+          // On the web, "webauthn" lets the browser offer saved passkeys in this field's suggestions.
+          autoComplete={(Platform.OS === 'web' && mode === 'sign-in' && passkeyOffered ? 'username webauthn' : 'email') as 'email'}
           keyboardType="email-address"
           textContentType="emailAddress"
         />
@@ -234,14 +288,6 @@ export default function SignInScreen() {
           </ThemedText>
         )}
       </Card>
-      {showPasskey || others?.apple || others?.google ? (
-        <Card>
-          <ThemedText type="smallBold">Or</ThemedText>
-          {showPasskey ? <Button kind="secondary" title="Sign in with a passkey" onPress={withPasskey} busy={busy} /> : null}
-          {others?.apple ? <Button kind="secondary" title="Continue with Apple" onPress={() => withProvider('apple')} /> : null}
-          {others?.google ? <Button kind="secondary" title="Continue with Google" onPress={() => withProvider('google')} /> : null}
-        </Card>
-      ) : null}
     </Screen>
   );
 }
@@ -250,4 +296,6 @@ const styles = StyleSheet.create({
   hero: { gap: Spacing.two, paddingVertical: Spacing.four },
   passwordRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginVertical: Spacing.one },
+  line: { flex: 1, height: StyleSheet.hairlineWidth },
 });

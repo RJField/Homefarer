@@ -10,7 +10,7 @@ import { CalendarCard } from '@/components/calendar-card';
 import { dietarySummary } from '@/components/dietary';
 import { InviteCard } from '@/components/invite-card';
 import { NotificationsCard } from '@/components/notifications-card';
-import { PasskeysCard } from '@/components/passkeys-card';
+import { SignInMethodsCard } from '@/components/sign-in-methods-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -57,7 +57,7 @@ function HouseholdDetail() {
       {/* Whoever runs the server can set up Google; only the owner needs to hear that it isn't. */}
       {me.data ? <CalendarCard showUnavailable={!household || household.role === 'owner'} /> : null}
       {me.data ? <NotificationsCard /> : null}
-      {me.data ? <PasskeysCard /> : null}
+      {me.data ? <SignInMethodsCard returnTo="/household" /> : null}
       <AppearanceCard />
       {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
     </Screen>

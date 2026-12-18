@@ -14,14 +14,14 @@ import { InviteCard } from '@/components/invite-card';
 import { MealChoresSettingCard } from '@/components/meal-chores';
 import { MealTimesCard } from '@/components/meal-times-card';
 import { NotificationsCard } from '@/components/notifications-card';
-import { PasskeysCard } from '@/components/passkeys-card';
+import { SignInMethodsCard } from '@/components/sign-in-methods-card';
 import { PlanCycleCard } from '@/components/plan-cycle-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type Household, type Me } from '@/lib/api';
-import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
+import { authClient, signInOptions } from '@/lib/auth';
 import {
   householdSlug, inviteIdFrom, ROLE_NAME, STEP_TITLE, stepFrom, suggestedHouseholdName, welcomeSteps, type WelcomeStep,
 } from '@/lib/onboarding';
@@ -186,6 +186,7 @@ function YouStep({ me }: { me: Me }) {
         </ThemedText>
         <Button kind="secondary" title={dietary ? 'Change dietary needs' : 'Add dietary needs'} onPress={() => router.push('/dietary')} />
       </Card>
+      <SignInMethodsCard returnTo="/welcome?step=you" />
     </>
   );
 }
@@ -415,17 +416,16 @@ function PeopleStep({ household }: { household: Household }) {
   );
 }
 
-/** What belongs to this phone or browser: its look, notifications, a passkey, and your calendar. */
+/** What belongs to this phone or browser: its look, notifications, and your calendar. */
 function DeviceStep({ isOwner }: { isOwner: boolean }) {
   return (
     <>
       <Intro title="This device">
-        These belong to you and this {Platform.OS === 'web' ? 'browser' : 'phone'}, not the household. Pick what suits you;
+        These belong to this {Platform.OS === 'web' ? 'browser' : 'phone'}, not the household. Pick what suits you;
         they&apos;re all on the Household page later.
       </Intro>
       <AppearanceCard />
       <NotificationsCard />
-      {passkeysSupported() ? <PasskeysCard /> : null}
       <CalendarCard showUnavailable={isOwner} />
     </>
   );

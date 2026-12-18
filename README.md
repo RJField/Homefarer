@@ -53,8 +53,9 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 ### Getting started
 
+- **Signing in** offers a passkey, Apple and Google first (whichever the server has), then email and password. On the web a saved passkey also shows up in the email field's suggestions.
 - **Sign-up** knows where you came from. On a new server it says you're the first account. From an invite link it shows whose household it is, who invited you and the address it went to (masked, such as `s•••@example.com`), before you have an account.
-- **Welcome**: a short setup after sign-up, one step at a time: you (name, avatar, dietary needs), your household (start one, join from a pasted invite link, or join an invite waiting for your Google or Apple address), then for a new household's owner how it eats (meals, planning cycle, meal chores, AI) and who lives there (invites and pets, with the family scene filling up), and last this device (theme, notifications, passkey, calendar). Only the household is needed; everything else can be skipped and changed later.
+- **Welcome**: a short setup after sign-up, one step at a time: you (name, avatar, dietary needs, and how you sign in: password, Google, Apple and passkeys in one place), your household (start one, join from a pasted invite link, or join an invite waiting for your Google or Apple address), then for a new household's owner how it eats (meals, planning cycle, meal chores, AI) and who lives there (invites and pets, with the family scene filling up), and last this device (theme, notifications, calendar). Only the household is needed; everything else can be skipped and changed later.
 - **Appearance**: four themes, each in light and dark. **Field** (moss, ochre and bark on khaki), **Ink & Clay** (navy ink on stone, with terracotta), **Workshop** (rust, olive and charcoal) and **Lantern** (warm lamplight on deep indigo). The choice is per device, and light or dark follows the device unless you pick one.
 
 ## Privacy and security
