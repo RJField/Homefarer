@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AvatarView, personKind } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
-import { Card } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChoreDay, type Household } from '@/lib/api';
@@ -23,6 +23,7 @@ export function ChoreRow({
   showDay,
   showWho,
   missedBefore = 0,
+  offerTake,
 }: {
   item: ChoreDay;
   household: Household | undefined;
@@ -30,6 +31,8 @@ export function ChoreRow({
   showWho?: boolean;
   /** For a missed chore: how many earlier times were missed too. */
   missedBefore?: number;
+  /** Show "I'll do it" when nobody does it yet. */
+  offerTake?: boolean;
 }) {
   const theme = useTheme();
   const qc = useQueryClient();
@@ -37,6 +40,11 @@ export function ChoreRow({
   const toggle = useMutation({
     mutationFn: () => api.setChoreStatus(item.choreId, item.day, done ? 'open' : 'done'),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.chores }),
+  });
+  // "I'll do it" for a chore nobody has, such as cooking a planned meal.
+  const take = useMutation({
+    mutationFn: () => api.takeChore(item.choreId),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: keys.chores }), qc.invalidateQueries({ queryKey: keys.plan })]),
   });
   const person = household?.members.find((m) => m.userId === item.assigneeId);
   const pet = household?.pets.find((p) => p.id === item.petId);
@@ -80,6 +88,9 @@ export function ChoreRow({
           </View>
           {showWho && person ? (
             <AvatarView avatar={person.avatar} fallbackKind={personKind(person.role)} seed={person.userId} size={32} />
+          ) : null}
+          {offerTake && item.assigneeId === null && item.status !== 'done' ? (
+            <Button kind="secondary" title="I'll do it" onPress={() => take.mutate()} busy={take.isPending} />
           ) : null}
           {item.status === 'started' || item.status === 'skipped' ? (
             <ThemedText type="small" style={[styles.status, { color: theme.secondary, borderColor: theme.border }]}>

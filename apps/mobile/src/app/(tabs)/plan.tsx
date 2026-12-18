@@ -4,13 +4,14 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
+import { mealChoresLabel } from '@/components/meal-chores';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { type FamilyEvent, type Meal, type OwnEvent } from '@/lib/api';
 import { addDays, eventTimeLabel, fromDay, longDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { useCalendarStatus, useEvents, useMealPlan, useMealTimes, useOwnEvents } from '@/lib/queries';
+import { useCalendarStatus, useEvents, useMe, useMealPlan, useMealTimes, useOwnEvents } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function PlanScreen() {
@@ -174,6 +175,8 @@ function OwnRow({ event }: { event: OwnEvent }) {
 
 /** A planned meal. Tapping it opens the meal, the same way an event opens. */
 function MealRow({ meal }: { meal: Meal }) {
+  const me = useMe();
+  const chores = mealChoresLabel(meal, me.data?.households[0], me.data?.user.id);
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/plan/meal', params: { id: meal.id, day: meal.day } })}
@@ -190,6 +193,11 @@ function MealRow({ meal }: { meal: Meal }) {
           {meal.listedAt ? ' · on the grocery list' : ''}
           {meal.shared ? '' : ' · only you'}
         </ThemedText>
+        {chores ? (
+          <ThemedText type="small" themeColor={meal.cook?.assigneeId === null || meal.cleanUp?.assigneeId === null ? 'secondary' : 'textSecondary'}>
+            {chores}
+          </ThemedText>
+        ) : null}
         <ConflictNotes conflicts={meal.conflicts ?? []} />
       </View>
       <ThemedText themeColor="textSecondary">›</ThemedText>

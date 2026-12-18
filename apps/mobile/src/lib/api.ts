@@ -3,6 +3,8 @@ import type {
   ChoreRepeat,
   ChoreStatus,
   CreateChore,
+  MealChoreRole,
+  MealChoreSettings,
   UpdateChore,
   MealTimes,
   CreateListItem,
@@ -199,6 +201,16 @@ export interface Meal {
   ownerId: string;
   /** Whose dietary needs the meal clashes with: everyone it's planned for. */
   conflicts: PersonConflict[];
+  /** Who cooks it: the meal's cooking chore. Null when the household doesn't make one (or an older server). */
+  cook?: MealChoreSlot | null;
+  /** Who cleans up after, when the household wants that as a chore too. */
+  cleanUp?: MealChoreSlot | null;
+}
+
+/** A meal's chore slot: the chore behind it, and who does it (null: nobody yet). */
+export interface MealChoreSlot {
+  choreId: string;
+  assigneeId: string | null;
 }
 
 /** Three short notes about the next 7 days of meals, for Home. */
@@ -324,6 +336,8 @@ export interface Household {
   aiEnabled: boolean;
   /** Which meals the household plans: days of the week and breakfast, lunch, dinner. */
   mealTimes: MealTimes;
+  /** Whether planned meals need a cook, and someone to clean up after. */
+  mealChores?: MealChoreSettings;
 }
 
 export interface Me {
@@ -430,6 +444,9 @@ export interface Chore {
   repeat: ChoreRepeat | null;
   assigneeId: string | null;
   petId: string | null;
+  /** For a meal's cooking or clean-up slot: the meal. */
+  mealId: string | null;
+  mealRole: MealChoreRole | null;
   /** The next time it comes up, today included; null once a one-off chore is past. */
   nextDay: string | null;
   /** The viewer can change it (the owner and adults). */
@@ -443,6 +460,8 @@ export interface ChoreDay {
   title: string;
   time: string | null;
   petId: string | null;
+  mealId: string | null;
+  mealRole: MealChoreRole | null;
   assigneeId: string | null;
   status: ChoreStatus;
   statusBy: string | null;
@@ -609,6 +628,11 @@ export const api = {
   choreDays: (from: string, to: string) => request<ChoreDay[]>(`/api/chores/days?from=${from}&to=${to}`),
   createChore: (body: CreateChore) => request<Chore>('/api/chores', { method: 'POST', body }),
   updateChore: (id: string, body: UpdateChore) => request<Chore>(`/api/chores/${id}`, { method: 'PATCH', body }),
+  /** "I'll do it": take a chore nobody has yet. */
+  takeChore: (id: string) => request<Chore>(`/api/chores/${id}/take`, { method: 'POST' }),
+  letGoOfChore: (id: string) => request<Chore>(`/api/chores/${id}/let-go`, { method: 'POST' }),
+  setMealChores: (householdId: string, mealChores: MealChoreSettings) =>
+    request<{ mealChores: MealChoreSettings }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealChores } }),
   removeChore: (id: string) => request<void>(`/api/chores/${id}`, { method: 'DELETE' }),
   choreDay: (id: string, day: string) => request<ChoreDayDetail>(`/api/chores/${id}/days/${day}`),
   setChoreStatus: (id: string, day: string, status: ChoreStatus) =>

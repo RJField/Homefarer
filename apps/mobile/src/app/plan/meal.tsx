@@ -4,6 +4,7 @@ import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
+import { MealChoresCard } from '@/components/meal-chores';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -71,6 +72,8 @@ function MealDetail() {
           <Button title="Open recipe" onPress={() => {}} />
         </Link>
       ) : null}
+
+      <MealChoresCard meal={meal} />
 
       <Card>
         <ThemedText type="smallBold">Move it</ThemedText>

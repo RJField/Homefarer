@@ -35,7 +35,7 @@ describe("which meals a household plans", () => {
     // Out of order and with repeats, it's tidied.
     const res = await put(adult, { mealTimes: { days: [5, 4, 3, 2, 1, 1], slots: ["dinner"] } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ aiEnabled: true, mealTimes: workdayDinners });
+    expect(await res.json()).toEqual({ aiEnabled: true, mealTimes: workdayDinners, mealChores: { cook: true, cleanUp: false } });
 
     // Everyone in the household sees it; other households keep everything.
     expect((await me(kid)).households[0]!.mealTimes).toEqual(workdayDinners);

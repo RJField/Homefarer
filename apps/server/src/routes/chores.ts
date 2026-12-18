@@ -10,12 +10,13 @@ import {
   updateChoreSchema,
   type Role,
 } from "@homefarer/shared";
-import { and, asc, count, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import type { AppEnv } from "../app";
 import { choreChanged } from "../calendar/sync";
+import { ensureMealChores } from "../chores/meal-chores";
 import type { Db } from "../db";
 import { chore, choreComment, choreDay, householdPet, member } from "../db/schema";
 import { notify } from "../live";
@@ -82,6 +83,9 @@ function presentChore(viewer: Viewer, c: Chore, today: string) {
     repeat: c.repeat ?? null,
     assigneeId: c.assigneeId,
     petId: c.petId,
+    /** For a meal's chore slot: the meal, and whether it's cooking or cleaning up. */
+    mealId: c.mealId,
+    mealRole: c.mealRole,
     /** The next time it comes up, today included; null once a one-off chore is past. */
     nextDay: nextChoreDay(c, today),
     canManage: manages(viewer.memberships.get(c.householdId)),
@@ -120,6 +124,8 @@ async function daysOf(db: Db, viewer: Viewer, chores: Chore[], from: string, to:
         title: c.title,
         time: c.time,
         petId: c.petId,
+        mealId: c.mealId,
+        mealRole: c.mealRole,
         assigneeId: c.assigneeId,
         status: s?.status ?? "open",
         statusBy: s?.statusBy ?? null,
@@ -162,7 +168,12 @@ export const chores = new Hono<AppEnv>()
     const households = [...viewer.memberships.keys()];
     if (households.length === 0) return c.json([]);
     const today = daySchema.safeParse(c.req.query("today")).data ?? serverToday();
-    const rows = await db.select().from(chore).where(inArray(chore.householdId, households)).orderBy(asc(chore.title));
+    // A meal's cooking and clean-up slots come with the meal; they're on the plan and in /days, not here.
+    const rows = await db
+      .select()
+      .from(chore)
+      .where(and(inArray(chore.householdId, households), isNull(chore.mealId)))
+      .orderBy(asc(chore.title));
     const out = rows.map((r) => presentChore(viewer, r, today));
     // Soonest first; chores that never come up again go last.
     out.sort((a, b) => (a.nextDay ?? "9999").localeCompare(b.nextDay ?? "9999") || a.title.localeCompare(b.title));
@@ -176,6 +187,7 @@ export const chores = new Hono<AppEnv>()
     if (!range.success) return c.json({ error: "Give from and to as dates, at most 62 days apart" }, 400);
     const households = [...viewer.memberships.keys()];
     if (households.length === 0) return c.json([]);
+    for (const h of households) await ensureMealChores(h, range.data.from, range.data.to);
     const rows = await db
       .select()
       .from(chore)
@@ -218,6 +230,9 @@ export const chores = new Hono<AppEnv>()
     if (!manages(viewer.memberships.get(before.householdId))) return c.json({ error: "Only the owner or an adult can change chores" }, 403);
     const input = await parse(updateChoreSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
+    if (before.mealId && Object.keys(input).some((k) => k !== "assigneeId" && k !== "notes")) {
+      return c.json({ error: "This chore follows its meal: change the meal on the plan instead" }, 400);
+    }
     const problem = await checkPeople(db, before.householdId, input);
     if (problem) return c.json({ error: problem }, 400);
 
@@ -232,10 +247,41 @@ export const chores = new Hono<AppEnv>()
     const row = await loadChore(db, viewer, c.req.param("id"));
     if (!row) return c.json({ error: "Not found" }, 404);
     if (!manages(viewer.memberships.get(row.householdId))) return c.json({ error: "Only the owner or an adult can remove chores" }, 403);
+    if (row.mealId) return c.json({ error: "This chore goes with its meal. Turn meal chores off in household settings, or take the meal off the plan." }, 400);
     await db.delete(chore).where(eq(chore.id, row.id));
     await announce(db, row.householdId);
     choreChanged(row, { removed: true });
     return c.body(null, 204);
+  })
+
+  /** "I'll do it": anyone at home takes a chore nobody has yet. */
+  .post("/:id/take", async (c) => {
+    const { db, viewer } = c.var;
+    const before = await loadChore(db, viewer, c.req.param("id"));
+    if (!before) return c.json({ error: "Not found" }, 404);
+    if (before.assigneeId === viewer.userId) return c.json(presentChore(viewer, before, serverToday()));
+    if (before.assigneeId !== null) return c.json({ error: "Someone already does this one" }, 409);
+    const [row] = await db
+      .update(chore)
+      .set({ assigneeId: viewer.userId })
+      .where(and(eq(chore.id, before.id), isNull(chore.assigneeId)))
+      .returning();
+    if (!row) return c.json({ error: "Someone already does this one" }, 409);
+    await announce(db, row.householdId);
+    choreChanged(row, { before });
+    return c.json(presentChore(viewer, row, serverToday()));
+  })
+
+  /** Lets go of a chore that's yours, so someone else can take it. */
+  .post("/:id/let-go", async (c) => {
+    const { db, viewer } = c.var;
+    const before = await loadChore(db, viewer, c.req.param("id"));
+    if (!before) return c.json({ error: "Not found" }, 404);
+    if (before.assigneeId !== viewer.userId) return c.json({ error: "It isn't yours" }, 409);
+    const [row] = await db.update(chore).set({ assigneeId: null }).where(eq(chore.id, before.id)).returning();
+    await announce(db, row!.householdId);
+    choreChanged(row!, { before });
+    return c.json(presentChore(viewer, row!, serverToday()));
   })
 
   /** One time a chore comes up, with its comments. */

@@ -8,6 +8,7 @@ import { calendarLink, chore, householdEvent, householdPet, mealPlanEntry, recip
 import { env } from "../env";
 import { afterCommit, systemDb } from "../db/request";
 import { googleCalendar, type CalendarEvent } from "./google";
+import { mealChoresChanged } from "../chores/meal-chores";
 
 type Meal = typeof mealPlanEntry.$inferSelect;
 type FamilyEvent = typeof householdEvent.$inferSelect;
@@ -182,8 +183,8 @@ export async function calendarIdle(): Promise<void> {
   while (pending.size > 0) await Promise.all([...pending]);
 }
 
-/** Starts calendar work once the request's changes are saved, as the server (see db/request.ts). */
-function background(work: (db: Db) => Promise<void>) {
+/** Starts calendar (and other follow-up) work once the request's changes are saved, as the server (see db/request.ts). */
+export function background(work: (db: Db) => Promise<void>) {
   afterCommit(() => {
     const p = work(systemDb)
       .catch((e) => console.error("Calendar sync failed:", e))
@@ -198,6 +199,8 @@ function background(work: (db: Db) => Promise<void>) {
  * Runs in the background: a slow or failing Google never holds up the app.
  */
 export function mealChanged(meal: Meal, opts: { removed?: boolean; before?: Meal } = {}): void {
+  // Its cooking and clean-up chores follow it (see chores/meal-chores.ts).
+  background(() => mealChoresChanged(meal, opts));
   background(async (db) => {
       const now = opts.removed ? [] : await viewersOf(db, "meal_plan", meal);
       const was = opts.before || opts.removed ? await viewersOf(db, "meal_plan", opts.before ?? meal) : [];

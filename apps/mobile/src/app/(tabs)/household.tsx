@@ -20,6 +20,7 @@ import { turnOffPush } from '@/lib/push';
 import { WordsCard } from '@/components/words-card';
 import { AiCard } from '@/components/ai-card';
 import { MealTimesCard } from '@/components/meal-times-card';
+import { MealChoresSettingCard } from '@/components/meal-chores';
 import { serverUrl } from '@/lib/server';
 import { RequireSession } from '@/lib/session';
 
@@ -44,6 +45,7 @@ function HouseholdDetail() {
       {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
       {household && household.role !== 'child' ? <Invite household={household} /> : null}
       {household ? <MealTimesCard household={household} /> : null}
+      {household ? <MealChoresSettingCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} /> : null}
       {household ? <WordsCard /> : null}
       {/* Below here is about you and this device, not the household. */}

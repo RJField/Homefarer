@@ -225,6 +225,14 @@ async function main() {
   const direct = await call<{ id: string }>("robin", "POST", "/api/chats", { memberIds: [ids.get("sam")!] });
   await say("robin", direct.id, "Shall we start planning Alex's party? I put a reminder in the calendar, just for us.");
 
+  // Who cooks: Sam takes Friday's dinner, Robin gives Alex the pancakes. The rest still need someone.
+  const planned = await call<{ id: string; day: string; slot: string; cook: { choreId: string } | null }[]>("robin", "GET", `/api/meal-plan?from=${day(0)}&to=${day(6)}`);
+  const cookOf = (d: number, slot: string) => planned.find((m) => m.day === day(d) && m.slot === slot)?.cook?.choreId;
+  const friday = cookOf(4, "dinner");
+  if (friday) await call("sam", "POST", `/api/chores/${friday}/take`);
+  const pancakesCook = cookOf(5, "breakfast");
+  if (pancakesCook) await call("robin", "PATCH", `/api/chores/${pancakesCook}`, { assigneeId: id("alex") });
+
   console.log("Demo household ready.");
   printAccounts();
 }

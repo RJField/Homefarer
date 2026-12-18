@@ -204,3 +204,34 @@ export function choreRecurrence(c: { startDay: string; repeat: ChoreRepeat | nul
   const candidates = Array.from({ length: date - 27 }, (_, i) => 28 + i).join(",");
   return `RRULE:FREQ=MONTHLY${interval};BYMONTHDAY=${candidates};BYSETPOS=-1`;
 }
+
+// ---- Cooking as a chore -----------------------------------------------------------------
+
+/**
+ * Each meal on the household's plan comes with chore slots: someone to cook
+ * it and, when the household wants, someone to clean up after. They are
+ * ordinary one-off chores linked to the meal, made and kept in step by the
+ * app, so they show on the Chores tab, take a status and comments, and go
+ * into the person's Google calendar.
+ */
+export const MEAL_CHORE_ROLES = ["cook", "clean_up"] as const;
+export type MealChoreRole = (typeof MEAL_CHORE_ROLES)[number];
+
+export interface MealChoreSettings {
+  /** Every household meal needs a cook. */
+  cook: boolean;
+  /** Every household meal also needs someone to clean up after. */
+  cleanUp: boolean;
+}
+
+/** Until an adult changes it: cooking is a chore, cleaning up isn't a separate one. */
+export const DEFAULT_MEAL_CHORES: MealChoreSettings = { cook: true, cleanUp: false };
+
+export const mealChoreSettingsSchema = z.object({ cook: z.boolean(), cleanUp: z.boolean() });
+
+const SLOT_WORD = { breakfast: "breakfast", lunch: "lunch", dinner: "dinner" } as const;
+
+/** "Cook dinner: Tacos", "Clean up after dinner: Tacos". */
+export function mealChoreTitle(role: MealChoreRole, slot: keyof typeof SLOT_WORD, mealTitle: string): string {
+  return role === "cook" ? `Cook ${SLOT_WORD[slot]}: ${mealTitle}` : `Clean up after ${SLOT_WORD[slot]}: ${mealTitle}`;
+}

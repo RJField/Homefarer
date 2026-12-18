@@ -58,6 +58,13 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
       refresh(next);
     },
   });
+  const take = useMutation({
+    mutationFn: () => (item.assigneeId === me.data?.user.id ? api.letGoOfChore(item.choreId) : api.takeChore(item.choreId)),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: keys.choreDay(item.choreId, item.day) });
+      await Promise.all([qc.invalidateQueries({ queryKey: keys.chores }), qc.invalidateQueries({ queryKey: keys.plan })]);
+    },
+  });
   const remove = useMutation({ mutationFn: (commentId: string) => api.removeChoreComment(item.choreId, item.day, commentId), onSuccess: () => refresh() });
 
   return (
@@ -69,7 +76,8 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
             <ThemedText type="smallBold">{pet ? `${item.title} · for ${pet.name}` : item.title}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {longDay(item.day)}
-              {item.time ? ` at ${item.time}` : ''} · {choreRepeatLabel(item)}
+              {item.time ? ` at ${item.time}` : ''}
+              {item.mealId ? ' · goes with the meal plan' : ` · ${choreRepeatLabel(item)}`}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {person ? `${person.userId === me.data?.user.id ? 'You do' : `${person.name} does`} this one` : 'Nobody picked yet: anyone can do it'}
@@ -78,6 +86,18 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
           {person ? <AvatarView avatar={person.avatar} fallbackKind={personKind(person.role)} seed={person.userId} size={48} /> : null}
         </View>
         {item.notes ? <ThemedText type="small">{item.notes}</ThemedText> : null}
+        {item.assigneeId === null || item.assigneeId === me.data?.user.id ? (
+          <Button
+            kind={item.assigneeId === null ? 'primary' : 'secondary'}
+            title={item.assigneeId === null ? "I'll do it" : 'Let go, someone else can take it'}
+            onPress={() => take.mutate()}
+            busy={take.isPending}
+          />
+        ) : null}
+        {item.mealId ? (
+          <Button kind="secondary" title="Open the meal" onPress={() => router.push({ pathname: '/plan/meal', params: { id: item.mealId!, day: item.day } })} />
+        ) : null}
+        <ErrorText error={take.error} />
       </Card>
 
       <Card>
@@ -134,7 +154,7 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
         <Button kind="secondary" title="Post comment" onPress={() => add.mutate()} busy={add.isPending} disabled={!comment.trim()} />
       </Card>
 
-      {canManage ? (
+      {canManage && !item.mealId ? (
         <Button kind="secondary" title="Change this chore" onPress={() => router.push({ pathname: '/chores/edit', params: { id: item.choreId } })} />
       ) : null}
     </Screen>

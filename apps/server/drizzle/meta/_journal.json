@@ -232,6 +232,20 @@
       "when": 1797556419690,
       "tag": "0032_chores_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797557985804,
+      "tag": "0033_meal_chores",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797557986472,
+      "tag": "0034_meal_chores_rls",
+      "breakpoints": true
     }
   ]
 }

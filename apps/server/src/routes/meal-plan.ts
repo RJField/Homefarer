@@ -8,7 +8,8 @@ import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
-import { mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
+import { chore, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
+import { ensureMealChores } from "../chores/meal-chores";
 import { addIngredientsToList, type IngredientBatch } from "../lists/add-ingredients";
 import { addMealToList, removeMealFromList } from "../lists/meal-groceries";
 import { notify } from "../live";
@@ -55,6 +56,18 @@ async function present(db: Db, viewer: AppEnv["Variables"]["viewer"], entries: E
         ).map((r) => r.id),
   );
   const conflicts = await mealConflicts(db, entries);
+  // Who cooks and who cleans up: the meal's chore slots.
+  const slots =
+    entries.length === 0
+      ? []
+      : await db
+          .select({ id: chore.id, mealId: chore.mealId, mealRole: chore.mealRole, assigneeId: chore.assigneeId })
+          .from(chore)
+          .where(inArray(chore.mealId, entries.map((e) => e.id)));
+  const slot = (mealId: string, role: string) => {
+    const s = slots.find((x) => x.mealId === mealId && x.mealRole === role);
+    return s ? { choreId: s.id, assigneeId: s.assigneeId } : null;
+  };
   return entries.map((e) => ({
     id: e.id,
     day: e.day,
@@ -67,6 +80,8 @@ async function present(db: Db, viewer: AppEnv["Variables"]["viewer"], entries: E
     listId: e.listId,
     ownerId: e.ownerId,
     conflicts: conflicts.get(e.id) ?? [],
+    cook: slot(e.id, "cook"),
+    cleanUp: slot(e.id, "clean_up"),
   }));
 }
 
@@ -111,6 +126,7 @@ export const mealPlan = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const range = mealPlanRangeSchema.safeParse({ from: c.req.query("from"), to: c.req.query("to") });
     if (!range.success) return c.json({ error: "Give from and to as dates, at most 62 days apart" }, 400);
+    for (const h of viewer.memberships.keys()) await ensureMealChores(h, range.data.from, range.data.to);
     const rows = await db
       .select()
       .from(mealPlanEntry)

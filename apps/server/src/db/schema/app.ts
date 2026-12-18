@@ -2,7 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, ChoreRepeat, DietaryNeeds, MealTimes } from "@homefarer/shared";
+import type { Avatar, ChoreRepeat, DietaryNeeds, MealChoreRole, MealChoreSettings, MealTimes } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -535,6 +535,8 @@ export const householdSetting = pgTable("household_setting", {
   aiEnabled: boolean("ai_enabled").notNull().default(true),
   /** Which meals the household plans: days of the week and breakfast, lunch, dinner. Null is everything. */
   mealTimes: jsonb("meal_times").$type<MealTimes>(),
+  /** Whether planned meals need a cook, and someone to clean up after. Null is the default. */
+  mealChores: jsonb("meal_chores").$type<MealChoreSettings>(),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -565,9 +567,20 @@ export const chore = pgTable(
     /** A pet the chore is for. */
     petId: uuid("pet_id").references(() => householdPet.id, { onDelete: "set null" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    /**
+     * For a meal's chore slot (cooking it, cleaning up after): the meal on the
+     * plan. The app makes and removes these with the meal, so there's no
+     * foreign key: when a meal goes, its chores are taken out of calendars first.
+     */
+    mealId: uuid("meal_id"),
+    mealRole: text("meal_role").$type<MealChoreRole>(),
     ...timestamps,
   },
-  (t) => [index("chore_household_idx").on(t.householdId), index("chore_assignee_idx").on(t.assigneeId)],
+  (t) => [
+    index("chore_household_idx").on(t.householdId),
+    index("chore_assignee_idx").on(t.assigneeId),
+    uniqueIndex("chore_meal_role_idx").on(t.mealId, t.mealRole),
+  ],
 );
 
 /**
