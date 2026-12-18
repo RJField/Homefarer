@@ -12,10 +12,10 @@ import { keys, useIngredientCategories, useIsOnline } from '@/lib/queries';
 /**
  * The household's staples: things it always keeps at home. Planned meals
  * leave them off the grocery list, and the weekly check-in asks whether the
- * ones that week's recipes use are stocked. Anyone in the household can
- * change them.
+ * ones that week's recipes use are stocked. The owner changes them; everyone
+ * else sees them.
  */
-export function StaplesCard() {
+export function StaplesCard({ canChange }: { canChange: boolean }) {
   const categories = useIngredientCategories();
   const online = useIsOnline();
   const qc = useQueryClient();
@@ -49,7 +49,14 @@ export function StaplesCard() {
         Things you always keep at home. Planned meals leave them off the grocery list, and the weekly check-in asks
         whether the ones that week&apos;s recipes use are stocked.
       </ThemedText>
-      {staples.length > 0 ? (
+      {staples.length > 0 && !canChange ? (
+        <View style={styles.chips}>
+          {staples.map((s) => (
+            <Chip key={s.key} role="text" selected label={s.name} />
+          ))}
+        </View>
+      ) : null}
+      {staples.length > 0 && canChange ? (
         <View style={styles.chips}>
           {staples.map((s) => (
             <Chip
@@ -63,7 +70,12 @@ export function StaplesCard() {
           ))}
         </View>
       ) : null}
-      {ideas.length > 0 && categories.isSuccess ? (
+      {!canChange ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {staples.length ? '' : 'None yet. '}The household owner can change these.
+        </ThemedText>
+      ) : null}
+      {canChange && ideas.length > 0 && categories.isSuccess ? (
         <>
           <ThemedText type="small" themeColor="textSecondary">
             {staples.length ? 'More ideas:' : 'Tap to add:'}
@@ -82,12 +94,19 @@ export function StaplesCard() {
           </View>
         </>
       ) : null}
-      <View style={styles.row}>
-        <View style={styles.field}>
-          <TextField placeholder="e.g. cumin, rice vinegar" value={text} onChangeText={setText} onSubmitEditing={add} />
+      {canChange ? (
+        <View style={styles.row}>
+          <View style={styles.field}>
+            <TextField
+              placeholder="e.g. cumin, rice vinegar"
+              value={text}
+              onChangeText={setText}
+              onSubmitEditing={add}
+            />
+          </View>
+          <Button title="Add" kind="secondary" onPress={add} disabled={!text.trim() || !online} />
         </View>
-        <Button title="Add" kind="secondary" onPress={add} disabled={!text.trim() || !online} />
-      </View>
+      ) : null}
       <ErrorText error={error} />
     </Card>
   );

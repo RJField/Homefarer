@@ -347,7 +347,7 @@ export interface Household {
   role: Role;
   members: HouseholdMember[];
   pets: HouseholdPet[];
-  /** The household lets the app use AI (adults can turn it off). */
+  /** The household lets the app use AI (the owner can turn it off). */
   aiEnabled: boolean;
   /** With AI on, the Home assistant may look through the recipes each person can see. */
   aiRecipes: boolean;

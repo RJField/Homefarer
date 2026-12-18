@@ -233,25 +233,40 @@ export function Chip({
 }: {
   label: string;
   selected: boolean;
-  onPress: () => void;
-  /** "button" for a chip that does something, such as adding a suggested tag; "checkbox" for one of several that can be on. */
-  role?: 'radio' | 'button' | 'checkbox';
+  /** Left out only for a "text" chip, which just shows something. */
+  onPress?: () => void;
+  /**
+   * "button" for a chip that does something, such as adding a suggested tag; "checkbox" for one of several that can
+   * be on; "text" for one that only shows a value, such as a setting you can't change.
+   */
+  role?: 'radio' | 'button' | 'checkbox' | 'text';
   accessibilityLabel?: string;
 }) {
   const theme = useTheme();
+  const look = [
+    styles.chip,
+    { borderColor: selected ? theme.tint : theme.border, backgroundColor: selected ? theme.tint : 'transparent' },
+  ];
+  const text = (
+    <ThemedText type="small" style={{ color: selected ? theme.onTint : theme.text }}>
+      {label}
+    </ThemedText>
+  );
+  if (role === 'text') {
+    return (
+      <View accessibilityLabel={accessibilityLabel} style={look}>
+        {text}
+      </View>
+    );
+  }
   return (
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={role === 'radio' ? { selected } : role === 'checkbox' ? { checked: selected } : undefined}
       onPress={onPress}
-      style={[
-        styles.chip,
-        { borderColor: selected ? theme.tint : theme.border, backgroundColor: selected ? theme.tint : 'transparent' },
-      ]}>
-      <ThemedText type="small" style={{ color: selected ? theme.onTint : theme.text }}>
-        {label}
-      </ThemedText>
+      style={look}>
+      {text}
     </Pressable>
   );
 }

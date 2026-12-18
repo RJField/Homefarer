@@ -15,13 +15,13 @@ import { keys } from '@/lib/queries';
 /**
  * Which meals the household plans: on which days, and which of breakfast,
  * lunch and dinner. The plan, Home and the add-a-meal screens then only offer
- * those. Adults change it; kids see what's set. At least one day and one meal
+ * those. The owner changes it; everyone else sees what's set. At least one day and one meal
  * always stay on. Meals already planned outside the choice still show.
  */
 export function MealTimesCard({ household }: { household: Household }) {
   const qc = useQueryClient();
   const [error, setError] = useState<unknown>(null);
-  const canChange = household.role !== 'child';
+  const canChange = household.role === 'owner';
   const times = household.mealTimes;
 
   async function save(next: MealTimes) {
@@ -86,7 +86,7 @@ export function MealTimesCard({ household }: { household: Household }) {
         </>
       ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          An adult in the household can change this.
+          The household owner can change this.
         </ThemedText>
       )}
       <ErrorText error={error} />

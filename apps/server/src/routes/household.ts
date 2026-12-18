@@ -101,8 +101,9 @@ async function calendarItems(db: Db, householdId: string) {
 }
 
 /**
- * The household's people. The owner is the one family admin: only they can
- * remove someone. Adults can invite; children take part.
+ * The household's people. The owner is the one family admin: only they
+ * invite, add pets, remove someone and change household settings. Everyone
+ * else sees them.
  */
 export const household = new Hono<AppEnv>().delete("/:householdId/members/:userId", async (c) => {
   const { viewer } = c.var;
@@ -134,13 +135,13 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
   notify([...result.remaining, userId], { type: "household" });
   return c.body(null, 204);
 })
-  /** Household settings. The owner and adults change them; everyone sees them in /api/me. */
+  /** Household settings. Only the owner changes them; everyone sees them in /api/me. */
   .put("/:householdId/settings", async (c) => {
     const { db, viewer } = c.var;
     const householdId = c.req.param("householdId");
     const role = viewer.memberships.get(householdId);
     if (!role) return c.json({ error: "Not found" }, 404);
-    if (role === "child") return c.json({ error: "Only adults can change household settings" }, 403);
+    if (role !== "owner") return c.json({ error: "Only the household owner can change household settings" }, 403);
     const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Say whether AI is on, which meals to plan, or which meal chores to make" }, 400);
     const { aiEnabled, aiRecipes, mealTimes, mealChores } = input.data;

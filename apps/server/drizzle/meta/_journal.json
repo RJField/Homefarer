@@ -267,6 +267,13 @@
       "when": 1797574011529,
       "tag": "0037_ai_recipes",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797578511925,
+      "tag": "0038_owner_settings_rls",
+      "breakpoints": true
     }
   ]
 }

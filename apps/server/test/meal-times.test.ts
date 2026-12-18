@@ -22,18 +22,19 @@ const me = async (u: TestUser) => (await (await u.request("/api/me")).json()) as
 const put = (u: TestUser, body: unknown, id = home) => u.request(`/api/household/${id}/settings`, { method: "PUT", body });
 
 describe("which meals a household plans", () => {
-  it("is everything until an adult changes it, and only adults can", async () => {
+  it("is everything until the owner changes it, and only the owner can", async () => {
     expect((await me(kid)).households[0]!.mealTimes).toEqual({ days: [1, 2, 3, 4, 5, 6, 7], slots: ["breakfast", "lunch", "dinner"] });
 
     const workdayDinners = { days: [1, 2, 3, 4, 5], slots: ["dinner"] };
     expect((await put(kid, { mealTimes: workdayDinners })).status).toBe(403);
+    expect((await put(adult, { mealTimes: workdayDinners })).status).toBe(403);
     expect((await put(neighbour, { mealTimes: workdayDinners })).status).toBe(404);
-    expect((await put(adult, { mealTimes: { days: [], slots: ["dinner"] } })).status).toBe(400);
-    expect((await put(adult, { mealTimes: { days: [1], slots: [] } })).status).toBe(400);
-    expect((await put(adult, {})).status).toBe(400);
+    expect((await put(owner, { mealTimes: { days: [], slots: ["dinner"] } })).status).toBe(400);
+    expect((await put(owner, { mealTimes: { days: [1], slots: [] } })).status).toBe(400);
+    expect((await put(owner, {})).status).toBe(400);
 
     // Out of order and with repeats, it's tidied.
-    const res = await put(adult, { mealTimes: { days: [5, 4, 3, 2, 1, 1], slots: ["dinner"] } });
+    const res = await put(owner, { mealTimes: { days: [5, 4, 3, 2, 1, 1], slots: ["dinner"] } });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ aiEnabled: true, aiRecipes: true, mealTimes: workdayDinners, mealChores: { cook: true, cleanUp: false } });
 

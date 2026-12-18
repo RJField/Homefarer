@@ -110,8 +110,10 @@ describe("Home assistant and recipes", () => {
     expect(seen[1]).toMatch(/<recipes>\nref r1: Pancakes/);
   });
 
-  it("keeps recipes from the AI when the household turns that off", async () => {
-    expect((await sam.request(`/api/household/${householdId}/settings`, { method: "PUT", body: { aiRecipes: false } })).status).toBe(200);
+  it("keeps recipes from the AI when the owner turns that off", async () => {
+    // Only the owner switches it.
+    expect((await sam.request(`/api/household/${householdId}/settings`, { method: "PUT", body: { aiRecipes: false } })).status).toBe(403);
+    expect((await robin.request(`/api/household/${householdId}/settings`, { method: "PUT", body: { aiRecipes: false } })).status).toBe(200);
     const me = (await (await sam.request("/api/me")).json()) as { households: { aiRecipes: boolean }[] };
     expect(me.households[0]!.aiRecipes).toBe(false);
     const seen: string[] = [];
@@ -134,11 +136,15 @@ describe("hand-added items", () => {
 });
 
 describe("household words", () => {
-  it("are shared in the household and can be removed", async () => {
-    expect((await robin.request("/api/words", { method: "POST", body: { words: ["Pomelo", "kombucha", "pomelo"] } })).status).toBe(204);
-    expect(await (await sam.request("/api/words")).json()).toEqual(["kombucha", "pomelo"]);
+  it("are shared in the household, added by anyone, and removed by the owner", async () => {
+    expect((await robin.request("/api/words", { method: "POST", body: { words: ["Pomelo", "kombucha"] } })).status).toBe(204);
+    // Anyone keeps a spelling on a list, which adds the word.
+    expect((await sam.request("/api/words", { method: "POST", body: { words: ["pomelo", "yuzu"] } })).status).toBe(204);
+    expect(await (await sam.request("/api/words")).json()).toEqual(["kombucha", "pomelo", "yuzu"]);
     expect(await (await outsider.request("/api/words")).json()).toEqual([]);
-    await sam.request("/api/words/pomelo", { method: "DELETE" });
+    expect((await sam.request("/api/words/pomelo", { method: "DELETE" })).status).toBe(403);
+    await robin.request("/api/words/pomelo", { method: "DELETE" });
+    await robin.request("/api/words/yuzu", { method: "DELETE" });
     expect(await (await robin.request("/api/words")).json()).toEqual(["kombucha"]);
   });
 });
@@ -158,7 +164,7 @@ describe("AI settings", () => {
 });
 
 describe("household AI setting", () => {
-  it("lets adults turn AI off for the whole household, and back on", async () => {
+  it("lets the owner turn AI off for the whole household, and back on", async () => {
     const [owner, kid, other] = await Promise.all([signUp("owner"), signUp("kid"), signUp("neighbour")]);
     const home = await household([[owner, "owner"], [kid, "child"]]);
     await household([[other, "owner"]]);

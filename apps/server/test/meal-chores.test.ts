@@ -73,7 +73,9 @@ describe("cooking as a chore", () => {
   });
 
   it("adds clean-up slots, or drops cooking ones, when the household says so", async () => {
-    expect((await alex.request(`/api/household/${home}/settings`, { method: "PUT", body: { mealChores: { cook: true, cleanUp: true } } })).status).toBe(403);
+    for (const who of [alex, sam]) {
+      expect((await who.request(`/api/household/${home}/settings`, { method: "PUT", body: { mealChores: { cook: true, cleanUp: true } } })).status).toBe(403);
+    }
     const res = await robin.request(`/api/household/${home}/settings`, { method: "PUT", body: { mealChores: { cook: false, cleanUp: true } } });
     expect(await res.json()).toMatchObject({ mealChores: { cook: false, cleanUp: true } });
     await calendarIdle();

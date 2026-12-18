@@ -13,8 +13,8 @@ const addSchema = z.object({
 
 /**
  * Pets in a household. They have no account, no email and no invite: just a
- * name and an avatar. The owner and adults add and remove them and pick their
- * avatar; everyone sees them in /api/me.
+ * name and an avatar. The owner adds and removes them and picks their avatar;
+ * everyone sees them in /api/me.
  */
 export const pets = new Hono<AppEnv>()
   .post("/", async (c) => {
@@ -24,7 +24,7 @@ export const pets = new Hono<AppEnv>()
     const { householdId, name } = input.data;
     const role = viewer.memberships.get(householdId);
     if (!role) return c.json({ error: "Not found" }, 404);
-    if (role === "child") return c.json({ error: "Only adults can add pets" }, 403);
+    if (role !== "owner") return c.json({ error: "Only the household owner can add pets" }, 403);
     const [row] = await db
       .insert(householdPet)
       .values({ householdId, name, addedBy: viewer.userId })
@@ -42,7 +42,9 @@ export const pets = new Hono<AppEnv>()
     }
     const [pet] = await db.select({ householdId: householdPet.householdId }).from(householdPet).where(eq(householdPet.id, id));
     if (!pet) return c.json({ error: "Not found" }, 404);
-    if (viewer.memberships.get(pet.householdId) === "child") return c.json({ error: "Only adults can change a pet's avatar" }, 403);
+    const role = viewer.memberships.get(pet.householdId);
+    if (!role) return c.json({ error: "Not found" }, 404);
+    if (role !== "owner") return c.json({ error: "Only the household owner can change a pet's avatar" }, 403);
     await db.update(householdPet).set({ avatar: input.data }).where(eq(householdPet.id, id));
     return c.json({ avatar: input.data });
   })
@@ -53,7 +55,9 @@ export const pets = new Hono<AppEnv>()
     if (!z.uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
     const [pet] = await db.select({ householdId: householdPet.householdId }).from(householdPet).where(eq(householdPet.id, id));
     if (!pet) return c.json({ error: "Not found" }, 404);
-    if (viewer.memberships.get(pet.householdId) === "child") return c.json({ error: "Only adults can remove pets" }, 403);
+    const role = viewer.memberships.get(pet.householdId);
+    if (!role) return c.json({ error: "Not found" }, 404);
+    if (role !== "owner") return c.json({ error: "Only the household owner can remove pets" }, 403);
     await db.delete(householdPet).where(eq(householdPet.id, id));
     return c.body(null, 204);
   });

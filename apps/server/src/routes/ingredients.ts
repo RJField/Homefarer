@@ -28,8 +28,8 @@ async function tellHousehold(db: Db, householdId: string) {
 /**
  * Ingredient categories: what the household says about an ingredient once,
  * for every recipe. For now that's "staple": always kept at home, left off
- * the grocery list, and checked in the weekly check-in. Anyone in the
- * household can add or remove one.
+ * the grocery list, and checked in the weekly check-in. Everyone in the
+ * household sees them; only the owner adds or removes one.
  */
 export const ingredients = new Hono<AppEnv>()
   .get("/", async (c) => {
@@ -42,6 +42,7 @@ export const ingredients = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const householdId = householdOf(viewer);
     if (!householdId) return c.json({ error: "Set up a household first" }, 404);
+    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the household owner can change staples" }, 403);
     const input = addIngredientCategorySchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Name one or more ingredients" }, 400);
     const byKey = new Map(input.data.names.map((n) => [categoryKey(n), n.charAt(0).toUpperCase() + n.slice(1)]));
@@ -62,6 +63,7 @@ export const ingredients = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const householdId = householdOf(viewer);
     if (!householdId) return c.json({ error: "Not found" }, 404);
+    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the household owner can change staples" }, 403);
     const key = decodeURIComponent(c.req.param("key"));
     await db.delete(householdIngredient).where(and(eq(householdIngredient.householdId, householdId), eq(householdIngredient.key, key)));
     await tellHousehold(db, householdId);
