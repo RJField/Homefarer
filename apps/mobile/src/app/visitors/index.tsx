@@ -27,6 +27,7 @@ export default function VisitorsScreen() {
 }
 
 const PERIODS = [
+  { days: 1, label: '24 hours' },
   { days: 7, label: '7 days' },
   { days: 30, label: '30 days' },
   { days: 90, label: '90 days' },
@@ -56,7 +57,12 @@ const visitorRows = (rows: { name: string; visitors: number }[]) => rows.map((r)
 
 function Report({ report }: { report: VisitorReport }) {
   const { summary, active } = report;
-  const labels = report.daily.map((d) => dayLabel(d.day));
+  // The last 24 hours go hour by hour, in this device's time; longer periods day by day.
+  const byHour = report.days === 1 && report.hourly.length > 0;
+  const series = byHour ? report.hourly : report.daily;
+  const labels = byHour
+    ? report.hourly.map((h) => new Date(h.hour).toLocaleTimeString(undefined, { hour: 'numeric' }))
+    : report.daily.map((d) => dayLabel(d.day));
   return (
     <>
       <ThemedText type="small" themeColor="textSecondary">
@@ -74,8 +80,8 @@ function Report({ report }: { report: VisitorReport }) {
       </StatRow>
 
       <Card>
-        <ThemedText type="smallBold">Visitors each day</ThemedText>
-        <ColumnChart values={report.daily.map((d) => d.visitors)} labels={labels} describe={(n) => plural(n, 'visitor')} />
+        <ThemedText type="smallBold">{byHour ? 'Visitors each hour' : 'Visitors each day'}</ThemedText>
+        <ColumnChart values={series.map((d) => d.visitors)} labels={labels} describe={(n) => plural(n, 'visitor')} />
       </Card>
 
       <Card>
@@ -85,7 +91,7 @@ function Report({ report }: { report: VisitorReport }) {
           <StatTile value={active.week} label="this week" />
           <StatTile value={active.month} label="this month" />
         </StatRow>
-        <ColumnChart values={report.daily.map((d) => d.people)} labels={labels} describe={(n) => `${n} signed in`} />
+        <ColumnChart values={series.map((d) => d.people)} labels={labels} describe={(n) => `${n} signed in`} />
       </Card>
 
       {report.mode === 'detailed' ? <Detailed report={report} /> : null}

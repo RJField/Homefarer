@@ -595,6 +595,8 @@ export interface VisitorReport {
   /** Signed-in people active in the last 1, 7 and 30 days. */
   active: { day: number; week: number; month: number };
   daily: { day: string; visitors: number; pageviews: number; people: number; apiCalls: number }[];
+  /** For the last 24 hours only (days = 1): hour by hour, each hour's start as an instant. Empty otherwise. */
+  hourly: { hour: string; visitors: number; pageviews: number; people: number; apiCalls: number }[];
   pages: { path: string; views: number; visitors: number }[];
   entryPages: { path: string; visitors: number }[];
   referrers: { host: string; visitors: number }[];
