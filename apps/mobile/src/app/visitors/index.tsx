@@ -61,7 +61,7 @@ function Report({ report }: { report: VisitorReport }) {
     <>
       <ThemedText type="small" themeColor="textSecondary">
         {report.mode === 'detailed'
-          ? `Detailed: each device, session and signed-in person, kept on this server for ${report.retentionDays} days. People who opted out aren't here.`
+          ? `Detailed: each device, session, IP address and signed-in person, kept on this server for ${report.retentionDays} days. People who opted out aren't here.`
           : report.mode === 'on'
             ? `Anonymous: counted on this server only, without cookies, IP addresses or names. Visitors are counted per day. Kept for ${report.retentionDays} days. Set ANALYTICS=detailed for sessions, retention and people.`
             : 'Usage analytics are off. Set ANALYTICS=on (anonymous) or ANALYTICS=detailed in the server’s .env to start.'}
@@ -235,6 +235,17 @@ function Detailed({ report }: { report: VisitorReport }) {
       </Card>
 
       <Card>
+        <ThemedText type="smallBold">IP addresses</ThemedText>
+        <BarList
+          rows={report.ips.map((r) => ({
+            label: r.ip,
+            value: r.visitors,
+            detail: `${plural(r.visitors, 'visitor')}${r.people ? ` · ${plural(r.people, 'person', 'people')}` : ''} · ${when(r.lastAt)}`,
+          }))}
+        />
+      </Card>
+
+      <Card>
         <ThemedText type="smallBold">People</ThemedText>
         {report.people.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
@@ -252,7 +263,8 @@ function Detailed({ report }: { report: VisitorReport }) {
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 Last seen {when(p.lastAt)}
-                {p.platform ? ` on ${p.platform}` : ''} · {plural(p.sessions, 'session')} · {plural(p.screens, 'screen')} ·{' '}
+                {p.platform ? ` on ${p.platform}` : ''}
+                {p.ip ? ` from ${p.ip}${p.ips > 1 ? ` (+${p.ips - 1} more)` : ''}` : ''} · {plural(p.sessions, 'session')} · {plural(p.screens, 'screen')} ·{' '}
                 {plural(p.actions, 'action')}
                 {p.errors ? ` · ${plural(p.errors, 'error')}` : ''}
               </ThemedText>

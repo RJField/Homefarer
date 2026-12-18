@@ -44,7 +44,7 @@ function Person() {
         <ThemedText type="smallBold">{t.name}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {t.email}
-          {latest ? ` · ${[latest.platform, latest.device, latest.os, latest.browser, latest.appVersion && `v${latest.appVersion}`, latest.country].filter(Boolean).join(' · ')}` : ''}
+          {latest ? ` · ${[latest.platform, latest.device, latest.os, latest.browser, latest.appVersion && `v${latest.appVersion}`, latest.country, latest.ip].filter(Boolean).join(' · ')}` : ''}
         </ThemedText>
         {t.optedOut ? (
           <ThemedText type="small" themeColor="textSecondary">
@@ -97,12 +97,18 @@ function SessionCard({ events }: { events: Entry[] }) {
   const first = events.at(-1)!;
   const last = events[0]!;
   const minutes = Math.round((Date.parse(last.at) - Date.parse(first.at)) / 60_000);
+  const ips = [...new Set(events.map((e) => e.ip).filter(Boolean))];
   return (
     <Card>
       <ThemedText type="smallBold">
         {new Date(first.at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
         {minutes > 0 ? ` · ${minutes} min` : ''}
       </ThemedText>
+      {ips.length > 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          From {ips.join(', ')}
+        </ThemedText>
+      ) : null}
       {events.map((e, i) => (
         <View key={i} style={styles.row}>
           <ThemedText type="small" themeColor="textSecondary" style={styles.time}>

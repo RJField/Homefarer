@@ -687,7 +687,8 @@ export const choreAssignment = pgTable(
  * day, `person` a keyed hash of a signed-in account, and session, user,
  * user agent and the detailed columns stay empty. ANALYTICS=detailed fills
  * them: `visitor` is a lasting id the device keeps, `session` one sitting in
- * the app, and `user_id` the account. No IP address is stored in either mode.
+ * the app, and `user_id` the account, along with the IP address and user agent. The
+ * anonymous mode stores no IP address.
  * Only the server reads and writes these: the homefarer_app role gets no access.
  */
 export const analyticsEvent = pgTable(
@@ -717,8 +718,9 @@ export const analyticsEvent = pgTable(
     /** web, ios or android, and the app's version. */
     platform: text("platform"),
     appVersion: text("app_version"),
-    /** Detailed mode only: the full user agent. */
+    /** Detailed mode only: the full user agent, and the IP address the request came from. */
     userAgent: text("user_agent"),
+    ip: text("ip"),
     /** The country code a proxy in front of the server reports (Cloudflare's CF-IPCountry), if any. */
     country: text("country"),
   },

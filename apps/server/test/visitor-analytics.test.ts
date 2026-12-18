@@ -142,6 +142,7 @@ describe("detailed analytics", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json", Origin: "http://localhost:3000", "User-Agent": IPHONE, "CF-IPCountry": "nz",
+        "CF-Connecting-IP": "198.51.100.42",
         ...(who ? { Cookie: who.cookie } : {}),
       },
       body: JSON.stringify({ visitor: device, session: sitting, platform: "web", appVersion: "1.2.3", events }),
@@ -172,7 +173,7 @@ describe("detailed analytics", () => {
     expect(rows.every((r) => r.visitor === device && r.session === sitting)).toBe(true);
     expect(rows.find((r) => r.kind === "event")).toMatchObject({ name: "theme_changed", props: { theme: "lantern" }, country: "NZ", appVersion: "1.2.3" });
     expect(rows.find((r) => r.kind === "error")?.props).toEqual({ stack: "at Plan (plan.tsx:10)" });
-    expect(rows.find((r) => r.kind === "page")?.userAgent).toBe(IPHONE);
+    expect(rows.find((r) => r.kind === "page")).toMatchObject({ userAgent: IPHONE, ip: "198.51.100.42" });
   });
 
   it("reports sessions, flows, actions, errors, the funnel, retention and each person", async () => {
@@ -188,6 +189,8 @@ describe("detailed analytics", () => {
     expect(report.retention.at(-1)).toMatchObject({ people: 1 });
     expect(report.people).toContainEqual(expect.objectContaining({ userId: robin.id, name: "Detailed", screens: 2, actions: 1, errors: 1, apiCalls: 1 }));
     expect(report.features.find((f) => f.route === "GET /api/lists")?.label).toBe("Looked at lists");
+    expect(report.ips).toContainEqual(expect.objectContaining({ ip: "198.51.100.42", people: 1 }));
+    expect(report.people.find((p) => p.userId === robin.id)?.ip).toBe("198.51.100.42");
 
     const timeline = (await (await admin.request(`/api/admin/analytics/people/${robin.id}`)).json()) as PersonTimeline;
     expect(timeline.events.map((e) => e.kind)).toEqual(["api", "error", "event", "page", "timing", "page"]);
@@ -216,7 +219,7 @@ describe("detailed analytics", () => {
     await batch(robin, [{ type: "page", path: "/events" }]);
     await flushVisits();
     const [row] = await db.select().from(analyticsEvent).where(eq(analyticsEvent.path, "/events"));
-    expect(row).toMatchObject({ userId: null, session: null, userAgent: null });
+    expect(row).toMatchObject({ userId: null, session: null, userAgent: null, ip: null });
     expect(row!.visitor).not.toBe(device);
     analyticsConfig.mode = "detailed";
   });

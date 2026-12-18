@@ -92,8 +92,8 @@ const envSchema = z.object({
    * "on": anonymous counts of screens, actions and features, without
    * cookies, IP addresses or names; a visitor is only recognised for a day.
    * "detailed": full telemetry: a lasting id per device, sessions, the
-   * signed-in account, every screen, action and error, and the device's full
-   * user agent, for retention, funnels and per-person timelines. People can
+   * signed-in account, every screen, action and error, the IP address and
+   * the device's full user agent, for retention, funnels and per-person timelines. People can
    * opt out on their Household page.
    */
   ANALYTICS: tidy(z.enum(["off", "on", "detailed"]).default("off")),

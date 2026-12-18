@@ -64,7 +64,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 - **Private by default.** Every list, recipe, event and chat belongs to its owner until they share it with the household or with picked people. Children don't see what isn't shared with them.
 - **Checked twice.** Every API route checks access, and Postgres row-level security checks it again. Each signed-in request runs as a restricted database role (`homefarer_app`) that only sees the rows that person may see, and can't read passwords or sign-in tokens at all.
-- **Your server, your data.** No third-party analytics or tracking, and no third-party calls unless you turn on an integration. Usage analytics for whoever runs the server are off unless turned on, stay on the server, and anyone can opt out (see [Usage analytics](#usage-analytics-optional)). Emails are plain text with no remote images. Notifications are encrypted for the device and only say who wrote in which chat, never the message.
+- **Your server, your data.** No third-party analytics or tracking, and no third-party calls unless you turn on an integration. Usage analytics for whoever runs the server are off unless turned on, stay on the server, and anyone can opt out of the detailed mode, which also keeps IP addresses (see [Usage analytics](#usage-analytics-optional)). Emails are plain text with no remote images. Notifications are encrypted for the device and only say who wrote in which chat, never the message.
 - **AI is optional,** and can run on your own hardware. When it's on, it gets only the text it needs for each task, never names or other people's messages (details under [AI](#ai-optional)).
 - **Sign in** with a password, a passkey, Google or Apple. Google and Apple tokens are stored encrypted.
 
@@ -220,7 +220,7 @@ Each person can make up to 60 AI calls an hour (`AI_LIMIT_PER_HOUR`, 0 for no ca
 
 ### Usage analytics (optional)
 
-For whoever runs the server. Off by default, and in either mode everything stays in this server's database: no third-party script, service or cookie, and no IP address stored. List who may see the dashboard in `ANALYTICS_ADMINS` (email addresses, comma-separated); they get **Open usage analytics** on the Insights screen. Rows are deleted after `ANALYTICS_RETENTION_DAYS` (180 by default), and signed-in requests can't read them at all: only the server's own connection can. Browsers sending Do Not Track or Global Privacy Control, bots and link previews aren't counted.
+For whoever runs the server. Off by default, and in either mode everything stays in this server's database: no third-party script, service or cookie. List who may see the dashboard in `ANALYTICS_ADMINS` (email addresses, comma-separated); they get **Open usage analytics** on the Insights screen. Rows are deleted after `ANALYTICS_RETENTION_DAYS` (180 by default), and signed-in requests can't read them at all: only the server's own connection can. Browsers sending Do Not Track or Global Privacy Control, bots and link previews aren't counted.
 
 **`ANALYTICS=on`: anonymous.** How many people visit, which screens they use and for how long, where visits start, which sites send them, devices and browsers, actions in the app (such as importing a recipe or changing theme), app errors, daily, weekly and monthly active people, and which features (API routes) get used, how often they fail and how long they take. It's built to count, not to follow anyone:
 
@@ -234,9 +234,9 @@ For whoever runs the server. Off by default, and in either mode everything stays
 - A lasting id per device and a session id per sitting in the app (a new one after 30 minutes away), on every screen, action and API call.
 - The signed-in account itself, so the dashboard lists **people**, each with a timeline of their sessions: every screen, action, error and API call, with platform, device, browser, app version and country (from Cloudflare's `CF-IPCountry`, when the server is behind it).
 - Sessions (count, length, screens per session), new and returning devices, a funnel of how far people get (list, meal plan, recipe, shopping, chores, chat), weekly retention cohorts, the most common paths from screen to screen, and app errors with their stack traces.
-- The full user agent.
+- The IP address of every request, and the full user agent. Behind Cloudflare or another reverse proxy, the address comes from `CF-Connecting-IP`, `X-Real-IP` or `X-Forwarded-For`; reached directly, those headers can be made up by the client, so put the server behind a proxy that sets them. The dashboard lists the addresses visits came from, and each person's latest one.
 
-Still never stored: IP addresses and anything a person typed. The Household page tells each person their usage is recorded with their account, and gives them **Don't record my usage**: after that nothing of theirs is recorded.
+Still never stored: anything a person typed. The Household page tells each person their usage is recorded with their account, and gives them **Don't record my usage**: after that nothing of theirs is recorded.
 
 ## Development
 

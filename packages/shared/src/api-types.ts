@@ -632,7 +632,12 @@ export interface VisitorReport {
     apiCalls: number;
     errors: number;
     platform: string | null;
+    /** The address they were last seen from, and how many different ones in the period. */
+    ip: string | null;
+    ips: number;
   }[];
+  /** Detailed mode only: the IP addresses visits came from, most visitors first. */
+  ips: { ip: string; visitors: number; people: number; lastAt: string }[];
 }
 
 /** Detailed mode only: one person's recent activity, newest first. */
@@ -656,5 +661,6 @@ export interface PersonTimeline {
     os: string | null;
     appVersion: string | null;
     country: string | null;
+    ip: string | null;
   }[];
 }

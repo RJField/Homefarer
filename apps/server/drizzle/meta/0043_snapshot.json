@@ -1,5 +1,5 @@
 {
-  "id": "36e7ddb2-6091-40c2-9542-a87284e29d0e",
+  "id": "78e64d0b-006e-407b-8e23-7b074794ce0b",
   "prevId": "95394d08-9982-43b9-8617-a2f1a62379ff",
   "version": "7",
   "dialect": "postgresql",
@@ -885,6 +885,12 @@
         },
         "user_agent": {
           "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip": {
+          "name": "ip",
           "type": "text",
           "primaryKey": false,
           "notNull": false

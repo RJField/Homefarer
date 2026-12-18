@@ -307,7 +307,7 @@ function UsageSharing({ optedOut }: { optedOut: boolean }) {
       <ThemedText type="small" themeColor="textSecondary">
         {optedOut
           ? "You've turned off usage analytics: nothing you do here is recorded for whoever runs this Homefarer."
-          : 'Whoever runs this Homefarer records how it gets used: the screens you open, what you do, errors, and your device, with your account. It stays on this server.'}
+          : 'Whoever runs this Homefarer records how it gets used: the screens you open, what you do, errors, your device and IP address, with your account. It stays on this server.'}
       </ThemedText>
       <Button kind="secondary" title={optedOut ? 'Share my usage again' : "Don't record my usage"} onPress={() => change(!optedOut)} busy={busy} />
       <ErrorText error={error} />

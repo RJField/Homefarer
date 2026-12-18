@@ -23,12 +23,14 @@ import { env } from "../env";
  *
  * ANALYTICS=detailed, full telemetry: the same, plus a lasting id the device
  * keeps (the visitor), the sitting in the app (the session), the signed-in
- * account itself, the full user agent, the app's platform and version, every
+ * account itself, the IP address, the full user agent, the app's platform and version, every
  * screen's time and every client error. That's what retention, funnels,
  * screen flows and per-person timelines need. People can opt out on their
  * Household page, and then nothing of theirs is recorded.
  *
- * In both modes: no IP address is stored, nor anything a person typed.
+ * Detailed mode also keeps the IP address each request came from (see
+ * clientAddress for how it's read behind a proxy). The anonymous mode never
+ * stores one. Neither mode stores anything a person typed.
  * Requests with Do Not Track or Global Privacy Control set aren't recorded,
  * nor are bots, link previews and command-line tools. Rows are deleted after
  * ANALYTICS_RETENTION_DAYS.
@@ -154,10 +156,16 @@ async function todaysSalt(): Promise<string> {
   return salt.value;
 }
 
-/** The address the request came from, for the visitor hash only. Behind a proxy, its forwarded address. */
-function clientAddress(c: Context): string {
-  const forwarded = c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  if (forwarded) return forwarded;
+/**
+ * The address the request came from: the visitor hash in the anonymous mode,
+ * kept as is in detailed mode. Behind Cloudflare or another proxy, the
+ * address the proxy forwards (CF-Connecting-IP, X-Real-IP, then the first
+ * X-Forwarded-For); otherwise the connection's own.
+ */
+export function clientAddress(c: Context): string {
+  const forwarded =
+    c.req.header("cf-connecting-ip") ?? c.req.header("x-real-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+  if (forwarded) return forwarded.slice(0, 64);
   try {
     return getConnInfo(c).remote.address ?? "";
   } catch {
@@ -231,6 +239,7 @@ async function identify(
     session: client.session ?? null,
     userId,
     userAgent: ua.slice(0, 400) || null,
+    ip: clientAddress(c) || null,
   };
 }
 

@@ -18,6 +18,7 @@ CREATE TABLE "analytics_event" (
 	"platform" text,
 	"app_version" text,
 	"user_agent" text,
+	"ip" text,
 	"country" text
 );
 --> statement-breakpoint

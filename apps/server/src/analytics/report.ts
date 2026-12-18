@@ -171,10 +171,18 @@ export async function visitorReport(days: number, now = new Date()): Promise<Vis
       count(*) filter (where e.kind = 'event') as actions,
       count(*) filter (where e.kind = 'api') as api_calls,
       count(*) filter (where e.kind = 'error') as errors,
-      (array_agg(e.platform order by e.at desc) filter (where e.platform is not null))[1] as platform
+      (array_agg(e.platform order by e.at desc) filter (where e.platform is not null))[1] as platform,
+      (array_agg(e.ip order by e.at desc) filter (where e.ip is not null))[1] as ip,
+      count(distinct e.ip) as ips
     from analytics_event e join "user" u on u.id = e.user_id
     where e.at >= ${since} and e.user_id is not null
     group by e.user_id, u.name, u.email order by last_at desc limit 200`);
+
+  // Detailed mode: the addresses visits came from, with how many people used each.
+  const ips = await rows<Record<string, unknown>>(sql`
+    select ip, count(distinct (date_trunc('day', at, 'UTC'), visitor)) as visitors, count(distinct user_id) as people, max(at) as last_at
+    from analytics_event where at >= ${since} and ip is not null
+    group by ip order by visitors desc, last_at desc limit 25`);
 
   const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
   const visitors = num(summary?.visitors);
@@ -225,10 +233,13 @@ export async function visitorReport(days: number, now = new Date()): Promise<Vis
     flows: flows.map((f) => ({ from: String(f.from), to: String(f.to), count: num(f.count) })),
     funnel,
     retention,
+    ips: ips.map((r) => ({ ip: String(r.ip), visitors: num(r.visitors), people: num(r.people), lastAt: iso(r.last_at) })),
     people: people.map((p) => ({
       userId: String(p.user_id), name: String(p.name), email: String(p.email), firstAt: iso(p.first_at), lastAt: iso(p.last_at),
       sessions: num(p.sessions), screens: num(p.screens), actions: num(p.actions), apiCalls: num(p.api_calls), errors: num(p.errors),
       platform: p.platform == null ? null : String(p.platform),
+      ip: p.ip == null ? null : String(p.ip),
+      ips: num(p.ips),
     })),
   };
 }
@@ -298,7 +309,7 @@ export async function personTimeline(userId: string, days: number, now = new Dat
     optedOut: Boolean(optOut),
     events: events.map((e) => ({
       at: e.at.toISOString(), kind: e.kind, path: e.path, name: e.name, props: e.props, status: e.status, durationMs: e.durationMs,
-      session: e.session, platform: e.platform, device: e.device, browser: e.browser, os: e.os, appVersion: e.appVersion, country: e.country,
+      session: e.session, platform: e.platform, device: e.device, browser: e.browser, os: e.os, appVersion: e.appVersion, country: e.country, ip: e.ip,
     })),
   };
 }
