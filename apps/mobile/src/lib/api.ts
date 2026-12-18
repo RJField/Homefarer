@@ -1,5 +1,7 @@
 import type {
   HouseholdAiMode,
+  ServerCheck,
+  ServerStatus,
   HouseholdAiSettings,
   ManagedModel,
   SelfAiInput,
@@ -171,6 +173,10 @@ export interface AssistantTurn {
 
 export const api = {
   me: () => request<Me>('/api/me'),
+  /** How the server is set up. Only for whoever runs it (SERVER_ADMINS, or the first account). */
+  serverStatus: () => request<ServerStatus>('/api/admin/server'),
+  testServerEmail: () => request<ServerCheck>('/api/admin/server/test-email', { method: 'POST' }),
+  testServerAi: () => request<ServerCheck>('/api/admin/server/test-ai', { method: 'POST' }),
   /** Turn detailed usage analytics off (or back on) for yourself. */
   setAnalyticsOptOut: (optOut: boolean) => request<{ optOut: boolean }>('/api/me/analytics', { method: 'PUT', body: { optOut } }),
   /** One person's recent activity, for the people in ANALYTICS_ADMINS (detailed mode). */

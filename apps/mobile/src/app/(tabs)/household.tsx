@@ -2,6 +2,7 @@ import type { Avatar, AvatarKind } from '@homefarer/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { AddressWarning } from '@/components/address-warning';
+import { ServerCard } from '@/components/server-card';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
@@ -50,6 +51,7 @@ function HouseholdDetail() {
       {household && household.role === 'owner' ? <InviteCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} setup={me.data.aiSetup} /> : null}
       {household ? <WordsCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} /> : null}
+      {me.data?.serverAdmin ? <ServerCard /> : null}
       {/* Below here is about you and this device, not the household. */}
       <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
         You

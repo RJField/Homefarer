@@ -220,6 +220,10 @@ Google sign-in, Google Calendar and notifications don't need a bypass. Add a per
 
 To check: in a private window, `https://homefarer.example.com` should ask for the Access sign-in, and `https://homefarer.example.com/api/public/sign-in-options` should show JSON straight away.
 
+### Checking your server
+
+The first account made on the server sees a **This server** card on its Household page: the version, the address and whether it has https, when the last backup was made, and which of the integrations below are on, with what each one still needs. It has buttons to send a test email and to try the AI. To give the card to other people instead, list their email addresses in `SERVER_ADMINS` (comma-separated). Being on that list doesn't let anyone into another household; it only shows how the server is set up.
+
 ## Optional integrations
 
 Everything below starts turned off. The app works fully without any of it.

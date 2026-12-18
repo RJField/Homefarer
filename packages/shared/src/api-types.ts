@@ -339,6 +339,31 @@ export interface Me {
   analyticsAdmin?: boolean;
   /** Whether this person turned detailed analytics off for themselves. */
   analyticsOptOut?: boolean;
+  /** Whether this person runs the server (SERVER_ADMINS, or else the first account): they see its setup. */
+  serverAdmin?: boolean;
+}
+
+/** How each part of the server is set up, for whoever runs it (GET /api/admin/server). Never includes a secret. */
+export interface ServerStatus {
+  version: string;
+  publicUrl: string;
+  https: boolean;
+  signUps: 'open' | 'invite';
+  /** SERVER_ADMINS, or null when it's unset and the first account runs the server. */
+  admins: string[] | null;
+  email: { configured: boolean; from: string | null };
+  google: { configured: boolean; redirectUri: string; origin: string };
+  apple: { configured: boolean; returnUrl: string };
+  ai: { provider: 'off' | 'anthropic' | 'openai-compatible'; model: string | null; limitPerHour: number };
+  push: { keys: 'environment' | 'generated'; subject: string | null };
+  backups: { dir: string | null; hour: number; keepDays: number; keepWeeks: number; latest: { name: string; at: string } | null };
+  analytics: 'off' | 'on' | 'detailed';
+}
+
+/** The result of a test from the server page: it worked, or why it didn't. */
+export interface ServerCheck {
+  ok: boolean;
+  message: string;
 }
 
 /**

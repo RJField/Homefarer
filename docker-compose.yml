@@ -57,6 +57,7 @@ services:
       SIGN_UPS: ${SIGN_UPS:-invite}
       DB_POOL_MAX: ${DB_POOL_MAX:-}
       ANALYTICS: ${ANALYTICS:-off}
+      SERVER_ADMINS: ${SERVER_ADMINS:-}
       ANALYTICS_ADMINS: ${ANALYTICS_ADMINS:-}
       ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-}
       # Nightly database backups into ./backups next to this file.

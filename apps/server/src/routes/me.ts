@@ -12,6 +12,7 @@ import type { AppEnv } from "../app";
 import { analyticsOptOut, dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
 import { asRole } from "../access";
 import { isAnalyticsAdmin, rememberOptOut } from "../analytics/visitors";
+import { isServerAdmin } from "./server";
 import { afterCommit } from "../db/request";
 
 /**
@@ -43,7 +44,11 @@ export const me = new Hono<AppEnv>()
     // Whoever runs the server can name people who see its visitor analytics.
     const analyticsAdmin = isAnalyticsAdmin(person.email);
     const analyticsOptOutRow = await db.select({ userId: analyticsOptOut.userId }).from(analyticsOptOut).where(eq(analyticsOptOut.userId, viewer.userId));
-    const analytics = { analyticsAdmin, analyticsOptOut: analyticsOptOutRow.length > 0 };
+    const analytics = {
+      analyticsAdmin,
+      analyticsOptOut: analyticsOptOutRow.length > 0,
+      serverAdmin: await isServerAdmin(viewer.userId, person.email),
+    };
     if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, aiSetup, ...analytics });
 
     const [households, members, pets, mealTimes, aiRecipes, planCycles, recipeLanguages] = await Promise.all([

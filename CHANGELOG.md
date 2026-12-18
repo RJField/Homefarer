@@ -21,6 +21,10 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 - The sign-in screen and Household page say when the web app is open at
   another address than `PUBLIC_URL`, or without https, since passkeys and
   notifications quietly fail there.
+- A **This server** card on the Household page, for the first account made on
+  the server (or the people in `SERVER_ADMINS`): version, address, last backup,
+  which integrations are on and what each still needs, and buttons to send a
+  test email and try the AI.
 
 - Install from the published image, with no clone and no build: download
   `docker-compose.yml`, run `docker run --rm ghcr.io/rjfield/homefarer setup <address> > .env`,
