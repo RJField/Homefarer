@@ -53,6 +53,19 @@ export async function visitorReport(days: number, now = new Date()): Promise<Vis
     left join pv on pv.day = d.day left join ev on ev.day = d.day
     order by d.day`);
 
+  // The last 24 hours, hour by hour, for the shortest period.
+  const hourly = days > 1 ? [] : await rows<Record<string, unknown>>(sql`
+    with e as (
+      select date_trunc('hour', at, 'UTC') as hour, count(distinct visitor) filter (where kind = 'page') as visitors,
+        count(*) filter (where kind = 'page') as pageviews, count(distinct person) as people,
+        count(*) filter (where kind = 'api') as api_calls
+      from analytics_event where at >= ${since} group by 1
+    )
+    select h.hour, coalesce(e.visitors, 0) as visitors, coalesce(e.pageviews, 0) as pageviews,
+      coalesce(e.people, 0) as people, coalesce(e.api_calls, 0) as api_calls
+    from generate_series(date_trunc('hour', ${since}, 'UTC'), date_trunc('hour', ${today}, 'UTC'), interval '1 hour') as h(hour)
+    left join e on e.hour = h.hour order by h.hour`);
+
   const pages = await rows<Record<string, unknown>>(sql`
     select path, count(*) as views, count(distinct (date_trunc('day', at, 'UTC'), visitor)) as visitors
     from analytics_event where at >= ${since} and kind = 'page'
@@ -203,6 +216,9 @@ export async function visitorReport(days: number, now = new Date()): Promise<Vis
     active: { day: num(active?.day), week: num(active?.week), month: num(active?.month) },
     daily: daily.map((d) => ({
       day: String(d.day), visitors: num(d.visitors), pageviews: num(d.pageviews), people: num(d.people), apiCalls: num(d.api_calls),
+    })),
+    hourly: hourly.map((h) => ({
+      hour: iso(h.hour), visitors: num(h.visitors), pageviews: num(h.pageviews), people: num(h.people), apiCalls: num(h.api_calls),
     })),
     pages: pages.map((p) => ({ path: String(p.path), views: num(p.views), visitors: num(p.visitors) })),
     entryPages: entryPages.map((p) => ({ path: String(p.path), visitors: num(p.visitors) })),

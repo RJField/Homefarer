@@ -106,6 +106,13 @@ describe("visitor analytics", () => {
     expect(report.devices.map((d) => d.name).sort()).toEqual(["Computer", "Phone"]);
     expect(report.features.some((f) => f.route === "GET /api/lists")).toBe(true);
     expect(report.daily).toHaveLength(8);
+    expect(report.hourly).toEqual([]);
+
+    // The last 24 hours come hour by hour too.
+    const day = (await (await admin.request("/api/admin/analytics?days=1")).json()) as VisitorReport;
+    expect(day.hourly).toHaveLength(25);
+    expect(day.hourly.reduce((a, h) => a + h.pageviews, 0)).toBe(3);
+    expect(day.summary.pageviews).toBe(3);
     expect(report.hours.reduce((a, b) => a + b, 0)).toBe(2);
   });
 
