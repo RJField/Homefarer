@@ -1,13 +1,14 @@
 import { householdCast, ROOM_SCENE, roomSceneArt } from '@homefarer/shared';
 import { Image } from 'expo-image';
-import { useMemo } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg from 'react-native-svg';
+import { useId, useMemo, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Defs, LinearGradient, Mask, Rect, Stop } from 'react-native-svg';
 
 import { Shape } from '@/components/avatar';
 import { localDay } from '@/components/family-scene';
 import { ROOM_SCENES } from '@/constants/room-scenes';
 import type { RoomId } from '@/constants/theme';
+import { useWall } from '@/components/room-backdrop';
 import { useScheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
 import { useMe } from '@/lib/queries';
@@ -26,6 +27,7 @@ export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<Vie
   const user = me.data?.user;
   const day = localDay(new Date());
 
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const art = useMemo(() => {
     // On your own, it's just you; in a household, everyone, people first.
     const cast = household
@@ -42,8 +44,8 @@ export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<Vie
     });
   }, [room, household, user, day, scheme]);
 
-  return (
-    <View style={[styles.frame, style]} accessible={false} importantForAccessibility="no-hide-descendants">
+  const painting = (
+    <>
       <Image
         source={ROOM_SCENES[theme][scheme][room]}
         contentFit="cover"
@@ -65,10 +67,82 @@ export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<Vie
           ))}
         </Svg>
       ) : null}
+    </>
+  );
+
+  return (
+    <View
+      style={[styles.frame, style]}
+      onLayout={(e: LayoutChangeEvent) => {
+        const { width, height } = e.nativeEvent.layout;
+        if (width !== size.width || height !== size.height) setSize({ width, height });
+      }}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants">
+      {size.width > size.height * PAINTED_ASPECT + 1 ? (
+        <WideScene room={room} width={size.width} height={size.height}>
+          {painting}
+        </WideScene>
+      ) : (
+        painting
+      )}
     </View>
+  );
+}
+
+/** The scenes are painted three times as wide as they are tall. */
+const PAINTED_ASPECT = ROOM_SCENE.width / ROOM_SCENE.height;
+
+/**
+ * On a screen wider than the painting, the scene keeps its own size in the middle instead of being blown up and
+ * cropped, and the room's wall carries on either side of it: the same colours from top to floor, with the
+ * painting's edges fading into them.
+ */
+function WideScene({ room, width, height, children }: { room: RoomId; width: number; height: number; children: ReactNode }) {
+  const wall = useWall(room);
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const inner = height * PAINTED_ASPECT;
+  const left = (width - inner) / 2;
+  const fade = Math.min(inner * 0.18, 200);
+  return (
+    <>
+      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={`wall${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={0} stopColor={wall.top} />
+            <Stop offset={1} stopColor={wall.bottom} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#wall${id})`} />
+      </Svg>
+      <View style={[styles.painting, { left, width: inner }]}>{children}</View>
+      {/* The painting's edges, fading into the wall: the wall drawn again over each edge, see-through towards the middle. */}
+      <Svg style={StyleSheet.absoluteFill} width={width} height={height} pointerEvents="none">
+        <Defs>
+          <LinearGradient id={`wallv${id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={0} stopColor={wall.top} />
+            <Stop offset={1} stopColor={wall.bottom} />
+          </LinearGradient>
+          <LinearGradient id={`l${id}`} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset={0} stopColor="#FFFFFF" stopOpacity={1} />
+            <Stop offset={1} stopColor="#FFFFFF" stopOpacity={0} />
+          </LinearGradient>
+          <LinearGradient id={`r${id}`} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset={0} stopColor="#FFFFFF" stopOpacity={0} />
+            <Stop offset={1} stopColor="#FFFFFF" stopOpacity={1} />
+          </LinearGradient>
+          <Mask id={`m${id}`} x="0" y="0" width={width} height={height} maskUnits="userSpaceOnUse">
+            <Rect x={left - 1} y="0" width={fade} height={height} fill={`url(#l${id})`} />
+            <Rect x={left + inner - fade + 1} y="0" width={fade} height={height} fill={`url(#r${id})`} />
+          </Mask>
+        </Defs>
+        <Rect x="0" y="0" width={width} height={height} fill={`url(#wallv${id})`} mask={`url(#m${id})`} />
+      </Svg>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   frame: { overflow: 'hidden' },
+  painting: { position: 'absolute', top: 0, bottom: 0 },
 });
