@@ -37,7 +37,13 @@ function Chores() {
   const household = me.data?.households[0];
   const [view, setView] = useState<ChoreView>('mine');
 
-  if (me.isPending) return <Loading />;
+  // Keep the room header in place while the screen loads.
+  if (me.isPending)
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    );
   if (!household) {
     return (
       <Screen>

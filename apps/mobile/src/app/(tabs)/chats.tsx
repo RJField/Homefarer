@@ -20,7 +20,13 @@ export default function ChatsScreen() {
 function Chats() {
   const me = useMe();
   const chats = useChats();
-  if (chats.isPending) return <Loading />;
+  // Keep the room header in place while the screen loads.
+  if (chats.isPending)
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    );
   if (!me.data?.households.length) {
     return (
       <Screen>

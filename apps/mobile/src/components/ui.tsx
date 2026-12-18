@@ -10,19 +10,29 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RoomHeader } from '@/components/room-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { roomTabAt } from '@/lib/rooms';
 
 /** A scrollable page, centred and width-limited on large screens. */
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
-  const content = <View style={styles.content}>{children}</View>;
+  // A room's own screens open with the room's header, and draw under the status bar themselves.
+  const inRoom = Boolean(roomTabAt(usePathname()));
+  const content = (
+    <View style={styles.content}>
+      {inRoom ? <RoomHeader /> : null}
+      {children}
+    </View>
+  );
   return (
     <ThemedView style={styles.fill}>
-      <SafeAreaView style={styles.fill} edges={['bottom', 'left', 'right']}>
+      <SafeAreaView style={styles.fill} edges={inRoom ? ['top', 'bottom', 'left', 'right'] : ['bottom', 'left', 'right']}>
         {scroll ? (
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             {content}
