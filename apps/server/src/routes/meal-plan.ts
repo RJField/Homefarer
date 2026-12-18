@@ -1,5 +1,5 @@
 import {
-  createMealSchema, ingredientKey, MEAL_SLOTS, NUGGET_DAYS, mealPlanRangeSchema, mealPlanToListSchema, updateMealSchema,
+  createMealSchema, ingredientKey, MEAL_SLOTS, stapleIndexes, NUGGET_DAYS, mealPlanRangeSchema, mealPlanToListSchema, updateMealSchema,
 } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
@@ -16,6 +16,7 @@ import { mealChanged } from "../calendar/sync";
 import { mealConflicts } from "../dietary";
 import { dietNuggets, nuggetMeals } from "../diet-nuggets";
 import { aiForViewer, mealTimesForViewer } from "../ai/household";
+import { householdCategories } from "./ingredients";
 
 const ITEM_TYPE = "meal_plan";
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -78,15 +79,18 @@ export async function addMeal(db: Db, viewer: AppEnv["Variables"]["viewer"], inp
     const r = await db.query.recipe.findFirst({ where: eq(recipe.id, input.recipeId) });
     if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return undefined;
     title ??= r.title;
-    if (input.skip.length > 0) {
-      const ings = await db
-        .select({ name: recipeIngredient.name })
-        .from(recipeIngredient)
-        .where(eq(recipeIngredient.recipeId, r.id))
-        .orderBy(asc(recipeIngredient.position));
-      // Kept by name, so they still match if the recipe is edited later.
-      skipKeys = [...new Set(input.skip.flatMap((i) => (ings[i] ? [ingredientKey(ings[i].name)] : [])))];
-    }
+    const ings = await db
+      .select({ name: recipeIngredient.name })
+      .from(recipeIngredient)
+      .where(eq(recipeIngredient.recipeId, r.id))
+      .orderBy(asc(recipeIngredient.position));
+    // The household's staples stay off the grocery list unless the person picked them to buy.
+    const home = [...viewer.memberships.keys()][0];
+    const staples = home ? stapleIndexes(await householdCategories(db, home), ings) : [];
+    const buy = new Set(input.buyStaples);
+    const skip = new Set([...input.skip, ...staples.filter((i) => !buy.has(i))]);
+    // Kept by name, so they still match if the recipe is edited later.
+    skipKeys = [...new Set([...skip].flatMap((i) => (ings[i] ? [ingredientKey(ings[i].name)] : [])))];
   }
 
   // The family plans together: a meal goes on the household's plan unless the person keeps it to themselves.

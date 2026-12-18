@@ -1,7 +1,9 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { categoryKey, checkStaplesSchema, weekStaples, type WeekStaple } from "@homefarer/shared";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { visibleTo } from "../access";
 import { aiFailure } from "../ai";
 import { aiForHousehold } from "../ai/household";
 import type { AppEnv } from "../app";
@@ -9,13 +11,55 @@ import { alreadyListed, applyReply, leaveOffListed, listNames, otherItems, ownIt
 import { converseWithAi, type Reply, type Turn } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import type { Db } from "../db";
-import { checkin, checkinMessage, member, shoppingList, user } from "../db/schema";
+import { checkin, checkinMessage, listItem, mealPlanEntry, member, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
+import { householdCategories } from "./ingredients";
 import { notify, type LiveMessage } from "../live";
 
 const weekSchema = z.iso.date().refine((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1, "week must be a Monday");
 const messageSchema = z.object({ body: z.string().trim().min(1).max(1000) });
 
 type Checkin = typeof checkin.$inferSelect;
+type Viewer = AppEnv["Variables"]["viewer"];
+
+function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The staples the household's meals this week use, with the meals that need
+ * them. Only recipes the viewer can open count, so a private recipe's
+ * ingredients stay private.
+ */
+async function stapleCheck(db: Db, viewer: Viewer, c: Checkin): Promise<WeekStaple[]> {
+  const categories = await householdCategories(db, c.householdId);
+  if (!categories.some((e) => e.category === "staple")) return [];
+  const meals = await db
+    .select({ title: mealPlanEntry.title, recipeId: mealPlanEntry.recipeId })
+    .from(mealPlanEntry)
+    .innerJoin(recipe, eq(recipe.id, mealPlanEntry.recipeId))
+    .where(
+      and(
+        eq(mealPlanEntry.householdId, c.householdId),
+        eq(mealPlanEntry.visibility, "household"),
+        gte(mealPlanEntry.day, c.weekStart),
+        lte(mealPlanEntry.day, addDays(c.weekStart, 6)),
+        isNotNull(mealPlanEntry.recipeId),
+        visibleTo(db, viewer, "recipe", recipe),
+      ),
+    )
+    .orderBy(asc(mealPlanEntry.day), asc(mealPlanEntry.slot));
+  if (meals.length === 0) return [];
+  const ings = await db
+    .select({ recipeId: recipeIngredient.recipeId, name: recipeIngredient.name })
+    .from(recipeIngredient)
+    .where(inArray(recipeIngredient.recipeId, [...new Set(meals.map((m) => m.recipeId!))]));
+  return weekStaples(
+    categories,
+    meals.map((m) => ({ title: m.title, ingredients: ings.filter((i) => i.recipeId === m.recipeId).map((i) => i.name) })),
+  );
+}
 
 async function members(db: Db, householdId: string) {
   return db
@@ -44,7 +88,7 @@ async function weeklyList(db: Db, householdId: string, ownerId: string) {
   return created!;
 }
 
-async function view(db: Db, c: Checkin) {
+async function view(db: Db, viewer: Viewer, c: Checkin) {
   const ai = (await aiForHousehold(db, c.householdId)) !== null;
   const people = await members(db, c.householdId);
   const messages = await db
@@ -55,6 +99,12 @@ async function view(db: Db, c: Checkin) {
   const answered = new Set(messages.map((m) => m.authorId).filter(Boolean));
   const names = new Map(people.map((p) => [p.userId, p.name]));
   const list = c.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.listId) }) : undefined;
+  const open = list
+    ? new Set(
+        (await db.select({ text: listItem.text }).from(listItem).where(and(eq(listItem.listId, list.id), eq(listItem.checked, false))))
+          .map((i) => categoryKey(i.text)),
+      )
+    : new Set<string>();
   return {
     id: c.id,
     weekStart: c.weekStart,
@@ -70,6 +120,12 @@ async function view(db: Db, c: Checkin) {
       added: m.added,
       createdAt: m.createdAt,
     })),
+    /** Staples this week's meals use, which the household confirms are stocked. */
+    staples: {
+      items: (await stapleCheck(db, viewer, c)).map((st) => ({ ...st, onList: open.has(st.key) })),
+      checkedBy: c.staplesCheckedBy ? (names.get(c.staplesCheckedBy) ?? "Former member") : null,
+      checkedAt: c.staplesCheckedAt,
+    },
   };
 }
 
@@ -126,6 +182,7 @@ export const checkins = new Hono<AppEnv>()
           authorId: null,
           body:
             `What do we need this week? Tell me here and I'll put it on ${list.name}. ` +
+            `Staples stay off the list, so check the ones this week's meals use are stocked too. ` +
             `Waiting to hear from ${listNames(people.map((p) => firstName(p.name)))}.`,
         });
         tell(people, { type: "checkin", id: created.id });
@@ -134,7 +191,7 @@ export const checkins = new Hono<AppEnv>()
         where: and(eq(checkin.householdId, householdId), eq(checkin.weekStart, week.data)),
       }))!;
     }
-    return c.json(await view(db, row));
+    return c.json(await view(db, viewer, row));
   })
 
   /**
@@ -225,5 +282,64 @@ export const checkins = new Hono<AppEnv>()
 
     tell(people, { type: "checkin", id: row.id });
     if (listChanged) tell(people, { type: "list", id: list.id });
-    return c.json(await view(db, row), 201);
+    return c.json(await view(db, viewer, row), 201);
+  })
+
+  /**
+   * The answer to "are the staples for this week's meals stocked?": the ones
+   * running low go on the week's list (unless they're on it already), and the
+   * answer shows in the check-in for everyone. Anyone can answer, more than once.
+   */
+  .post("/:id/staples", async (c) => {
+    const { db, viewer } = c.var;
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
+    const row = await db.query.checkin.findFirst({ where: eq(checkin.id, id) });
+    if (!row || !viewer.memberships.has(row.householdId)) return c.json({ error: "Not found" }, 404);
+    const input = checkStaplesSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Say which staples are running low" }, 400);
+
+    let list = row.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, row.listId) }) : undefined;
+    if (!list) {
+      list = await weeklyList(db, row.householdId, viewer.userId);
+      await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
+    }
+    const staples = await householdCategories(db, row.householdId);
+    const low = [...new Set(input.data.low)].flatMap((key) => staples.filter((st) => st.key === key && st.category === "staple"));
+    const onList = new Set(
+      (await db.select({ text: listItem.text }).from(listItem).where(and(eq(listItem.listId, list.id), eq(listItem.checked, false))))
+        .map((i) => categoryKey(i.text)),
+    );
+    const adding = low.filter((st) => !onList.has(st.key));
+    const people = await members(db, row.householdId);
+    const names = (items: { name: string }[]) => listNames(items.map((i) => i.name.toLowerCase()));
+
+    const saved = await db.transaction(async (tx) => {
+      if (adding.length > 0) {
+        await tx.insert(listItem).values(adding.map((st) => ({ listId: list.id, text: st.name, addedBy: viewer.userId, source: "chat" as const })));
+        await tx.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, list.id));
+      }
+      const body = low.length ? `Running low on ${names(low)}.` : "The staples for this week's meals are all stocked.";
+      await tx.insert(checkinMessage).values({
+        checkinId: row.id, authorId: viewer.userId, body,
+        added: adding.map((st) => ({ text: st.name, quantity: null, unit: null })),
+      });
+      const already = low.filter((st) => onList.has(st.key));
+      const reply = [
+        adding.length ? `Put ${names(adding)} on ${list.name}.` : null,
+        already.length ? `${names(already).replace(/^./, (ch) => ch.toUpperCase())} ${already.length > 1 ? "are" : "is"} on ${list.name} already.` : null,
+        low.length ? null : "Thanks, nothing to add.",
+      ].filter(Boolean).join(" ");
+      await tx.insert(checkinMessage).values({ checkinId: row.id, authorId: null, body: reply, createdAt: new Date(Date.now() + 1) });
+      const [updated] = await tx
+        .update(checkin)
+        .set({ staplesCheckedBy: viewer.userId, staplesCheckedAt: new Date() })
+        .where(eq(checkin.id, row.id))
+        .returning();
+      return updated!;
+    });
+
+    tell(people, { type: "checkin", id: row.id });
+    if (adding.length > 0) tell(people, { type: "list", id: list.id });
+    return c.json(await view(db, viewer, saved), 201);
   });

@@ -17,3 +17,4 @@ export * from "./recipe-search";
 export * from "./plan-views";
 export * from "./meal-times";
 export * from "./chores";
+export * from "./staples";

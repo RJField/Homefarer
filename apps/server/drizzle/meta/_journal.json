@@ -232,6 +232,20 @@
       "when": 1797556419690,
       "tag": "0032_chores_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797557606144,
+      "tag": "0033_staples",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797557606690,
+      "tag": "0034_staples_rls",
+      "breakpoints": true
     }
   ]
 }
