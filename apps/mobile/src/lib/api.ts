@@ -34,6 +34,8 @@ import type {
   DietNuggets,
   FamilyEvent,
   HouseholdPet,
+  InvitationPreview,
+  WaitingInvitations,
   IngredientCategoryEntry,
   ListItem,
   Me,
@@ -159,6 +161,15 @@ export interface AssistantTurn {
 
 export const api = {
   me: () => request<Me>('/api/me'),
+  /** Invites waiting for you, when your email address is verified (Google or Apple sign-in). */
+  myInvitations: () => request<WaitingInvitations>('/api/me/invitations'),
+  /** What an invite link is for, before signing in. Sends no cookies. */
+  invitationPreview: async (id: string): Promise<InvitationPreview> => {
+    const res = await fetch(`${serverUrl()}/api/public/invitations/${encodeURIComponent(id)}`, { credentials: 'omit' });
+    const body = (await res.json().catch(() => ({}))) as InvitationPreview & { error?: string };
+    if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+    return body;
+  },
   /** The household's own words, which the spelling check on lists accepts. */
   words: () => request<string[]>('/api/words'),
   addWords: (words: string[]) => request<void>('/api/words', { method: 'POST', body: { words } }),

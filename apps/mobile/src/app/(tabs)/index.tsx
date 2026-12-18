@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, router, type Href } from 'expo-router';
+import { Link, Redirect, router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import { NeedsYou, useNeeds } from '@/components/needs-you';
 import { RoomDoors } from '@/components/room-doors';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Button, Card, Loading } from '@/components/ui';
+import { Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
@@ -55,21 +55,11 @@ function Home() {
   const showNeeds = Boolean(household);
 
   if (me.isPending) return <Loading />;
+  // Someone new, or no longer in a household: the welcome flow sets one up or joins one.
+  if (me.data && !household) return <Redirect href="/welcome" />;
 
   const header = <Greeting now={now} name={me.data?.user.name ?? ''} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
-  const setup = household ? null : (
-    <Card>
-      <ThemedText type="smallBold">Set up your household</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        Create a household to share lists, meals and chats with your family. Your own lists stay private either way.
-      </ThemedText>
-      <Link href="/household" asChild>
-        <Button kind="secondary" title="Set up household" onPress={() => {}} />
-      </Link>
-    </Card>
-  );
-
   return (
     // Home is the living room: its scene runs edge to edge from the top, everyone on the sofa, and fades into its
     // wall, which carries on behind the greeting and the chat before fading into the page. Under the status bar,
@@ -89,7 +79,6 @@ function Home() {
           <View style={[styles.page, wide && styles.pageWide]}>
             {header}
             {quickAdd}
-            {setup}
             {/* On wide screens what needs you sits beside the house, so both show without scrolling; both titles sit above
                 their boxes, level with each other. */}
             <View style={[styles.house, wide && styles.houseWide]}>

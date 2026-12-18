@@ -3,7 +3,7 @@ import { upgradeWebSocket } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { loadViewer } from "./access";
-import { auth, signInOptions } from "./auth";
+import { auth, noAccountsYet, signInOptions } from "./auth";
 import { db, type Db } from "./db";
 import { asUser } from "./db/request";
 import { env } from "./env";
@@ -26,6 +26,7 @@ import { recipes } from "./routes/recipes";
 import { sharePage } from "./routes/share-page";
 import { trips } from "./routes/trips";
 import { publicShares, shares } from "./routes/shares";
+import { myInvitations, publicInvitations } from "./routes/invitations";
 
 export type AppEnv = {
   Variables: {
@@ -56,8 +57,13 @@ app.post("/api/auth/organization/leave", (c) => c.json({ error: "Not found" }, 4
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
-// The sign-in screen asks which ways in this server offers.
-app.get("/api/public/sign-in-options", (c) => c.json(signInOptions));
+// The sign-in screen asks which ways in this server offers, who may make an
+// account, and whether this is a new server waiting for its first person.
+app.get("/api/public/sign-in-options", async (c) =>
+  c.json({ ...signInOptions, email: signInOptions.email, signUps: env.SIGN_UPS, firstAccount: await noAccountsYet() }),
+);
+// What an invite link is for, so the sign-up screen can say so (see routes/invitations.ts).
+app.route("/api/public/invitations", publicInvitations);
 
 // Read-only share links work without signing in (see routes/shares.ts).
 app.route("/api/public/shares", publicShares);
@@ -97,6 +103,7 @@ app.get(
   }),
 );
 
+app.route("/api/me/invitations", myInvitations);
 app.route("/api/me", me);
 app.route("/api/lists", lists);
 app.route("/api/recipes", recipes);

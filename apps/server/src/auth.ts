@@ -2,7 +2,7 @@ import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { organization } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { appleClientSecret } from "./auth-providers/apple";
@@ -55,6 +55,12 @@ export const signInOptions = {
   },
 };
 
+/** A new server: nobody has an account yet, so the first person to sign up sets it up. */
+export async function noAccountsYet(): Promise<boolean> {
+  const [first] = await db.select({ id: schema.user.id }).from(schema.user).limit(1);
+  return first === undefined;
+}
+
 /**
  * Whether someone with this email may make an account. With SIGN_UPS=invite
  * (the default) that's the first person on a new server, then only people
@@ -63,8 +69,7 @@ export const signInOptions = {
  */
 export async function maySignUp(email: string): Promise<boolean> {
   if (env.SIGN_UPS === "open") return true;
-  const [people] = await db.select({ n: count() }).from(schema.user);
-  if (!people || people.n === 0) return true;
+  if (await noAccountsYet()) return true;
   const [invited] = await db
     .select({ id: schema.invitation.id })
     .from(schema.invitation)

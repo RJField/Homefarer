@@ -112,6 +112,7 @@ function Root() {
             <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />
             <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
             <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
+            <Stack.Screen name="welcome" options={{ title: 'Welcome to Homefarer', headerBackVisible: false }} />
             <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
             <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
           </Stack>
