@@ -526,13 +526,16 @@ export const ROOM_SCENE_ROOMS = ["kitchen", "pantry", "utility", "living"] as co
 export type RoomSceneRoom = (typeof ROOM_SCENE_ROOMS)[number];
 export const ROOM_SCENE = { width: 600, height: 200, floor: 184 } as const;
 
+/** How many of the household each room's scene holds: two grown-ups, a child and a pet. */
+export const ROOM_SCENE_LIMITS = { adults: 2, kids: 1, pets: 1 } as const;
+
 /**
  * The household's own people and pets in a room's scene, drawn over the painted room (which has no one in it).
- * Each room has its own cast, picked from the household the same way as Home's scene: everyone fits in the living
- * room (up to five people and three pets); the kitchen has one cook and a pet watching the pot; the pantry and the
- * utility room have one person and a pet. When there are more people than places, the household takes turns:
+ * Every room holds up to two grown-ups, one child and one pet. When the household has more, it takes turns:
  * `rotation` (the app passes the date) and the room both feed the seed, so the rooms show different people on the
  * same day and the same people all day. Nothing here is romantic: there are no hearts, and nobody is paired up.
+ *
+ * Everyone stands between x = 100 and 500 of the 600-wide scene, so a frame cropped to 2:1 still shows them whole.
  */
 export function roomSceneArt(input: {
   room: RoomSceneRoom;
@@ -543,29 +546,29 @@ export function roomSceneArt(input: {
   /** Small marks such as the steam over the pot. */
   ink?: string;
 }): { nodes: AvatarNode[]; names: string[] } {
-  const { room, cast } = input;
+  const { room } = input;
   const seed = `${input.seed}:${room}${input.rotation ? `:${input.rotation}` : ""}`;
-  const people = cast.filter((m) => !isPet(m));
-  const pets = cast.filter(isPet);
-  const one = (from: CastMember[], salt: string) => pickCast(from, 1, hash(`${salt}:${seed}`))[0];
+  const pick = (from: CastMember[], count: number, salt: string) => pickCast(from, count, hash(`${salt}:${seed}`));
+  const adults = pick(input.cast.filter((m) => !isPet(m) && m.avatar.kind !== "kid"), ROOM_SCENE_LIMITS.adults, "adults");
+  const [kid] = pick(input.cast.filter((m) => m.avatar.kind === "kid"), ROOM_SCENE_LIMITS.kids, "kids");
+  const [pet] = pick(input.cast.filter(isPet), ROOM_SCENE_LIMITS.pets, "pets");
   const tint: RecipeTint = { background: "none", stencil: "none", ink: input.ink ?? "#FFFFFF", ground: "none" };
   const { floor } = ROOM_SCENE;
   const tall = floor - 8;
+  const present = (...members: (CastMember | undefined)[]) => members.filter((m): m is CastMember => !!m);
 
   if (room === "living") {
-    // The whole household on and around the sofa; a big cast spills past its ends.
-    return sceneShapes(cast, { x: 40, y: floor - tall * 0.86, width: 520, height: tall * 0.86 + 2 }, tint, {
+    // Together on and in front of the sofa: grown-ups at the ends, the child between them, the pet with a ball.
+    return sceneShapes(present(...adults, kid, pet), { x: 60, y: floor - tall * 0.86, width: 480, height: tall * 0.86 + 2 }, tint, {
       scene: "hangout",
       seed,
       align: "center",
     });
   }
   if (room === "kitchen") {
-    // One cook at the stove, and a pet looking up at the pot.
-    const cook = one(people, "cook");
-    const pet = one(pets, "pet");
-    const kitchenCast = [cook, pet].filter((m): m is CastMember => !!m);
-    return sceneShapes(kitchenCast, { x: 60, y: floor - tall * 0.92, width: 480, height: tall * 0.92 + 2 }, tint, {
+    // One grown-up cooks (or the child, when there's no grown-up); the others help, and the pet watches the pot.
+    const cook = adults[0] ?? kid;
+    return sceneShapes(present(cook, adults[1], kid !== cook ? kid : undefined, pet), { x: 120, y: floor - tall * 0.92, width: 360, height: tall * 0.92 + 2 }, tint, {
       scene: "stove",
       cookId: cook?.id ?? null,
       seed,
@@ -573,30 +576,36 @@ export function roomSceneArt(input: {
     });
   }
 
-  // The pantry and the utility room: one person by the fridge or the washer, and a pet nearby. Everyone stands
-  // between x = 100 and 500, so a frame cropped to 2:1 still shows them whole.
-  const person = one(people, "person");
-  const pet = one(pets, "pet");
+  // The pantry and the utility room: the furniture stands right of centre, and the household in a row on the left,
+  // the child between the grown-ups and the pet at the end, nearest the fridge or the washer.
+  const [first, second] = adults;
+  const row: { member: CastMember; mood: AvatarMood; pose: AvatarPose; flip: boolean }[] = [];
+  if (first) row.push({ member: first, mood: "happy", pose: "wave", flip: false });
+  if (kid) row.push({ member: kid, mood: "joy", pose: "up", flip: false });
+  if (second) row.push({ member: second, mood: "wink", pose: room === "pantry" ? "point" : "hold", flip: false });
+  if (pet) row.push({ member: pet, mood: "wow", pose: "down", flip: false });
+  if (!row.length) return { nodes: [], names: [] };
+  // The one nearest the furniture points at it, when there's no one else to.
+  const lastPerson = [...row].reverse().find((r) => !isPet(r.member));
+  if (lastPerson && row.length === 1) lastPerson.pose = "point";
+
+  const zone = { x: 112, width: 212 };
+  const share = (m: CastMember) => (isPet(m) ? WIDTH.pet : m.avatar.kind === "kid" ? WIDTH.kid : WIDTH.adult);
+  const total = row.reduce((sum, r) => sum + share(r.member), 0);
+  const size = Math.min(tall * 0.86, zone.width / total);
+  let x = zone.x + (zone.width - total * size) / 2;
   const nodes: AvatarNode[] = [];
   const names: string[] = [];
-  const place = (member: CastMember, left: number, size: number, mood: AvatarMood, pose: AvatarPose, flip: boolean) => {
+  for (const { member, mood, pose, flip } of row) {
+    const w = share(member) * size;
+    const k = (size / 120) * (isPet(member) ? PET_SCALE : 1);
     nodes.push({
       tag: "g",
-      transform: `translate(${round(left)} ${round(floor - size * (116 / 120))}) scale(${round(size / 120, 4)})`,
+      transform: `translate(${round(x + w / 2 - 60 * k)} ${round(floor - 116 * k)}) scale(${round(k, 4)})`,
       children: avatarShapes(member.avatar, { mood, pose, flip }),
     });
     names.push(member.name);
-  };
-  const personSize = tall * 0.86;
-  const petSize = tall * 0.5;
-  if (room === "pantry") {
-    // The fridge is left of centre and the shelves right of it: the person stands past the shelves, pointing back.
-    if (pet) place(pet, 140, petSize, "wow", "down", false);
-    if (person) place(person, 362, personSize, "happy", "point", true);
-  } else {
-    // The washer is left of centre, the basket and broom right of it.
-    if (person) place(person, 185 - personSize * 0.72, personSize, "happy", "point", false);
-    if (pet) place(pet, 400, petSize, "joy", "down", true);
+    x += w;
   }
   return { nodes, names };
 }

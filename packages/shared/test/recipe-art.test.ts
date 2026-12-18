@@ -212,7 +212,8 @@ describe("picking who's in a scene", () => {
 
 describe("the household in the app's rooms", () => {
   const household = [person("robin"), pet("powder")];
-  const big = [..."abcdefg"].map((id) => person(id)).concat([pet("p1"), pet("p2"), pet("p3"), pet("p4")]);
+  const family = [person("robin"), person("sam"), person("alex", "kid"), pet("powder")];
+  const big = [..."abcdefg"].map((id) => person(id)).concat([person("k1", "kid"), person("k2", "kid"), pet("p1"), pet("p2"), pet("p3")]);
   const paths = (nodes: AvatarNode[]): string[] => nodes.flatMap((n) => (n.tag === "g" ? paths(n.children) : n.tag === "path" ? [n.d] : []));
 
   it("puts the household's own people and pets in every room", () => {
@@ -221,28 +222,44 @@ describe("the household in the app's rooms", () => {
     }
   });
 
-  it("fits everyone in the living room, and one person and a pet elsewhere", () => {
-    const small = [person("a"), person("b"), person("k", "kid"), pet("dog")];
-    expect(roomSceneArt({ room: "living", cast: small, seed: "h" }).names).toHaveLength(4);
-    for (const room of ["kitchen", "pantry", "utility"] as const) {
-      const { names } = roomSceneArt({ room, cast: small, seed: "h" });
-      expect(names.filter((n) => n !== "dog")).toHaveLength(1);
-      expect(names).toContain("dog");
+  it("fits two grown-ups, a child and a pet in every room", () => {
+    for (const room of ROOM_SCENE_ROOMS) {
+      expect(roomSceneArt({ room, cast: family, seed: "h" }).names.sort()).toEqual(["alex", "powder", "robin", "sam"]);
+    }
+  });
+
+  it("never holds more than two grown-ups, one child and one pet", () => {
+    for (const room of ROOM_SCENE_ROOMS) {
+      const { names } = roomSceneArt({ room, cast: big, seed: "h", rotation: "2026-12-18" });
+      expect(names.filter((n) => n.length === 1)).toHaveLength(2);
+      expect(names.filter((n) => n.startsWith("k"))).toHaveLength(1);
+      expect(names.filter((n) => n.startsWith("p"))).toHaveLength(1);
+    }
+  });
+
+  it("keeps everyone between x = 100 and 500, so a 2:1 crop shows them whole", () => {
+    for (const room of ROOM_SCENE_ROOMS) {
+      for (const node of roomSceneArt({ room, cast: family, seed: "h" }).nodes) {
+        const [, x, scale] = /translate\(([-\d.]+) [-\d.]+\) scale\(([\d.]+)\)/.exec((node as { transform: string }).transform)!;
+        // A figure's body reaches about 36 either side of the middle of its 120-wide box.
+        expect(Number(x) + 24 * Number(scale)).toBeGreaterThanOrEqual(100);
+        expect(Number(x) + 96 * Number(scale)).toBeLessThanOrEqual(500);
+      }
     }
   });
 
   it("draws nobody when the household has nobody in it, and still draws people without pets", () => {
     expect(roomSceneArt({ room: "kitchen", cast: [], seed: "h" }).nodes).toEqual([]);
     expect(roomSceneArt({ room: "utility", cast: [person("a")], seed: "h" }).names).toEqual(["a"]);
+    expect(roomSceneArt({ room: "kitchen", cast: [person("k", "kid")], seed: "h" }).names).toEqual(["k"]);
   });
 
   it("takes turns in a big household, the same all day", () => {
     const day = (room: RoomSceneRoom, rotation: string) => roomSceneArt({ room, cast: big, seed: "home-1", rotation }).names;
     expect(day("kitchen", "2026-12-18")).toEqual(day("kitchen", "2026-12-18"));
-    const cooks = new Set<string>();
-    for (let d = 1; d <= 28; d++) cooks.add(day("kitchen", `2026-12-${String(d).padStart(2, "0")}`).find((n) => !n.startsWith("p"))!);
-    expect(cooks.size).toBeGreaterThan(3);
-    expect(day("living", "2026-12-18").filter((n) => !n.startsWith("p"))).toHaveLength(5);
+    const seen = new Set<string>();
+    for (let d = 1; d <= 28; d++) day("living", `2026-12-${String(d).padStart(2, "0")}`).forEach((n) => seen.add(n));
+    expect([...seen].sort()).toEqual(big.map((m) => m.name).sort());
   });
 
   it("has no hearts", () => {
