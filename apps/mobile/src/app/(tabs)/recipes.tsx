@@ -1,5 +1,5 @@
 import { matchReasonLabel, searchRecipes } from '@homefarer/shared';
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -9,7 +9,6 @@ import { Button, Card, ErrorText, Loading, Screen, TextField } from '@/component
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { RecipeSummary } from '@/lib/api';
-import { downloadCookbook } from '@/lib/cookbook';
 import { minutesLabel } from '@/lib/format';
 import { useMe, useRecipes } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
@@ -28,24 +27,14 @@ function Recipes() {
   const [query, setQuery] = useState('');
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<unknown>(null);
 
   const shown = useMemo(() => searchRecipes(recipes.data ?? [], query), [recipes.data, query]);
   const searching = query.trim().length > 0;
 
-  async function exportCookbook(ids?: string[]) {
-    setExporting(true);
-    setExportError(null);
-    try {
-      await downloadCookbook(ids);
-      setSelecting(false);
-      setPicked([]);
-    } catch (e) {
-      setExportError(e);
-    } finally {
-      setExporting(false);
-    }
+  function makeCookbook(ids?: string[]) {
+    setSelecting(false);
+    setPicked([]);
+    router.push({ pathname: '/recipes/cookbook', params: ids ? { ids: ids.join(',') } : {} });
   }
 
   return (
@@ -57,7 +46,7 @@ function Recipes() {
         {recipes.data?.length ? (
           <Button
             kind="secondary"
-            title={selecting ? 'Cancel' : 'Export cookbook'}
+            title={selecting ? 'Cancel' : 'Make a cookbook'}
             onPress={() => {
               setSelecting(!selecting);
               setPicked([]);
@@ -70,25 +59,23 @@ function Recipes() {
       {selecting ? (
         <Card>
           <ThemedText type="small">
-            Download a zip with one printable PDF per recipe. Tap recipes to pick some, or export them all.
+            Bind your recipes into one printable book, with a cover of your household, chapters and contents. Tap
+            recipes to pick some, or use them all.
           </ThemedText>
           <View style={styles.actions}>
             <Button
-              title={`Export all (${recipes.data?.length ?? 0})`}
+              title={`All recipes (${recipes.data?.length ?? 0})`}
               kind="secondary"
-              onPress={() => exportCookbook()}
-              busy={exporting && picked.length === 0}
+              onPress={() => makeCookbook()}
               style={styles.flex}
             />
             <Button
-              title={`Export picked (${picked.length})`}
-              onPress={() => exportCookbook(picked)}
+              title={`Picked (${picked.length})`}
+              onPress={() => makeCookbook(picked)}
               disabled={picked.length === 0}
-              busy={exporting && picked.length > 0}
               style={styles.flex}
             />
           </View>
-          <ErrorText error={exportError} />
         </Card>
       ) : null}
 

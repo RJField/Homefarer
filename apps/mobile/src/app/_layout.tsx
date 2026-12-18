@@ -98,6 +98,7 @@ function Root() {
             <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />
             <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
             <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
+            <Stack.Screen name="recipes/cookbook" options={{ title: 'Make a cookbook' }} />
             <Stack.Screen name="recipes/edit" options={{ title: 'Check the recipe' }} />
             <Stack.Screen name="chats/[id]" options={{ title: 'Chat' }} />
             <Stack.Screen name="chats/new" options={{ title: 'New chat' }} />

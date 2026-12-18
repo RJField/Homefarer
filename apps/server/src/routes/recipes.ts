@@ -1,5 +1,6 @@
 import {
-  addRecipeToListSchema, MAX_TAG_SUGGESTIONS, normalizeTag, recipeInputSchema, suggestTags, visibilitySchema,
+  addRecipeToListSchema, autoChapters, coverCast, cookbookRequestSchema, defaultCookbookTitle, MAX_COOKBOOK_RECIPES,
+  settleChapters, type ChapterPlan, MAX_TAG_SUGGESTIONS, normalizeTag, recipeInputSchema, suggestTags, visibilitySchema,
   type RecipeDraft,
 } from "@homefarer/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
@@ -13,6 +14,8 @@ import { conflictsAmong, loadNeeds } from "../dietary";
 import { notify } from "../live";
 import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
+import { cookbookPdf } from "../recipes/cookbook-book";
+import { aiChapters } from "../ai/cookbook-chapters";
 import { exportFamilies } from "../recipes/family";
 import { recipeFromHtml } from "../recipes/schema-org";
 import { aiFailure, AiUnavailable, MAX_RECIPE_TEXT, type Ai } from "../ai";
@@ -124,6 +127,85 @@ export const recipes = new Hono<AppEnv>()
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="homefarer-cookbook-${date}.zip"`,
     });
+  })
+
+  /**
+   * The cookbook as one PDF: a cover with the household drawn in, a page of
+   * who's in the household today, contents, chapters and a back cover. The
+   * recipes are the ones picked (or every recipe the person can see), or,
+   * with custom chapters, the ones the chapters name. Recipes the person
+   * can't see are skipped.
+   */
+  .post("/cookbook", async (c) => {
+    const { db, viewer } = c.var;
+    const input = await parse(cookbookRequestSchema, c.req.raw);
+    if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
+    if (input.chapters === "custom" && !input.plan?.length) return c.json({ error: "Custom chapters need a plan" }, 400);
+    const ids = input.chapters === "custom" ? [...new Set(input.plan!.flatMap((ch) => ch.recipeIds))] : input.ids;
+    if (ids && ids.length > MAX_COOKBOOK_RECIPES) return c.json({ error: `A cookbook holds ${MAX_COOKBOOK_RECIPES} recipes at most` }, 400);
+    const where = ids
+      ? and(visibleTo(db, viewer, ITEM_TYPE, recipe), inArray(recipe.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]))
+      : visibleTo(db, viewer, ITEM_TYPE, recipe);
+    const rows = await db.select().from(recipe).where(where).orderBy(asc(recipe.title)).limit(MAX_COOKBOOK_RECIPES);
+    if (rows.length === 0) return c.json({ error: "No recipes to put in the cookbook" }, 404);
+    const [full, familyOf] = await Promise.all([Promise.all(rows.map((r) => withIngredients(db, r))), exportFamilies(db, viewer)]);
+    const byId = new Map(full.map((r) => [r.id, r]));
+    const chapterInput = full.map((r) => ({ id: r.id, title: r.title, tags: r.tags, ingredients: r.ingredients.map((i) => i.name) }));
+    const plan: ChapterPlan[] =
+      input.chapters === "custom" ? settleChapters(input.plan!, chapterInput) : autoChapters(chapterInput, input.chapters);
+    // The book belongs to the viewer's own household, whoever added each recipe.
+    const family = familyOf({ householdId: null });
+    const householdId = [...viewer.memberships.keys()][0] ?? viewer.userId;
+    const pdf = await cookbookPdf({
+      title: input.title || defaultCookbookTitle(family.householdName),
+      subtitle: input.subtitle || null,
+      cover: input.cover,
+      palette: input.palette,
+      chaptered: input.chapters !== "none",
+      chapters: plan.map((ch) => ({ title: ch.title, recipes: ch.recipeIds.map((id) => byId.get(id)!) })),
+      family,
+      coverCast: coverCast(family.cast, input.castIds),
+      seed: householdId,
+    });
+    const date = new Date().toISOString().slice(0, 10);
+    return c.body(pdf as Uint8Array<ArrayBuffer>, 200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="homefarer-cookbook-${date}.pdf"`,
+    });
+  })
+
+  /**
+   * Chapter ideas for the cookbook from the household's AI, for the person to
+   * check and change before the book is made. Without AI (or if it fails),
+   * the rules sort by kind of dish instead, and say so.
+   */
+  .post("/cookbook/chapters", async (c) => {
+    const { db, viewer } = c.var;
+    const input = await parse(z.object({ ids: z.array(z.uuid()).max(MAX_COOKBOOK_RECIPES).optional() }), c.req.raw);
+    if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
+    const where = input.ids
+      ? and(visibleTo(db, viewer, ITEM_TYPE, recipe), inArray(recipe.id, input.ids.length ? input.ids : ["00000000-0000-0000-0000-000000000000"]))
+      : visibleTo(db, viewer, ITEM_TYPE, recipe);
+    const rows = await db.select({ id: recipe.id, title: recipe.title, tags: recipe.tags }).from(recipe).where(where).orderBy(asc(recipe.title));
+    const names = rows.length
+      ? await db
+          .select({ recipeId: recipeIngredient.recipeId, name: recipeIngredient.name })
+          .from(recipeIngredient)
+          .where(inArray(recipeIngredient.recipeId, rows.map((r) => r.id)))
+          .orderBy(asc(recipeIngredient.position))
+      : [];
+    const byRecipe = new Map<string, string[]>(rows.map((r) => [r.id, []]));
+    for (const n of names) byRecipe.get(n.recipeId)?.push(n.name);
+    const list = rows.map((r) => ({ ...r, ingredients: byRecipe.get(r.id) ?? [] }));
+    const ruled = { chapters: autoChapters(list, "meal"), suggestedWith: "rules" as const };
+    const ai = await aiForViewer(db, viewer);
+    if (!ai || list.length < 2) return c.json(ruled);
+    try {
+      return c.json({ chapters: await aiChapters(ai, list), suggestedWith: "ai" as const });
+    } catch (e) {
+      aiFailure(ai, "suggesting cookbook chapters", e);
+      return c.json(ruled);
+    }
   })
 
   /** Reads a recipe from a web page. Nothing is saved: the app shows it for checking first. */
