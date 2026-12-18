@@ -22,16 +22,25 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useRoomTab, useTheme } from '@/hooks/use-theme';
 
-/** A scrollable page, centred and width-limited on large screens. */
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+/**
+ * A scrollable page, centred and width-limited on large screens. `add` is the screen's one add button, such as
+ * <AddButton label="New list" />: it floats bottom right on every screen that has one, so it's always in the same place.
+ */
+export function Screen({ children, scroll = true, add }: { children: ReactNode; scroll?: boolean; add?: ReactNode }) {
   // A room's own screens open with the room's name, scene and tabs, and draw under the status bar themselves.
   const inRoom = Boolean(useRoomTab());
-  if (inRoom) return <RoomScreen scroll={scroll}>{children}</RoomScreen>;
-  return <PlainScreen scroll={scroll}>{children}</PlainScreen>;
-}
-
-function PlainScreen({ children, scroll }: { children: ReactNode; scroll: boolean }) {
-  const content = <View style={styles.content}>{children}</View>;
+  const floating = add ? (
+    <View pointerEvents="box-none" style={styles.addSpot}>
+      {add}
+    </View>
+  ) : null;
+  if (inRoom)
+    return (
+      <RoomScreen scroll={scroll} floating={floating}>
+        {children}
+      </RoomScreen>
+    );
+  const content = <View style={[styles.content, add ? styles.clearOfAdd : null]}>{children}</View>;
   return (
     <ThemedView style={styles.fill}>
       <SafeAreaView style={styles.fill} edges={['bottom', 'left', 'right']}>
@@ -43,7 +52,25 @@ function PlainScreen({ children, scroll }: { children: ReactNode; scroll: boolea
           content
         )}
       </SafeAreaView>
+      {floating}
     </ThemedView>
+  );
+}
+
+/** The add button that floats bottom right: "+ New list", "+ New chore". Pass it to Screen as `add`. */
+export function AddButton({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel?: string }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.add, { backgroundColor: theme.tint, opacity: pressed ? 0.85 : 1 }]}>
+      <ThemedText style={[styles.addPlus, { color: theme.onTint }]}>+</ThemedText>
+      <ThemedText type="smallBold" style={{ color: theme.onTint }}>
+        {label}
+      </ThemedText>
+    </Pressable>
   );
 }
 
@@ -51,7 +78,7 @@ function PlainScreen({ children, scroll }: { children: ReactNode; scroll: boolea
  * A room's own screen. The scene scrolls away, the room's tabs stay pinned at the top, and once the scene is gone
  * the room's name joins the tabs.
  */
-function RoomScreen({ children, scroll }: { children: ReactNode; scroll: boolean }) {
+function RoomScreen({ children, scroll, floating }: { children: ReactNode; scroll: boolean; floating: ReactNode }) {
   const room = useRoomTab()!.room;
   const theme = useTheme();
   const wallTop = useWall(room).top;
@@ -74,7 +101,7 @@ function RoomScreen({ children, scroll }: { children: ReactNode; scroll: boolean
       <RoomIntro contentStyle={[styles.content, styles.roomName]} />
     </View>
   );
-  const body = <View style={[styles.content, styles.roomBody]}>{children}</View>;
+  const body = <View style={[styles.content, styles.roomBody, floating ? styles.clearOfAdd : null]}>{children}</View>;
 
   return (
     // Under the status bar, the scene's own wall colour, so the scene runs to the top of the screen.
@@ -102,6 +129,7 @@ function RoomScreen({ children, scroll }: { children: ReactNode; scroll: boolean
           </View>
         )}
       </SafeAreaView>
+      {floating}
     </ThemedView>
   );
 }
@@ -316,6 +344,20 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     fontSize: 16,
   },
+  addSpot: { position: 'absolute', right: Spacing.three, bottom: Spacing.three },
+  add: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one + 2,
+    minHeight: 52,
+    paddingLeft: Spacing.three,
+    paddingRight: Spacing.three + 4,
+    borderRadius: 26,
+    boxShadow: '0 4px 14px rgba(0,0,0,0.28)',
+  },
+  addPlus: { fontSize: 24, lineHeight: 26, fontWeight: 600 },
+  // Room for the add button under the last card, so it never covers it.
+  clearOfAdd: { paddingBottom: 88 },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
   chip: {
     paddingVertical: Spacing.one + 2,

@@ -4,8 +4,9 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChoreRow } from '@/components/chore-row';
+import { choreNeeds, NeedsSorting } from '@/components/needs-sorting';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
+import { AddButton, Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import type { ChoreDay, Household } from '@/lib/api';
 import { useNow } from '@/hooks/use-now';
@@ -62,14 +63,13 @@ function Chores() {
   }
 
   return (
-    <Screen>
+    <Screen add={household.role !== 'child' ? <AddButton label="New chore" onPress={() => router.push('/chores/edit')} /> : undefined}>
+      <Sorting household={household} myId={me.data!.user.id} />
       <View style={styles.chips}>
         <Chip label="Mine" selected={view === 'mine'} onPress={() => setView('mine')} />
         <Chip label="Everyone" selected={view === 'everyone'} onPress={() => setView('everyone')} />
         <Chip label="All chores" selected={view === 'chores'} onPress={() => setView('chores')} />
       </View>
-      {/* On every view, not only All chores, so it's never hunted for. */}
-      {household.role !== 'child' ? <Button title="New chore" onPress={() => router.push('/chores/edit')} /> : null}
       {view === 'chores' ? (
         <AllChores household={household} />
       ) : (
@@ -77,6 +77,15 @@ function Chores() {
       )}
     </Screen>
   );
+}
+
+/** Late times and times nobody does yet, at the top of every view. Shares the agenda's list. */
+function Sorting({ household, myId }: { household: Household; myId: string }) {
+  useNow();
+  const now = today();
+  const days = useChoreDays(addDays(now, -LOOK_BACK), addDays(now, LOOK_AHEAD));
+  if (!days.data) return null;
+  return <NeedsSorting needs={choreNeeds(days.data, now, household.role !== 'child')} household={household} myId={myId} />;
 }
 
 /** Missed ones, newest per chore, with how many earlier times were missed too. */
@@ -102,11 +111,9 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
   const late = missed(shown, now);
   const todays = shown.filter((d) => d.day === now);
   const ahead = shown.filter((d) => d.day > now);
-  // Chores nobody does yet, this week: someone could pick them up.
-  const free = mine ? days.data.filter((d) => d.assigneeId === null && d.day >= now && d.day <= addDays(now, 6) && d.status !== 'done') : [];
   const aheadDays = [...new Set(ahead.map((d) => d.day))];
 
-  if (shown.length === 0 && free.length === 0) {
+  if (shown.length === 0) {
     return (
       <Card>
         <ThemedText type="smallBold">{mine ? 'Nothing for you' : 'No chores yet'}</ThemedText>
@@ -137,13 +144,6 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
           </ThemedText>
         )}
       </Section>
-      {free.length ? (
-        <Section title="Still needs someone this week">
-          {free.map((d) => (
-            <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showDay offerTake />
-          ))}
-        </Section>
-      ) : null}
       {aheadDays.map((day) => (
         <Section key={day} title={day === addDays(now, 1) ? 'Tomorrow' : longDay(day)}>
           {ahead

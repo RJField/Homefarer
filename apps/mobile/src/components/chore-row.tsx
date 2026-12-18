@@ -10,7 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChoreDay, type Household } from '@/lib/api';
 import { shortDay } from '@/lib/dates';
-import { keys } from '@/lib/queries';
+import { keys, useMe } from '@/lib/queries';
 
 /**
  * One time a chore comes up: a tick box to mark it done (for whoever may),
@@ -36,6 +36,7 @@ export function ChoreRow({
 }) {
   const theme = useTheme();
   const qc = useQueryClient();
+  const myId = useMe().data?.user.id;
   const done = item.status === 'done';
   const toggle = useMutation({
     mutationFn: () => api.setChoreStatus(item.choreId, item.day, done ? 'open' : 'done'),
@@ -43,7 +44,8 @@ export function ChoreRow({
   });
   // "I'll do it" for a chore nobody has, such as cooking a planned meal.
   const take = useMutation({
-    mutationFn: () => api.takeChore(item.choreId),
+    // A repeating chore: just this time. Otherwise the chore itself.
+    mutationFn: (): Promise<unknown> => (item.repeats ? api.setChoreDayAssignee(item.choreId, item.day, myId!) : api.takeChore(item.choreId)),
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: keys.chores }), qc.invalidateQueries({ queryKey: keys.plan })]),
   });
   const person = household?.members.find((m) => m.userId === item.assigneeId);
@@ -52,7 +54,7 @@ export function ChoreRow({
     showDay ? shortDay(item.day) : null,
     item.time,
     pet ? `for ${pet.name}` : null,
-    showWho ? (person ? person.name : 'Nobody yet') : null,
+    showWho ? (person ? person.name : 'Nobody yet') + (item.reassigned ? ' this time' : '') : item.reassigned && item.assigneeId === myId ? 'yours this time' : null,
     item.comments > 0 ? `${item.comments} ${item.comments === 1 ? 'comment' : 'comments'}` : null,
     missedBefore > 0 ? `also missed ${missedBefore} ${missedBefore === 1 ? 'time' : 'times'} before` : null,
   ].filter(Boolean);

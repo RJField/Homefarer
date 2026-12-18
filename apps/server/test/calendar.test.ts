@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { CALENDAR_SCOPE, OWN_EVENTS_SCOPE } from "../src/calendar/google";
-import { calendarIdle, choreEventId, eventId, familyEventId, setGoogleForTests } from "../src/calendar/sync";
+import { calendarIdle, choreEventId, choreTimeEventId, eventId, familyEventId, setGoogleForTests } from "../src/calendar/sync";
 import { db } from "../src/db";
 import { eq } from "drizzle-orm";
 
@@ -324,6 +324,42 @@ describe("Google Calendar", () => {
     await bob.request(`/api/chores/${gutters.id}`, { method: "DELETE" });
     await calendarIdle();
     expect(gone(aliceCal, choreEventId(gutters.id))).toBe(true);
+  });
+
+  it("leaves a time someone else does out of the usual person's event, and puts it in theirs", async () => {
+    // Every Monday at 08:00, usually Alice; 2027-04-12 is a Monday.
+    const plants = await json<{ id: string }>(
+      bob.request("/api/chores", {
+        method: "POST",
+        body: { title: "Water plants", startDay: "2027-04-05", time: "08:00", repeat: { every: 1, unit: "week", weekDays: [1] }, assigneeId: alice.id },
+      }),
+    );
+    await bob.request(`/api/chores/${plants.id}/days/2027-04-12/assignee`, { method: "PUT", body: { assigneeId: bob.id } });
+    await calendarIdle();
+    expect(aliceCal.get(choreEventId(plants.id))!.recurrence).toEqual([
+      "RRULE:FREQ=WEEKLY;BYDAY=MO;WKST=MO",
+      "EXDATE;TZID=America/Los_Angeles:20270412T080000",
+    ]);
+
+    // A Monday Bob usually does, handed to Alice: just that day in her calendar.
+    const bikes = await json<{ id: string }>(
+      bob.request("/api/chores", {
+        method: "POST",
+        body: { title: "Oil the bikes", startDay: "2027-04-05", repeat: { every: 1, unit: "week", weekDays: [1] }, assigneeId: bob.id },
+      }),
+    );
+    await bob.request(`/api/chores/${bikes.id}/days/2027-04-19/assignee`, { method: "PUT", body: { assigneeId: alice.id } });
+    await calendarIdle();
+    expect(gone(aliceCal, choreEventId(bikes.id))).toBe(true);
+    expect(aliceCal.get(choreTimeEventId(bikes.id, "2027-04-19"))).toMatchObject({ summary: "Oil the bikes", start: { date: "2027-04-19" } });
+    expect(aliceCal.get(choreTimeEventId(bikes.id, "2027-04-19"))!.recurrence).toBeUndefined();
+
+    // Both back to normal.
+    await bob.request(`/api/chores/${bikes.id}/days/2027-04-19/assignee`, { method: "DELETE" });
+    await bob.request(`/api/chores/${plants.id}/days/2027-04-12/assignee`, { method: "DELETE" });
+    await calendarIdle();
+    expect(gone(aliceCal, choreTimeEventId(bikes.id, "2027-04-19"))).toBe(true);
+    expect(aliceCal.get(choreEventId(plants.id))!.recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=MO;WKST=MO"]);
   });
 
   it("adds the chores someone already does when they connect", async () => {
