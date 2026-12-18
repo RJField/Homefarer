@@ -1,4 +1,4 @@
-import { ALL_MEAL_TIMES, DEFAULT_PLAN_CYCLE, mealChoreSettingsSchema, mealTimesSchema, planCycleSchema } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, DEFAULT_PLAN_CYCLE, mealChoreSettingsSchema, mealTimesSchema, planCycleSchema, recipeLanguageSchema } from "@homefarer/shared";
 import { and, eq, gte, inArray, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -8,6 +8,7 @@ const settingsSchema = z
   .object({
     aiEnabled: z.boolean().optional(),
     aiRecipes: z.boolean().optional(),
+    recipeLanguage: recipeLanguageSchema.optional(),
     mealTimes: mealTimesSchema.optional(),
     mealChores: mealChoreSettingsSchema.optional(),
     planCycle: planCycleSchema.optional(),
@@ -158,11 +159,12 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
     if (!role) return c.json({ error: "Not found" }, 404);
     if (role !== "owner") return c.json({ error: "Only the adult who runs the household can change household settings" }, 403);
     const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
-    if (!input.success) return c.json({ error: "Say whether AI is on, which meals to plan, which meal chores to make, or when planning starts over" }, 400);
-    const { aiEnabled, aiRecipes, mealTimes, mealChores, planCycle } = input.data;
+    if (!input.success) return c.json({ error: "Say whether AI is on, which language recipes are imported in, which meals to plan, which meal chores to make, or when planning starts over" }, 400);
+    const { aiEnabled, aiRecipes, recipeLanguage, mealTimes, mealChores, planCycle } = input.data;
     const changes = {
       ...(aiEnabled === undefined ? {} : { aiEnabled }),
       ...(aiRecipes === undefined ? {} : { aiRecipes }),
+      ...(recipeLanguage === undefined ? {} : { recipeLanguage }),
       ...(mealTimes === undefined ? {} : { mealTimes }),
       ...(mealChores === undefined ? {} : { mealChores }),
       ...(planCycle === undefined ? {} : { planCycle }),
@@ -184,6 +186,7 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
     return c.json({
       aiEnabled: saved!.aiEnabled,
       aiRecipes: saved!.aiRecipes,
+      recipeLanguage: saved!.recipeLanguage,
       mealTimes: saved!.mealTimes ?? ALL_MEAL_TIMES,
       mealChores: saved!.mealChores ?? (await mealChoresFor(db, householdId)),
       planCycle: saved!.planCycle ?? DEFAULT_PLAN_CYCLE,

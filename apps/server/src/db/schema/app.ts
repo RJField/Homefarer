@@ -560,6 +560,8 @@ export const householdSetting = pgTable("household_setting", {
   aiEnabled: boolean("ai_enabled").notNull().default(true),
   /** With AI on, the Home assistant may look through the recipes each person can see. */
   aiRecipes: boolean("ai_recipes").notNull().default(true),
+  /** With AI on, the language imported recipes are translated into (a code from RECIPE_LANGUAGES). Null keeps each recipe's own language. */
+  recipeLanguage: text("recipe_language"),
   /** Which meals the household plans: days of the week and breakfast, lunch, dinner. Null is everything. */
   mealTimes: jsonb("meal_times").$type<MealTimes>(),
   /** Whether planned meals need a cook, and someone to clean up after. Null is the default. */

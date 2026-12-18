@@ -35,6 +35,25 @@ export async function aiRecipesFor(db: Db, householdIds: string[]): Promise<Map<
   return result;
 }
 
+/** The language each household's AI imports recipes into. Null, the default, keeps each recipe's own language. */
+export async function recipeLanguagesFor(db: Db, householdIds: string[]): Promise<Map<string, string | null>> {
+  const result = new Map<string, string | null>(householdIds.map((id) => [id, null]));
+  if (householdIds.length === 0) return result;
+  const rows = await db
+    .select({ householdId: householdSetting.householdId, recipeLanguage: householdSetting.recipeLanguage })
+    .from(householdSetting)
+    .where(inArray(householdSetting.householdId, householdIds));
+  for (const r of rows) result.set(r.householdId, r.recipeLanguage);
+  return result;
+}
+
+/** The language this person's imports go into: their household's choice, or the recipe's own without one. */
+export async function recipeLanguageForViewer(db: Db, viewer: Viewer): Promise<string | null> {
+  const householdId = [...viewer.memberships.keys()][0];
+  if (!householdId) return null;
+  return (await recipeLanguagesFor(db, [householdId])).get(householdId) ?? null;
+}
+
 /** Which meals each household plans. Everything unless the owner chose fewer. */
 export async function mealTimesFor(db: Db, householdIds: string[]): Promise<Map<string, MealTimes>> {
   const result = new Map(householdIds.map((id) => [id, ALL_MEAL_TIMES]));

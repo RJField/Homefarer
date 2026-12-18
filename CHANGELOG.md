@@ -26,6 +26,13 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 - `HOMEFARER_TAG` picks which image to run: `latest`, a release line such as
   `0.2`, or an exact release.
 
+### Recipes
+
+- Imported recipes now keep the language they were written in. Before, the AI
+  quietly translated them into English. The household owner can choose a
+  language to translate imports into instead, under Household, AI,
+  "Language of imported recipes".
+
 ### When you update
 
 - If you installed from a git checkout, `git pull` then `docker compose up -d --build`

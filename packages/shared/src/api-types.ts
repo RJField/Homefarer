@@ -316,6 +316,8 @@ export interface Household {
   aiSource?: { mode: HouseholdAiMode; label: string };
   /** With AI on, the Home assistant may look through the recipes each person can see. */
   aiRecipes: boolean;
+  /** With AI on, the language imported recipes are translated into (see recipe-language.ts). Null keeps each recipe's own language. */
+  recipeLanguage?: string | null;
   /** Which meals the household plans: days of the week and breakfast, lunch, dinner. */
   mealTimes: MealTimes;
   /** Whether planned meals need a cook, and someone to clean up after. */

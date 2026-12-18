@@ -219,6 +219,9 @@ export const api = {
   /** Whether the Home assistant may look through recipes. */
   setHouseholdAiRecipes: (householdId: string, aiRecipes: boolean) =>
     request<{ aiRecipes: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiRecipes } }),
+  /** The language AI imports recipes into: a code from RECIPE_LANGUAGES, or null to keep each recipe's own. */
+  setHouseholdRecipeLanguage: (householdId: string, recipeLanguage: string | null) =>
+    request<{ recipeLanguage: string | null }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { recipeLanguage } }),
   setPlanCycle: (householdId: string, planCycle: PlanCycle) =>
     request<{ planCycle: PlanCycle }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { planCycle } }),
   setMealTimes: (householdId: string, mealTimes: MealTimes) =>

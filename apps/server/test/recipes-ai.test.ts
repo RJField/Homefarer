@@ -6,11 +6,11 @@ import { anthropicAi } from "../src/ai/anthropic";
 import { setAi } from "../src/ai/current";
 import { openAiCompatibleAi } from "../src/ai/openai-compatible";
 import { AiUnavailable, type Ai } from "../src/ai/provider";
-import { structureRecipe, toDraft, type AiRecipe } from "../src/ai/recipe-format";
+import { languageRule, structureRecipe, toDraft, type AiRecipe } from "../src/ai/recipe-format";
 import { app } from "../src/app";
 import { recipePdf } from "../src/recipes/cookbook";
 import { recipeFromText } from "../src/recipes/from-text";
-import { fakeAi, signUp, type TestUser } from "./helpers";
+import { fakeAi, household, signUp, type TestUser } from "./helpers";
 
 let alice: TestUser;
 beforeAll(async () => {
@@ -107,6 +107,45 @@ describe("PDF import", () => {
     const draft = (await (await uploadPdf(alice, await recipePdf(stew))).json()) as { importedWith: string; notice: string };
     expect(draft.importedWith).toBe("rules");
     expect(draft.notice).toMatch(/simple rules/);
+  });
+});
+
+describe("recipe language", () => {
+  it("keeps the source's language unless the household picks one", async () => {
+    expect(languageRule(null)).toMatch(/same language as the source recipe\. Do not translate/);
+    expect(languageRule("de")).toMatch(/in German\. If the source is in another language, translate it/);
+    // A code the app doesn't know falls back to keeping the original.
+    expect(languageRule("xx")).toBe(languageRule(null));
+  });
+
+  it("tells the AI the household's language, which only the owner sets", async () => {
+    const owner = await signUp("owner");
+    const kid = await signUp("kid");
+    const householdId = await household([[owner, "owner"], [kid, "child"]]);
+    const prompts: string[] = [];
+    setAi(fakeAi(async (_text, system) => (prompts.push(system), aiAnswer)));
+
+    await uploadPdf(owner, await recipePdf(stew));
+    expect(prompts.at(-1)).toMatch(/Do not translate/);
+    const me = async (u: TestUser) =>
+      ((await (await u.request("/api/me")).json()) as { households: { recipeLanguage: string | null }[] }).households[0]!.recipeLanguage;
+    expect(await me(owner)).toBeNull();
+
+    const set = (u: TestUser, recipeLanguage: unknown) =>
+      u.request(`/api/household/${householdId}/settings`, { method: "PUT", body: { recipeLanguage } });
+    expect((await set(kid, "en")).status).toBe(403);
+    expect((await set(owner, "klingon")).status).toBe(400);
+    const res = await set(owner, "en");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { recipeLanguage: string }).recipeLanguage).toBe("en");
+    expect(await me(kid)).toBe("en");
+
+    await uploadPdf(kid, await recipePdf(stew));
+    expect(prompts.at(-1)).toMatch(/in English\. If the source is in another language, translate it/);
+
+    expect((await set(owner, null)).status).toBe(200);
+    await uploadPdf(owner, await recipePdf(stew));
+    expect(prompts.at(-1)).toMatch(/Do not translate/);
   });
 });
 

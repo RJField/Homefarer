@@ -20,7 +20,7 @@ import { aiChapters } from "../ai/cookbook-chapters";
 import { exportFamilies } from "../recipes/family";
 import { recipeFromHtml } from "../recipes/schema-org";
 import { aiFailure, AiUnavailable, MAX_RECIPE_TEXT, type Ai } from "../ai";
-import { aiForViewer } from "../ai/household";
+import { aiForViewer, recipeLanguageForViewer } from "../ai/household";
 import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
 import { structureRecipe, toDraft } from "../ai/recipe-format";
@@ -227,7 +227,7 @@ export const recipes = new Hono<AppEnv>()
     }
     const ruled = recipeFromHtml(page.text, page.url);
     const text = ruled ? draftToText(ruled) : pageText(page.text);
-    const result = await withAi(await importAi(c.var.viewer), ruled, text, page.url, ruled?.imageUrl ?? null);
+    const result = await withAi(await importWith(c.var.viewer), ruled, text, page.url, ruled?.imageUrl ?? null);
     if (!result) {
       return c.json({ error: "No recipe found on that page. Try the PDF import, or type it in." }, 422);
     }
@@ -254,7 +254,7 @@ export const recipes = new Hono<AppEnv>()
       return c.json({ error: "That PDF has no text to read. Scanned pages aren't supported yet." }, 422);
     }
     if (text.length > MAX_RECIPE_TEXT) return c.json({ error: "That PDF has too much text for one recipe" }, 413);
-    const result = await withAi(await importAi(c.var.viewer), recipeFromText(text), text, null, null);
+    const result = await withAi(await importWith(c.var.viewer), recipeFromText(text), text, null, null);
     if (!result) {
       return c.json({ error: "No recipe found in that PDF. Try typing it in instead." }, 422);
     }
@@ -432,6 +432,17 @@ function importAi(viewer: AppEnv["Variables"]["viewer"]): Promise<Ai | null> {
   return asUser(viewer.userId, (tx) => aiForViewer(tx, viewer));
 }
 
+/** The person's AI for reading an imported recipe, with their household's recipe language. */
+function importWith(viewer: AppEnv["Variables"]["viewer"]): Promise<ImportAi | null> {
+  return asUser(viewer.userId, async (tx) => {
+    const ai = await aiForViewer(tx, viewer);
+    return ai ? { ai, language: await recipeLanguageForViewer(tx, viewer) } : null;
+  });
+}
+
+/** The AI for an import, and the household's recipe language (null keeps the source's own). */
+type ImportAi = { ai: Ai; language: string | null };
+
 type ImportResult = RecipeDraft & { importedWith: "ai" | "rules"; notice: string | null };
 
 /**
@@ -440,11 +451,12 @@ type ImportResult = RecipeDraft & { importedWith: "ai" | "rules"; notice: string
  * read when there is no AI or it fails.
  */
 async function withAi(
-  ai: Ai | null, ruled: RecipeDraft | null, text: string, sourceUrl: string | null, imageUrl: string | null,
+  using: ImportAi | null, ruled: RecipeDraft | null, text: string, sourceUrl: string | null, imageUrl: string | null,
 ): Promise<ImportResult | null> {
-  if (ai && text.length <= MAX_RECIPE_TEXT) {
+  if (using && text.length <= MAX_RECIPE_TEXT) {
+    const { ai, language } = using;
     try {
-      const draft = toDraft(await structureRecipe(ai, text), sourceUrl, imageUrl);
+      const draft = toDraft(await structureRecipe(ai, text, language), sourceUrl, imageUrl);
       if (draft) return { ...draft, importedWith: "ai", notice: null };
     } catch (e) {
       aiFailure(ai, "reading a recipe", e);

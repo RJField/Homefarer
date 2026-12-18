@@ -48,6 +48,6 @@ export async function household(members: [TestUser, Role][]): Promise<string> {
 }
 
 /** An AI that answers every request with `answer(text)`, checked against the request's schema. */
-export function fakeAi(answer: (text: string) => Promise<unknown>): Ai {
-  return { name: "fake", structured: async ({ text, schema }) => schema.parse(await answer(text)) };
+export function fakeAi(answer: (text: string, system: string) => Promise<unknown>): Ai {
+  return { name: "fake", structured: async ({ text, system, schema }) => schema.parse(await answer(text, system)) };
 }
