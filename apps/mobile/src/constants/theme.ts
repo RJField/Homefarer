@@ -36,8 +36,14 @@ export type ThemeName = 'field' | 'inkClay' | 'workshop' | 'lantern';
  */
 export type Room = 'house' | 'kitchen' | 'pantry' | 'utility' | 'living';
 
-/** Each room's colour in one mode. It takes the place of the tint in that room, so it meets the same contrast. */
-export type RoomColors = Record<Exclude<Room, 'house'>, string> & { onRoom: string };
+/** The four rooms, without the house. */
+export type RoomId = Exclude<Room, 'house'>;
+
+/**
+ * Each room's colour in one mode. It takes the place of the tint in that room, so it meets the same contrast, and no
+ * room shares its colour with the house's tint, so stepping into a room always changes the light.
+ */
+export type RoomColors = Record<RoomId, string> & { onRoom: string };
 
 export type Theme = {
   name: string;
@@ -84,8 +90,8 @@ export const Themes: Record<ThemeName, Theme> = {
       danger: '#F2766B',
     },
     rooms: {
-      light: { kitchen: '#974A22', pantry: '#3E5638', utility: '#835411', living: '#7A4A63', onRoom: '#FFFFFF' },
-      dark: { kitchen: '#E39A62', pantry: '#9DBB8C', utility: '#E0A54C', living: '#D58E9E', onRoom: '#14110F' },
+      light: { kitchen: '#974A22', pantry: '#1F5E5A', utility: '#435C7E', living: '#7A4A63', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#F29A80', pantry: '#79C2B4', utility: '#9DB4D6', living: '#D58E9E', onRoom: '#14110F' },
     },
   },
   inkClay: {
@@ -120,8 +126,8 @@ export const Themes: Record<ThemeName, Theme> = {
       danger: '#F2766B',
     },
     rooms: {
-      light: { kitchen: '#984829', pantry: '#2D6170', utility: '#7D5A1E', living: '#2C4767', onRoom: '#FFFFFF' },
-      dark: { kitchen: '#E38C64', pantry: '#7FB5C2', utility: '#D9B676', living: '#8FB0D6', onRoom: '#16191D' },
+      light: { kitchen: '#A3393B', pantry: '#2D6170', utility: '#7D5A1E', living: '#6E4567', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#F08591', pantry: '#7FB5C2', utility: '#E6A85C', living: '#C99BC0', onRoom: '#16191D' },
     },
   },
   workshop: {
@@ -156,8 +162,8 @@ export const Themes: Record<ThemeName, Theme> = {
       danger: '#F58A8A',
     },
     rooms: {
-      light: { kitchen: '#A3452A', pantry: '#566131', utility: '#8A5A12', living: '#5A524C', onRoom: '#FFFFFF' },
-      dark: { kitchen: '#E0784F', pantry: '#A8B66A', utility: '#D69A2D', living: '#C9B8A8', onRoom: '#1B1815' },
+      light: { kitchen: '#9E2F4A', pantry: '#2F6A55', utility: '#4D5F78', living: '#6B4664', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#EE86A8', pantry: '#7DC4A4', utility: '#A9B9CC', living: '#D2A6C6', onRoom: '#1B1815' },
     },
   },
   lantern: {
@@ -184,7 +190,7 @@ export const Themes: Record<ThemeName, Theme> = {
       backgroundElement: '#1C1736',
       backgroundSelected: '#2A2350',
       border: '#2F2856',
-      tint: '#FF9F5A',
+      tint: '#B9A6FF',
       onTint: '#1A1030',
       secondary: '#7FD8FF',
       accent: '#FF5FA2',
@@ -192,11 +198,43 @@ export const Themes: Record<ThemeName, Theme> = {
       danger: '#FF7A7A',
     },
     rooms: {
-      light: { kitchen: '#A83C10', pantry: '#0B6E56', utility: '#7D5503', living: '#7B3FC4', onRoom: '#FFFFFF' },
-      dark: { kitchen: '#FF8A3D', pantry: '#2FD3A6', utility: '#FFC24A', living: '#C77DFF', onRoom: '#14102A' },
+      light: { kitchen: '#A83C10', pantry: '#0B6E56', utility: '#7D5503', living: '#1F5FA8', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#FF8A3D', pantry: '#2FD3A6', utility: '#FFC24A', living: '#6CC6FF', onRoom: '#14102A' },
     },
   },
 };
+
+/** Blend two #rrggbb colours: 0 is all `a`, 1 is all `b`. */
+export function mix(a: string, b: string, amount: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2]
+    .map((i) => Math.round(channel(a, i) * (1 - amount) + channel(b, i) * amount).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/** How much of the room's colour washes the page for selected things: a soft light, stronger at night. */
+const ROOM_WASH = { light: 0.1, dark: 0.16 } as const;
+
+const palettes = new Map<string, Palette>();
+
+/**
+ * The palette inside a room. The room's colour takes the place of the tint, and a soft wash of it takes the place of
+ * the selected background, so chips, the lit dock button and selected rows glow in the room's light. The house is the
+ * theme's own palette. Every room colour reaches 4.5:1 against the page, cards and its wash, and the text does too.
+ */
+export function roomPalette(theme: ThemeName, scheme: 'light' | 'dark', room: Room): Palette {
+  const base = Themes[theme][scheme];
+  if (room === 'house') return base;
+  const key = `${theme}/${scheme}/${room}`;
+  let palette = palettes.get(key);
+  if (!palette) {
+    const rooms = Themes[theme].rooms[scheme];
+    const tint = rooms[room];
+    palette = { ...base, tint, onTint: rooms.onRoom, backgroundSelected: mix(base.background, tint, ROOM_WASH[scheme]) };
+    palettes.set(key, palette);
+  }
+  return palette;
+}
 
 export const DefaultThemeName: ThemeName = 'field';
 

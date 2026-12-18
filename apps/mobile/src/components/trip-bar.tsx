@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { router, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { under, useKeyboardShown, WITHOUT_TAB_BAR } from '@/components/app-tab-bar';
+import { useKeyboardShown, WITHOUT_TAB_BAR } from '@/components/app-tab-bar';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { authClient } from '@/lib/auth';
 import { keys } from '@/lib/queries';
+import { under } from '@/lib/rooms';
 
 /**
  * While you're shopping, a bar above the menu on every screen leads back to

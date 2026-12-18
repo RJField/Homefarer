@@ -44,8 +44,16 @@ export function AppearanceCard() {
               ]}>
               <View style={[styles.swatches, { backgroundColor: colors.background, borderColor: theme.border }]}>
                 {/* The house, then the kitchen, pantry, utility room and living room. */}
-                {[colors.tint, rooms.kitchen, rooms.pantry, rooms.utility, rooms.living].map((c) => (
-                  <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
+                {(
+                  [
+                    ['house', colors.tint],
+                    ['kitchen', rooms.kitchen],
+                    ['pantry', rooms.pantry],
+                    ['utility', rooms.utility],
+                    ['living', rooms.living],
+                  ] as const
+                ).map(([room, c]) => (
+                  <View key={room} style={[styles.swatch, { backgroundColor: c }]} />
                 ))}
               </View>
               <View style={styles.flex}>

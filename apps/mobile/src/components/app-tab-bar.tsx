@@ -5,14 +5,13 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useRoomColors, useTheme } from '@/hooks/use-theme';
+import { roomPalette, type Room } from '@/constants/theme';
+import { useScheme, useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { useAppearance } from '@/lib/appearance';
 import { authClient } from '@/lib/auth';
 import { keys } from '@/lib/queries';
-import type { Room } from '@/constants/theme';
-import { ROOM_ORDER, ROOMS, rememberTab, roomFor, roomHref, under } from '@/lib/rooms';
-
-export { under };
+import { ROOM_TAB_PATHS, ROOMS, rememberTab, roomFor, roomHref, under } from '@/lib/rooms';
 
 type Dock = {
   room: Room;
@@ -20,19 +19,20 @@ type Dock = {
   icon: SymbolViewProps['name'];
 };
 
-/** Home, then the four rooms, always in this order and place. */
+/**
+ * Home, then the four rooms, always in this order and place. Each icon is a thing you'd find in that room:
+ * the pot in the kitchen, the basket in the pantry, the washer in the utility room, the sofa in the living room.
+ */
 const DOCK: Dock[] = [
   { room: 'house', label: 'Home', icon: { ios: 'house', android: 'home', web: 'home' } },
-  { room: 'kitchen', label: 'Kitchen', icon: { ios: 'fork.knife', android: 'restaurant', web: 'restaurant' } },
-  { room: 'pantry', label: 'Pantry', icon: { ios: 'cart', android: 'shopping_cart', web: 'shopping_cart' } },
-  { room: 'utility', label: 'Utility', icon: { ios: 'sparkles', android: 'cleaning_services', web: 'cleaning_services' } },
-  { room: 'living', label: 'Living', icon: { ios: 'sofa', android: 'weekend', web: 'weekend' } },
+  { room: 'kitchen', label: ROOMS.kitchen.name, icon: { ios: 'frying.pan', android: 'skillet', web: 'skillet' } },
+  { room: 'pantry', label: ROOMS.pantry.name, icon: { ios: 'basket', android: 'shopping_basket', web: 'shopping_basket' } },
+  { room: 'utility', label: ROOMS.utility.name, icon: { ios: 'washer', android: 'local_laundry_service', web: 'local_laundry_service' } },
+  { room: 'living', label: ROOMS.living.name, icon: { ios: 'sofa', android: 'weekend', web: 'weekend' } },
 ];
 
 /** Screens for people outside the app, or not signed in yet: no menu there. */
 export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
-
-const TAB_PATHS = new Set(['/', ...ROOM_ORDER.flatMap((r) => ROOMS[r].tabs.map((t) => t.href))]);
 
 /**
  * The dock: the way between Home and the rooms. It sits under every screen, not only the rooms' own,
@@ -40,7 +40,8 @@ const TAB_PATHS = new Set(['/', ...ROOM_ORDER.flatMap((r) => ROOMS[r].tabs.map((
  */
 export function AppTabBar() {
   const theme = useTheme();
-  const rooms = useRoomColors();
+  const { theme: themeName } = useAppearance();
+  const scheme = useScheme();
   const path = usePathname();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -66,8 +67,9 @@ export function AppTabBar() {
       ]}>
       {DOCK.map((item) => {
         const active = item.room === here;
-        // Each room lights in its own colour, the same colour as the screens behind it.
-        const color = active ? rooms[item.room] : theme.textSecondary;
+        // Each room lights in its own colour and soft wash, the same light as the screens behind it.
+        const lit = roomPalette(themeName, scheme, item.room);
+        const color = active ? lit.tint : theme.textSecondary;
         const badge = item.room === 'living' && unread > 0;
         return (
           <Pressable
@@ -77,7 +79,7 @@ export function AppTabBar() {
             accessibilityLabel={badge ? `${item.label}, ${unread} unread` : item.label}
             onPress={() => open(roomHref(item.room), path)}
             style={[styles.tab, wide && styles.tabWide]}>
-            <View style={[styles.icon, active && { backgroundColor: theme.backgroundSelected }]}>
+            <View style={[styles.icon, active && { backgroundColor: lit.backgroundSelected }]}>
               <SymbolView name={item.icon} tintColor={color} size={22} />
               {badge ? (
                 <View style={[styles.badge, { backgroundColor: theme.accent }]} accessibilityLabel={`${unread} unread`}>
@@ -97,7 +99,7 @@ export function AppTabBar() {
 
 function open(href: Href, path: string) {
   // On a tab screen, just switch tabs. Further in, close what's open and land on the tab.
-  if (TAB_PATHS.has(path)) router.navigate(href);
+  if (path === '/' || ROOM_TAB_PATHS.has(path)) router.navigate(href);
   else router.dismissTo(href);
 }
 

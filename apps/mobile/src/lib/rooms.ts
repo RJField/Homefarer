@@ -1,6 +1,6 @@
 import type { Href } from 'expo-router';
 
-import type { Room } from '@/constants/theme';
+import type { Room, RoomId } from '@/constants/theme';
 
 /** Paths that sit under a prefix, the prefix itself included. */
 export const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
@@ -8,20 +8,18 @@ export const under = (path: string, ...prefixes: string[]) => prefixes.some((p) 
 export type RoomTab = { href: Href & string; label: string };
 
 export type RoomInfo = {
+  /** The room's name, the same in the dock and at the top of its screens. */
   name: string;
   /** What the room is for, in a few words, under its name. */
   pillar: string;
   /** The room's full screens, in the order of its tabs. The first is where the room opens. */
   tabs: RoomTab[];
-  /** Every path inside the room, its tabs' own screens included. */
-  paths: string[];
 };
 
 /**
  * The app as a house. Home is the house itself; each pillar is a room with its own colour, scene and screens.
- * A screen belongs to the room it opens from, so the colour on screen always matches the lit room in the dock.
  */
-export const ROOMS: Record<Exclude<Room, 'house'>, RoomInfo> = {
+export const ROOMS: Record<RoomId, RoomInfo> = {
   kitchen: {
     name: 'Kitchen',
     pillar: 'Meals and recipes',
@@ -29,19 +27,16 @@ export const ROOMS: Record<Exclude<Room, 'house'>, RoomInfo> = {
       { href: '/plan', label: 'Week plan' },
       { href: '/recipes', label: 'Recipes' },
     ],
-    paths: ['/plan', '/events', '/recipes'],
   },
   pantry: {
     name: 'Pantry',
     pillar: 'Lists and shopping',
     tabs: [{ href: '/lists', label: 'Lists' }],
-    paths: ['/lists', '/shop'],
   },
   utility: {
     name: 'Utility room',
     pillar: 'Chores around the home',
     tabs: [{ href: '/chores', label: 'Chores' }],
-    paths: ['/chores'],
   },
   living: {
     name: 'Living room',
@@ -50,20 +45,36 @@ export const ROOMS: Record<Exclude<Room, 'house'>, RoomInfo> = {
       { href: '/chats', label: 'Chats' },
       { href: '/household', label: 'Household' },
     ],
-    paths: ['/chats', '/checkin', '/household'],
   },
 };
 
-export const ROOM_ORDER = ['kitchen', 'pantry', 'utility', 'living'] as const;
+export const ROOM_ORDER: readonly RoomId[] = ['kitchen', 'pantry', 'utility', 'living'];
 
-/** The room a path belongs to. Home, your avatar and your own settings are the house itself. */
-export function roomFor(path: string): Room {
-  for (const room of ROOM_ORDER) if (under(path, ...ROOMS[room].paths)) return room;
-  return 'house';
+/**
+ * Which room each screen lives in, by the first part of its route: `lists/[id]` and `/lists/abc` are both the pantry.
+ * This is the one place that says so. Anything not listed (Home, your avatar, your dietary needs) is the house itself.
+ */
+const ROOM_OF: Record<string, RoomId> = {
+  plan: 'kitchen',
+  recipes: 'kitchen',
+  events: 'kitchen',
+  lists: 'pantry',
+  shop: 'pantry',
+  chores: 'utility',
+  chats: 'living',
+  checkin: 'living',
+  household: 'living',
+};
+
+/** The room of a route name (`lists/[id]`) or a path (`/lists/abc`). */
+export function roomFor(route: string): Room {
+  const first = route.replace(/^\//, '').split('/')[0];
+  return ROOM_OF[first] ?? 'house';
 }
 
-/** The room whose tab screen this exactly is, if any: those screens open with the room's header. */
-export function roomTabAt(path: string): { room: Exclude<Room, 'house'>; tab: RoomTab } | null {
+/** The room tab whose screen this exactly is, if any: those screens open with the room's header. */
+export function roomTabAt(route: string): { room: RoomId; tab: RoomTab } | null {
+  const path = route.startsWith('/') ? route : `/${route}`;
   for (const room of ROOM_ORDER) {
     const tab = ROOMS[room].tabs.find((t) => t.href === path);
     if (tab) return { room, tab };
@@ -71,8 +82,11 @@ export function roomTabAt(path: string): { room: Exclude<Room, 'house'>; tab: Ro
   return null;
 }
 
+/** Every room tab's path, for the dock to tell a room's own screen from a screen further in. */
+export const ROOM_TAB_PATHS: ReadonlySet<string> = new Set(ROOM_ORDER.flatMap((r) => ROOMS[r].tabs.map((t) => t.href)));
+
 // The tab each room was last left on while the app is open, so going back to a room returns there.
-const lastTab = new Map<Room, Href>();
+const lastTab = new Map<RoomId, Href>();
 
 export function rememberTab(path: string) {
   const at = roomTabAt(path);
