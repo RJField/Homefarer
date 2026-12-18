@@ -32,7 +32,7 @@ const DOCK: Dock[] = [
 ];
 
 /** Screens for people outside the app, or not signed in yet: no menu there. */
-export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/s'];
+export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/welcome', '/s'];
 
 /**
  * The dock: the way between Home and the rooms. It sits under every screen, not only the rooms' own,

@@ -38,7 +38,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 - **Recipe import** from a web link or a PDF. Every recipe is rewritten into one consistent format with a mise en place section, so all chopping, measuring and prep comes first and the cooking steps use prepared ingredients. Servings scale, and amounts convert between units.
 - **Recipe search** by title, tag or ingredient, with tag suggestions on the check screen.
 - **Nutrition per serving**, estimated from each recipe's ingredients: energy, protein, carbohydrate, sugars, fat, saturates, fibre and salt, clearly marked as an estimate, with how every ingredient was read. The food table (about 400 foods, English and German names) is built in, from the USDA's public-domain reference data, so it works offline and nothing leaves the device. No AI.
-- **Cookbook export**: the whole collection, or picked recipes, as a zip with one PDF per recipe. Recipe pages and PDFs draw the ingredients as a stencil pattern.
+- **Cookbook**: the whole collection, or picked recipes, bound into one printable PDF. Pick a cover drawn like the app's rooms (the household at the stove, everyone round the table, a framed family portrait, or a wreath of the book's own ingredients) in one of five colourways, and who stands on it. Chapters come by kind of dish, by your tags, from the AI, or laid out by hand. The book has a "By" page with everyone in the household as they are on the day it's made, linked contents, a page opening each chapter, page numbers, bookmarks and a back cover. A zip with one PDF per recipe is still there too. Recipe pages and PDFs draw the ingredients as a stencil pattern.
 - **Read-only share links** for a recipe or a list, for someone outside the household, with an expiry you choose.
 
 ### Utility room: chores
@@ -50,7 +50,13 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 - **Chats**: a household chat, direct chats between members, and the check-in and trip chats. Unread counts, sender names, live updates.
 - **Events**: the family calendar, a week at a time from today, showing only days with something on. Timed, all-day and multi-day events, each visible to the whole household or to picked people (so a surprise party stays a surprise).
-- **Household**: owner, adult and child roles, and pets as members. Invite people by email or link. Only the owner changes household settings and removes members.
+- **Household**: owner, adult and child roles, and pets as members. Invite people by email or link, see who hasn't joined yet, and take an invite back. Only the owner changes household settings and removes members.
+
+### Getting started
+
+- **Signing in** offers a passkey, Apple and Google first (whichever the server has), then email and password. On the web a saved passkey also shows up in the email field's suggestions.
+- **Sign-up** knows where you came from. On a new server it says you're the first account. From an invite link it shows whose household it is, who invited you and the address it went to (masked, such as `s•••@example.com`), before you have an account.
+- **Welcome**: a short setup after sign-up, one step at a time: you (name, avatar, dietary needs, and how you sign in: password, Google, Apple and passkeys in one place), your household (start one, join from a pasted invite link, or join an invite waiting for your Google or Apple address), then for a new household's owner how it eats (meals, planning cycle, meal chores, AI) and who lives there (invites and pets, with the family scene filling up), and last this device (theme, notifications, calendar). Only the household is needed; everything else can be skipped and changed later.
 - **Appearance**: four themes, each in light and dark. **Field** (moss, ochre and bark on khaki), **Ink & Clay** (navy ink on stone, with terracotta), **Workshop** (rust, olive and charcoal) and **Lantern** (warm lamplight on deep indigo). The choice is per device, and light or dark follows the device unless you pick one.
 
 ## Privacy and security
@@ -251,7 +257,7 @@ After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a m
 
 If another branch added a migration first, renumber yours after it and give it a later `when` in `drizzle/meta/_journal.json`; never edit a migration that's already on main. `pnpm db:check origin/main` checks all of that, and CI runs it on every pull request.
 
-Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. To see which ingredients in your recipes have no motif yet, most common first:
+Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. There are 80 of them so far, all drawn for this app: [the full set](docs/images/stencil-motifs.png). To see which ingredients in your recipes have no motif yet, most common first:
 
 ```bash
 pnpm stencil:coverage    # add a number for more rows, e.g. pnpm stencil:coverage 50

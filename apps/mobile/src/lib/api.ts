@@ -1,4 +1,6 @@
 import type {
+  ChapterPlan,
+  CookbookRequest,
   Avatar,
   ChoreStatus,
   CreateChore,
@@ -34,6 +36,8 @@ import type {
   DietNuggets,
   FamilyEvent,
   HouseholdPet,
+  InvitationPreview,
+  WaitingInvitations,
   IngredientCategoryEntry,
   ListItem,
   Me,
@@ -159,6 +163,15 @@ export interface AssistantTurn {
 
 export const api = {
   me: () => request<Me>('/api/me'),
+  /** Invites waiting for you, when your email address is verified (Google or Apple sign-in). */
+  myInvitations: () => request<WaitingInvitations>('/api/me/invitations'),
+  /** What an invite link is for, before signing in. Sends no cookies. */
+  invitationPreview: async (id: string): Promise<InvitationPreview> => {
+    const res = await fetch(`${serverUrl()}/api/public/invitations/${encodeURIComponent(id)}`, { credentials: 'omit' });
+    const body = (await res.json().catch(() => ({}))) as InvitationPreview & { error?: string };
+    if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+    return body;
+  },
   /** The household's own words, which the spelling check on lists accepts. */
   words: () => request<string[]>('/api/words'),
   addWords: (words: string[]) => request<void>('/api/words', { method: 'POST', body: { words } }),
@@ -307,6 +320,11 @@ export const api = {
   /** Address of the cookbook zip: all recipes, or the ones picked. */
   cookbookPath: (ids?: string[]) => `/api/recipes/export${ids?.length ? `?ids=${ids.join(',')}` : ''}`,
   cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
+  /** The cookbook as one PDF, with its cover, chapters and contents. */
+  cookbookPdf: async (body: CookbookRequest) => (await raw('/api/recipes/cookbook', { method: 'POST', body })).arrayBuffer(),
+  /** Chapter ideas for the cookbook: from the household's AI when it's on, otherwise by kind of dish. */
+  cookbookChapters: (ids?: string[]) =>
+    request<{ chapters: ChapterPlan[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/cookbook/chapters', { method: 'POST', body: { ids } }),
   events: (from: string, to: string) => request<FamilyEvent[]>(`/api/events?from=${from}&to=${to}`),
   event: (id: string) => request<FamilyEvent>(`/api/events/${id}`),
   createEvent: (body: CreateEvent) => request<FamilyEvent>('/api/events', { method: 'POST', body }),

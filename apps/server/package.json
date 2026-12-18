@@ -20,6 +20,8 @@
     "@anthropic-ai/sdk": "^1.22.0",
     "@better-auth/expo": "^1.7.30",
     "@better-auth/passkey": "1.7.30",
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/inter": "^5.3.2",
     "@homefarer/shared": "workspace:*",
     "@hono/node-server": "^2.1.13",
     "better-auth": "^1.7.30",

@@ -48,6 +48,10 @@ export interface SignInOptions {
   /** Where this server's source code is (AGPL). */
   sourceUrl?: string;
   apple: boolean;
+  /** Who may make an account: everyone, or (the default) only people a household invited. */
+  signUps?: 'open' | 'invite';
+  /** Nobody has an account yet: the first person to sign up sets this Homefarer up. */
+  firstAccount?: boolean;
 }
 
 /** Which ways in this server offers. Asked without signing in. */

@@ -9,7 +9,7 @@
  */
 import type {
   Avatar, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
-  DietNuggets, FamilyEvent, HouseholdPet, IngredientCategoryEntry, ListItem, Me, Meal, MealChoreSettings,
+  DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, Me, Meal, MealChoreSettings,
   MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
 } from "@homefarer/shared";
@@ -21,6 +21,7 @@ import type { checkins } from "./routes/checkins";
 import type { chores } from "./routes/chores";
 import type { events } from "./routes/events";
 import type { household } from "./routes/household";
+import type { myInvitations, publicInvitations } from "./routes/invitations";
 import type { ingredients } from "./routes/ingredients";
 import type { lists } from "./routes/lists";
 import type { me } from "./routes/me";
@@ -61,6 +62,8 @@ export type Contract = [
   Sends<Reply<MeRoutes["index"]["$get"]>, Me>,
   Sends<Reply<MeRoutes["dietary"]["$put"]>, { dietary: DietaryNeeds }>,
   Sends<Reply<MeRoutes["avatar"]["$put"]>, { avatar: Avatar }>,
+  Sends<Reply<Client<typeof myInvitations>["index"]["$get"]>, WaitingInvitations>,
+  Sends<Reply<Client<typeof publicInvitations>[":id"]["$get"]>, InvitationPreview>,
   Sends<Reply<Client<typeof words>["index"]["$get"]>, string[]>,
   Sends<Reply<Client<typeof ingredients>["index"]["$get"]>, IngredientCategoryEntry[]>,
   Sends<Reply<Client<typeof ingredients>["index"]["$post"]>, IngredientCategoryEntry[]>,
