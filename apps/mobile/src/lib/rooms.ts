@@ -49,6 +49,7 @@ export const ROOMS: Record<RoomId, RoomInfo> = {
       { href: '/chats', label: 'Chats' },
       { href: '/events', label: 'Events' },
       { href: '/household', label: 'Household' },
+      { href: '/insights', label: 'Insights' },
     ],
   },
 };
@@ -71,6 +72,8 @@ const ROOM_OF: Record<string, RoomId> = {
   events: 'living',
   checkin: 'living',
   household: 'living',
+  insights: 'living',
+  visitors: 'living',
 };
 
 /** The room of a route name (`lists/[id]`) or a path (`/lists/abc`). */

@@ -328,6 +328,10 @@ export interface Me {
   ai: boolean;
   /** Whether the server has an AI set up at all. */
   aiAvailable: boolean;
+  /** Whether this person may see the server's visitor analytics (ANALYTICS_ADMINS). */
+  analyticsAdmin?: boolean;
+  /** Whether this person turned detailed analytics off for themselves. */
+  analyticsOptOut?: boolean;
 }
 
 /**
@@ -512,4 +516,151 @@ export interface PushDevice {
   id: string;
   device: string | null;
   createdAt: string;
+}
+
+/**
+ * Household insights: what the household has been doing, counted from its
+ * own data in the app. Only what the viewer can see is counted, so a private
+ * list or meal never shows up in someone else's numbers.
+ */
+export interface HouseholdInsights {
+  householdId: string;
+  /** The first and last day counted, inclusive (YYYY-MM-DD). */
+  from: string;
+  to: string;
+  totals: {
+    mealsPlanned: number;
+    /** Different recipes on the plan. */
+    recipesCooked: number;
+    recipesAdded: number;
+    itemsAdded: number;
+    itemsTicked: number;
+    trips: number;
+    /** Average shopping trip, in minutes, for trips that ended. Null without any. */
+    tripMinutes: number | null;
+    choresDone: number;
+  };
+  /** One row per week (weeks start on Monday), oldest first, every week in the range included. */
+  weeks: { week: string; meals: number; itemsTicked: number; choresDone: number; trips: number }[];
+  /** Most planned recipes, most first. */
+  topRecipes: { recipeId: string | null; title: string; times: number }[];
+  /** Most added groceries, by name, most first. */
+  topItems: { name: string; times: number }[];
+  /** Planned meals per slot. */
+  slots: { slot: "breakfast" | "lunch" | "dinner"; meals: number }[];
+  /** Where list items came from: typed in, a recipe, the plan or a chat. */
+  itemSources: { source: "manual" | "recipe" | "meal_plan" | "chat"; items: number }[];
+  /** Shopping trips per weekday, 0 Monday to 6 Sunday. */
+  tripDays: number[];
+  /** Each household member's part, by user id. */
+  people: {
+    userId: string;
+    mealsCooked: number;
+    itemsAdded: number;
+    itemsTicked: number;
+    trips: number;
+    choresDone: number;
+  }[];
+}
+
+/**
+ * Visitor analytics for whoever runs the server: anonymous, first-party
+ * counts of visits and feature use. Visitors are counted per day from a hash
+ * that changes daily, so a visitor can't be followed from one day to the next;
+ * signed-in people are counted by a pseudonymous key, never by name.
+ */
+export interface VisitorReport {
+  enabled: boolean;
+  /** "detailed" fills in the sessions, retention, funnel, flows, errors and people below. */
+  mode: "off" | "on" | "detailed";
+  days: number;
+  retentionDays: number;
+  summary: {
+    /** Unique visitors, added up day by day. */
+    visitors: number;
+    pageviews: number;
+    /** Visitors who saw only one screen that day, as a share of visitors (0 to 1). */
+    bounceRate: number | null;
+    /** Different signed-in people in the period. */
+    signedInPeople: number;
+    apiCalls: number;
+    /** API calls that failed on the server (5xx), as a share (0 to 1). */
+    errorRate: number | null;
+  };
+  /** Signed-in people active in the last 1, 7 and 30 days. */
+  active: { day: number; week: number; month: number };
+  daily: { day: string; visitors: number; pageviews: number; people: number; apiCalls: number }[];
+  pages: { path: string; views: number; visitors: number }[];
+  entryPages: { path: string; visitors: number }[];
+  referrers: { host: string; visitors: number }[];
+  browsers: { name: string; visitors: number }[];
+  systems: { name: string; visitors: number }[];
+  devices: { name: string; visitors: number }[];
+  features: { route: string; /** A plain name for the route, if it has one. */ label: string | null; calls: number; people: number; errors: number; p95Ms: number | null }[];
+  /** Visits per hour of the day (UTC), 0 to 23. */
+  hours: number[];
+  /** Named actions the app reported, most first. */
+  events: { name: string; count: number; people: number; visitors: number }[];
+  /** Average time on each screen, longest total first. */
+  screenTime: { path: string; views: number; avgMs: number; totalMs: number }[];
+  platforms: { name: string; visitors: number }[];
+  appVersions: { name: string; visitors: number }[];
+  countries: { name: string; visitors: number }[];
+  /** Client errors, grouped by message, most first. */
+  errors: { message: string; count: number; people: number; lastAt: string; path: string | null; stack: string | null }[];
+  /** Detailed mode only: sittings in the app. */
+  sessions: { count: number; avgMs: number | null; avgScreens: number | null; newVisitors: number; returningVisitors: number };
+  /** Detailed mode only: from one screen to the next, most common first. */
+  flows: { from: string; to: string; count: number }[];
+  /** Detailed mode only: how many signed-in people reached each step at any time in the period. */
+  funnel: { step: string; people: number }[];
+  /**
+   * Detailed mode only: people grouped by the week they were first seen, and
+   * the share of them active in each later week (week 0 is always 1).
+   */
+  retention: { week: string; people: number; weeks: number[] }[];
+  /** Detailed mode only: signed-in people, most recently active first. */
+  people: {
+    userId: string;
+    name: string;
+    email: string;
+    firstAt: string;
+    lastAt: string;
+    sessions: number;
+    screens: number;
+    actions: number;
+    apiCalls: number;
+    errors: number;
+    platform: string | null;
+    /** The address they were last seen from, and how many different ones in the period. */
+    ip: string | null;
+    ips: number;
+  }[];
+  /** Detailed mode only: the IP addresses visits came from, most visitors first. */
+  ips: { ip: string; visitors: number; people: number; lastAt: string }[];
+}
+
+/** Detailed mode only: one person's recent activity, newest first. */
+export interface PersonTimeline {
+  userId: string;
+  name: string;
+  email: string;
+  optedOut: boolean;
+  events: {
+    at: string;
+    kind: "page" | "event" | "error" | "timing" | "api";
+    path: string;
+    name: string | null;
+    props: Record<string, string | number | boolean> | null;
+    status: number | null;
+    durationMs: number | null;
+    session: string | null;
+    platform: string | null;
+    device: string | null;
+    browser: string | null;
+    os: string | null;
+    appVersion: string | null;
+    country: string | null;
+    ip: string | null;
+  }[];
 }

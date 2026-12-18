@@ -309,6 +309,13 @@
       "when": 1797629687725,
       "tag": "0043_trip_chat_title",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797630310375,
+      "tag": "0044_usage_analytics",
+      "breakpoints": true
     }
   ]
 }

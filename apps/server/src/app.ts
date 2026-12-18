@@ -29,6 +29,9 @@ import { sharePage } from "./routes/share-page";
 import { trips } from "./routes/trips";
 import { publicShares, shares } from "./routes/shares";
 import { myInvitations, publicInvitations } from "./routes/invitations";
+import { adminAnalytics, publicVisits } from "./routes/analytics";
+import { insights } from "./routes/insights";
+import { analyticsConfig, countApiCall } from "./analytics/visitors";
 
 export type AppEnv = {
   Variables: {
@@ -46,13 +49,19 @@ app.use(
   cors({
     origin: [env.PUBLIC_URL, ...env.TRUSTED_ORIGINS],
     credentials: true,
-    allowHeaders: ["Content-Type", "Authorization", "Cookie"],
+    allowHeaders: [
+      "Content-Type", "Authorization", "Cookie",
+      // Detailed analytics: the device's id, the session, and the app's platform and version.
+      "X-Homefarer-Visitor", "X-Homefarer-Session", "X-Homefarer-Platform", "X-Homefarer-Version",
+    ],
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   }),
 );
 
 app.use("/api/*", requestSizeLimit);
 app.use("/api/*", sameOriginChanges);
+// Visitor analytics, when ANALYTICS=on: which features get used (see src/analytics/visitors.ts).
+app.use("/api/*", countApiCall);
 
 // For uptime checks and container health checks: answers 503 when the database can't be reached.
 app.get("/api/health", async (c) => {
@@ -75,7 +84,8 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 // The sign-in screen asks which ways in this server offers, who may make an
 // account, and whether this is a new server waiting for its first person.
 app.get("/api/public/sign-in-options", async (c) =>
-  c.json({ ...signInOptions, email: signInOptions.email, signUps: env.SIGN_UPS, firstAccount: await noAccountsYet() }),
+  c.json({ ...signInOptions, email: signInOptions.email, signUps: env.SIGN_UPS, firstAccount: await noAccountsYet(),
+    visitorAnalytics: analyticsConfig.mode !== "off", analyticsMode: analyticsConfig.mode }),
 );
 // What an invite link is for, so the sign-up screen can say so (see routes/invitations.ts).
 app.route("/api/public/invitations", publicInvitations);
@@ -84,6 +94,8 @@ app.route("/api/public/invitations", publicInvitations);
 app.route("/api/public/shares", publicShares);
 // The page a share link opens, with link-preview tags (see routes/share-page.ts).
 app.route("/s", sharePage);
+// The app reports screens, actions and errors, for usage analytics (a no-op when it's off).
+app.route("/api/public/visits", publicVisits);
 
 /** See the middleware below. These routes use `asUser` themselves for the little they read. */
 const OUTSIDE_TRANSACTION = new Set(["/api/recipes/import/url", "/api/recipes/import/pdf"]);
@@ -152,3 +164,5 @@ app.route("/api/trips", trips);
 app.route("/api/words", words);
 app.route("/api/ingredients", ingredients);
 app.route("/api/chores", chores);
+app.route("/api/insights", insights);
+app.route("/api/admin/analytics", adminAnalytics);

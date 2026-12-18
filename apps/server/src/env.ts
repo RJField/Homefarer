@@ -86,6 +86,24 @@ const envSchema = z.object({
    * can reach the server.
    */
   SIGN_UPS: tidy(z.enum(["invite", "open"]).default("invite")),
+  /**
+   * Usage analytics for whoever runs the server, kept in this server's own
+   * database and never sent anywhere. Off by default.
+   * "on": anonymous counts of screens, actions and features, without
+   * cookies, IP addresses or names; a visitor is only recognised for a day.
+   * "detailed": full telemetry: a lasting id per device, sessions, the
+   * signed-in account, every screen, action and error, the IP address and
+   * the device's full user agent, for retention, funnels and per-person timelines. People can
+   * opt out on their Household page.
+   */
+  ANALYTICS: tidy(z.enum(["off", "on", "detailed"]).default("off")),
+  /** Email addresses, comma-separated, of the people who may see the visitor analytics in the app. */
+  ANALYTICS_ADMINS: z
+    .string()
+    .default("")
+    .transform((s) => s.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)),
+  /** How many days visitor analytics are kept before they're deleted. */
+  ANALYTICS_RETENTION_DAYS: tidy(z.coerce.number().int().min(1).max(3650).default(180)),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -24,4 +24,5 @@ export * from "./nutrition-data";
 export * from "./nutrition";
 export * from "./cookbook";
 export * from "./cookbook-cover";
+export * from "./visits";
 export * from "./health-log";

@@ -58,7 +58,7 @@ function HouseholdDetail() {
       {me.data ? <NotificationsCard /> : null}
       {me.data ? <SignInMethodsCard returnTo="/household" /> : null}
       <AppearanceCard />
-      {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
+      {me.data ? <Account name={me.data.user.name} email={me.data.user.email} optedOut={Boolean(me.data.analyticsOptOut)} /> : null}
     </Screen>
   );
 }
@@ -225,7 +225,7 @@ function MemberAvatar({
   );
 }
 
-function Account({ name, email }: { name: string; email: string }) {
+function Account({ name, email, optedOut }: { name: string; email: string; optedOut: boolean }) {
   const qc = useQueryClient();
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
   const source = options.data?.sourceUrl;
@@ -252,6 +252,15 @@ function Account({ name, email }: { name: string; email: string }) {
           }
         }}
       />
+      {options.data?.analyticsMode === 'detailed' ? (
+        <UsageSharing optedOut={optedOut} />
+      ) : options.data?.visitorAnalytics ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          This Homefarer counts which screens and features get used, for whoever runs it. It's anonymous, without
+          cookies, IP addresses or names, and stays on this server. Turn on Do Not Track or Global Privacy Control in
+          your browser to be left out.
+        </ThemedText>
+      ) : null}
       {source ? (
         <ThemedText type="small" themeColor="textSecondary">
           Homefarer is free software under the AGPL-3.0.{' '}
@@ -265,6 +274,7 @@ function Account({ name, email }: { name: string; email: string }) {
 }
 
 const styles = StyleSheet.create({
+  usage: { gap: Spacing.two },
   section: { marginTop: Spacing.three },
   flex: { flex: 1 },
   member: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
@@ -274,3 +284,33 @@ const styles = StyleSheet.create({
   confirm: { gap: Spacing.two, paddingVertical: Spacing.two },
   confirmButtons: { flexDirection: 'row', gap: Spacing.two, justifyContent: 'flex-end' },
 });
+
+/** Detailed analytics are on: say so, and let the person turn them off for themselves. */
+function UsageSharing({ optedOut }: { optedOut: boolean }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function change(optOut: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setAnalyticsOptOut(optOut);
+      await qc.invalidateQueries({ queryKey: keys.me });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={styles.usage}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {optedOut
+          ? "You've turned off usage analytics: nothing you do here is recorded for whoever runs this Homefarer."
+          : 'Whoever runs this Homefarer records how it gets used: the screens you open, what you do, errors, your device and IP address, with your account. It stays on this server.'}
+      </ThemedText>
+      <Button kind="secondary" title={optedOut ? 'Share my usage again' : "Don't record my usage"} onPress={() => change(!optedOut)} busy={busy} />
+      <ErrorText error={error} />
+    </View>
+  );
+}
