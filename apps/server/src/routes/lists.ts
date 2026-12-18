@@ -1,5 +1,5 @@
 import {
-  createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema,
+  createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema, type MealSlot,
 } from "@homefarer/shared";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -47,7 +47,7 @@ export interface ItemSource {
   label: string | null;
   recipeId: string | null;
   day: string | null;
-  slot: string | null;
+  slot: MealSlot | null;
   quantity: number | null;
   unit: string | null;
   addedBy: string | null;

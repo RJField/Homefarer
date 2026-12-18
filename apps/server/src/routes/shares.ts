@@ -111,7 +111,7 @@ export const publicShares = new Hono().get("/:token", async (c) => {
       .where(eq(recipeIngredient.recipeId, r.id))
       .orderBy(asc(recipeIngredient.position));
     return c.json({
-      type: "recipe",
+      type: "recipe" as const,
       expiresAt: link.expiresAt,
       recipe: {
         title: r.title, description: r.description, servings: r.servings, prepMinutes: r.prepMinutes, cookMinutes: r.cookMinutes,
@@ -125,5 +125,5 @@ export const publicShares = new Hono().get("/:token", async (c) => {
     .from(listItem)
     .where(eq(listItem.listId, l.id))
     .orderBy(asc(listItem.checked), asc(listItem.createdAt));
-  return c.json({ type: "list", expiresAt: link.expiresAt, list: { name: l.name, items } });
+  return c.json({ type: "list" as const, expiresAt: link.expiresAt, list: { name: l.name, items } });
 });

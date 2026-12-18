@@ -4,6 +4,11 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "./db";
 import { itemShare, member } from "./db/schema";
 
+/** A membership's role as stored (free text in the auth tables). Anything unknown gets the least access. */
+export function asRole(role: string): Role {
+  return (ROLES as readonly string[]).includes(role) ? (role as Role) : "child";
+}
+
 /**
  * Server side of the private-by-default rule. Every query for a shareable
  * table goes through `visibleTo` (for lists of records) or `loadAccess` (for
@@ -18,7 +23,7 @@ export async function loadViewer(db: Db, userId: string): Promise<Viewer> {
   const memberships = new Map<string, Role>();
   for (const r of rows) {
     // Unknown roles get the least access.
-    memberships.set(r.householdId, (ROLES as readonly string[]).includes(r.role) ? (r.role as Role) : "child");
+    memberships.set(r.householdId, asRole(r.role));
   }
   return { userId, memberships };
 }

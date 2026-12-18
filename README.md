@@ -238,6 +238,8 @@ pnpm lint                                                                       
 TEST_DATABASE_URL=postgres://user:pass@localhost:5432/homefarer_test pnpm test   # this database is wiped
 ```
 
+What the server sends back is typed once, in `packages/shared/src/api-types.ts`. The app reads those types, and `apps/server/src/api-contract.ts` makes the server's type check fail when a route's reply stops matching them. A new route the app calls gets a line there.
+
 After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a migration.
 
 If another branch added a migration first, renumber yours after it and give it a later `when` in `drizzle/meta/_journal.json`; never edit a migration that's already on main. `pnpm db:check origin/main` checks all of that, and CI runs it on every pull request.
