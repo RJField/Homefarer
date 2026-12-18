@@ -90,11 +90,12 @@ export function SceneFade({ room }: { room: RoomId }) {
 
 /**
  * The scene's height on this screen: the full width at 3:1, but at least 190 tall on a phone (the sides crop, the
- * household stays in the middle) and no taller than 360 on a wide screen.
+ * household stays in the middle) and no taller than 300 on a wide screen, where it keeps that size in the middle
+ * of the wall (see `RoomScene`).
  */
 export function useSceneHeight(aspect: number): number {
   const { width } = useWindowDimensions();
-  return Math.round(Math.min(Math.max(width / aspect, 190), 360));
+  return Math.round(Math.min(Math.max(width / aspect, 190), 300));
 }
 
 /** The colours a room's scene is painted with, in the person's theme and mode. */
