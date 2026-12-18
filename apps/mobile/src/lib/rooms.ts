@@ -22,16 +22,16 @@ export type RoomInfo = {
 export const ROOMS: Record<RoomId, RoomInfo> = {
   kitchen: {
     name: 'Kitchen',
-    pillar: 'Meals and recipes',
-    tabs: [
-      { href: '/plan', label: 'Week plan' },
-      { href: '/recipes', label: 'Recipes' },
-    ],
+    pillar: "Tonight and the week's meals",
+    tabs: [{ href: '/plan', label: 'Week plan' }],
   },
   pantry: {
     name: 'Pantry',
-    pillar: 'Lists and shopping',
-    tabs: [{ href: '/lists', label: 'Lists' }],
+    pillar: 'Lists, shopping and recipes',
+    tabs: [
+      { href: '/lists', label: 'Lists' },
+      { href: '/recipes', label: 'Recipes' },
+    ],
   },
   utility: {
     name: 'Utility room',
@@ -40,9 +40,10 @@ export const ROOMS: Record<RoomId, RoomInfo> = {
   },
   living: {
     name: 'Living room',
-    pillar: 'Chats and your household',
+    pillar: 'Chats, family events and your household',
     tabs: [
       { href: '/chats', label: 'Chats' },
+      { href: '/events', label: 'Events' },
       { href: '/household', label: 'Household' },
     ],
   },
@@ -56,12 +57,12 @@ export const ROOM_ORDER: readonly RoomId[] = ['kitchen', 'pantry', 'utility', 'l
  */
 const ROOM_OF: Record<string, RoomId> = {
   plan: 'kitchen',
-  recipes: 'kitchen',
-  events: 'kitchen',
   lists: 'pantry',
+  recipes: 'pantry',
   shop: 'pantry',
   chores: 'utility',
   chats: 'living',
+  events: 'living',
   checkin: 'living',
   household: 'living',
 };

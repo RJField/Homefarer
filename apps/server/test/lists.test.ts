@@ -105,6 +105,23 @@ describe("me and list summaries", () => {
     const all = (await (await alice.request("/api/lists")).json()) as { id: string; openItems: number }[];
     expect(all.find((l) => l.id === list.id)?.openItems).toBe(2);
   });
+
+  it("previews the newest open items, who added them and how many are ticked", async () => {
+    const list = await createList(alice, { name: "Previewed", householdId: home, visibility: "household" });
+    const ids: string[] = [];
+    for (const text of ["Milk", "Eggs", "Spinach", "Rice"]) {
+      const res = await alice.request(`/api/lists/${list.id}/items`, { method: "POST", body: { text } });
+      ids.push(((await res.json()) as { id: string }).id);
+    }
+    await alice.request(`/api/lists/${list.id}/items/${ids[3]}`, { method: "PATCH", body: { checked: true } });
+    type Summary = { id: string; openItems: number; checkedItems: number; preview: string[]; lastAdded: { name: string } | null };
+    const all = (await (await bob.request("/api/lists")).json()) as Summary[];
+    const got = all.find((l) => l.id === list.id)!;
+    expect(got.openItems).toBe(3);
+    expect(got.checkedItems).toBe(1);
+    expect(got.preview).toEqual(["Spinach", "Eggs", "Milk"]);
+    expect(got.lastAdded?.name).toBe("alice");
+  });
 });
 
 describe("households through Better Auth", () => {

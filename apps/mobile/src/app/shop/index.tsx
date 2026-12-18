@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -20,8 +20,12 @@ export default function StartShoppingScreen() {
   );
 }
 
-/** "I'm going shopping": pick the lists, choose whether to tell the family, go. */
+/**
+ * Going shopping: pick the lists, choose whether to tell the family, go. Opened from a list's cart button, that list
+ * is picked to start with; add others here.
+ */
 function StartShopping() {
+  const { list: from } = useLocalSearchParams<{ list?: string }>();
   const me = useMe();
   const lists = useLists();
   const trips = useTrips();
@@ -47,8 +51,12 @@ function StartShopping() {
 
   // The household's own lists and the person's private ones; not ones from another household.
   const choices = (lists.data ?? []).filter((l) => l.householdId === household?.id || (l.householdId === null && l.ownerId === me.data?.user.id));
-  // Start with every shared list that has something on it.
-  const chosen = picked ?? choices.filter((l) => l.visibility === 'household' && l.openItems > 0).map((l) => l.id);
+  // Start with the list you came from, or else every shared list that has something on it.
+  const chosen =
+    picked ??
+    (from && choices.some((l) => l.id === from)
+      ? [from]
+      : choices.filter((l) => l.visibility === 'household' && l.openItems > 0).map((l) => l.id));
   const toggle = (id: string) => setPicked(chosen.includes(id) ? chosen.filter((p) => p !== id) : [...chosen, id]);
   const items = choices.filter((l) => chosen.includes(l.id)).reduce((n, l) => n + l.openItems, 0);
 
@@ -66,7 +74,7 @@ function StartShopping() {
       <Card style={styles.items}>
         {choices.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
-            No lists yet. Make one on the Lists tab first.
+            Make a list in the Pantry first, with the New list button.
           </ThemedText>
         ) : null}
         {choices.map((l) => {
