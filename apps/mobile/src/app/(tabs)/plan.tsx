@@ -72,7 +72,19 @@ function Plan() {
 
       {plan.data && day ? (
         <>
-          <DayStrip days={days} day={day} onPick={setPicked} meals={mealsOn} now={now} />
+          <DayStrip
+            days={days}
+            day={day}
+            onPick={setPicked}
+            meals={mealsOn}
+            now={now}
+            // A short week leaves room in the strip: the first days of next week fill it, faded, and take you there.
+            next={Array.from({ length: Math.max(0, 7 - days.length) }, (_, i) => addDays(start, 7 + i))}
+            onNext={(d) => {
+              setStart(addDays(start, 7));
+              setPicked(d);
+            }}
+          />
           <DayCard day={day} meals={mealsOn(day)} now={now} household={household} myId={myId} />
           {days.length > 1 ? (
             <View style={styles.rest}>
@@ -115,8 +127,27 @@ function dayAndDate(day: string) {
   return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.getDate()}`;
 }
 
-/** The week's days side by side. A dot under a day: tint when something needs sorting, faint when it's all set. */
-function DayStrip({ days, day, onPick, meals, now }: { days: string[]; day: string; onPick: (d: string) => void; meals: (d: string) => Meal[]; now: string }) {
+/**
+ * The week's days side by side. A dot under a day: tint when something needs sorting, faint when it's all set.
+ * `next` are days of the following week shown faded after them; tapping one moves to that week.
+ */
+function DayStrip({
+  days,
+  day,
+  onPick,
+  meals,
+  now,
+  next,
+  onNext,
+}: {
+  days: string[];
+  day: string;
+  onPick: (d: string) => void;
+  meals: (d: string) => Meal[];
+  now: string;
+  next: string[];
+  onNext: (d: string) => void;
+}) {
   const theme = useTheme();
   return (
     <View style={styles.strip} accessibilityRole="tablist">
@@ -149,6 +180,24 @@ function DayStrip({ days, day, onPick, meals, now }: { days: string[]; day: stri
                   : { backgroundColor: on ? theme.onTint : needs ? theme.tint : theme.textSecondary, opacity: on || needs ? 1 : 0.5 },
               ]}
             />
+          </Pressable>
+        );
+      })}
+      {next.map((d) => {
+        const date = fromDay(d);
+        return (
+          <Pressable
+            key={d}
+            onPress={() => onNext(d)}
+            accessibilityRole="button"
+            accessibilityLabel={`${longDay(d)}, next week`}
+            accessibilityHint="Shows next week"
+            style={({ pressed }) => [styles.chip, styles.nextChip, { borderColor: theme.border, opacity: pressed ? 0.6 : 0.4 }]}>
+            <ThemedText type="small" style={styles.chipDay}>
+              {date.toLocaleDateString(undefined, { weekday: 'short' })}
+            </ThemedText>
+            <ThemedText style={styles.chipDate}>{date.getDate()}</ThemedText>
+            <View style={styles.dot} />
           </Pressable>
         );
       })}
@@ -262,6 +311,7 @@ const styles = StyleSheet.create({
   chipDay: { fontSize: 11, lineHeight: 14, fontWeight: 600 },
   chipDate: { fontSize: 17, lineHeight: 22, fontWeight: 700 },
   dot: { width: 6, height: 6, borderRadius: 3 },
+  nextChip: { borderStyle: 'dashed' },
   dayCard: { gap: Spacing.three },
   meal: { gap: Spacing.two },
   mealHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
