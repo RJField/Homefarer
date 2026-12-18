@@ -52,6 +52,10 @@ export interface SignInOptions {
   signUps?: 'open' | 'invite';
   /** Nobody has an account yet: the first person to sign up sets this Homefarer up. */
   firstAccount?: boolean;
+  /** The server counts screens viewed and features used, anonymously, for whoever runs it. */
+  visitorAnalytics?: boolean;
+  /** How much it counts: anonymously ("on"), or everything per device, session and person ("detailed"). */
+  analyticsMode?: 'off' | 'on' | 'detailed';
 }
 
 /** Which ways in this server offers. Asked without signing in. */

@@ -63,7 +63,15 @@ export function dayOf(iso: string): string {
   return fromDay(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-/** A chat's name; a shopping trip's chat also says which day, since there's one for every trip. */
+/** "Fri 18 Dec": the date itself, even when it's today. */
+export function dateOf(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/**
+ * A chat's name. A shopping trip's chat also gives the date the shopper set off, since there's one for every trip:
+ * "Robin's Shopping Trip · Fri 18 Dec".
+ */
 export function chatTitle(c: { kind: string; title: string; createdAt: string }): string {
-  return c.kind === 'trip' ? `${c.title} · ${dayOf(c.createdAt)}` : c.title;
+  return c.kind === 'trip' ? `${c.title} · ${dateOf(c.createdAt)}` : c.title;
 }

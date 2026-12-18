@@ -13,6 +13,8 @@ import * as app from "../src/db/schema/app";
  */
 const SERVER_WIDE: Record<string, string> = {
   server_key: "the server's own Web Push keys",
+  analytics_event: "usage counts for whoever runs the server; kept for ANALYTICS_RETENTION_DAYS, not deleted with a person",
+  analytics_salt: "the daily salt that keeps anonymous analytics visitors apart",
 };
 
 const tables = (Object.values(app) as unknown[]).filter((t): t is PgTable => t instanceof PgTable).map((t) => getTableConfig(t));

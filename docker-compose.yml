@@ -46,6 +46,9 @@ services:
       AI_LIMIT_PER_HOUR: ${AI_LIMIT_PER_HOUR:-}
       SIGN_UPS: ${SIGN_UPS:-invite}
       DB_POOL_MAX: ${DB_POOL_MAX:-}
+      ANALYTICS: ${ANALYTICS:-off}
+      ANALYTICS_ADMINS: ${ANALYTICS_ADMINS:-}
+      ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-}
     ports:
       - "3000:3000"
     healthcheck:

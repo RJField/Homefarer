@@ -1,13 +1,16 @@
 import { ALL_MEAL_TIMES, avatarSchema, DEFAULT_PLAN_CYCLE, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
+import { z } from "zod";
 import { currentAi } from "../ai/current";
 import { aiEnabledFor, aiRecipesFor, mealTimesFor, planCyclesFor } from "../ai/household";
 import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
-import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
+import { analyticsOptOut, dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
 import { asRole } from "../access";
+import { isAnalyticsAdmin, rememberOptOut } from "../analytics/visitors";
+import { afterCommit } from "../db/request";
 
 /**
  * The signed-in user, their households and who else is in them (for sharing),
@@ -33,7 +36,11 @@ export const me = new Hono<AppEnv>()
     const aiAvailable = currentAi() !== null;
     const aiSetting = await aiEnabledFor(db, householdIds);
     const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
-    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable });
+    // Whoever runs the server can name people who see its visitor analytics.
+    const analyticsAdmin = isAnalyticsAdmin(person.email);
+    const analyticsOptOutRow = await db.select({ userId: analyticsOptOut.userId }).from(analyticsOptOut).where(eq(analyticsOptOut.userId, viewer.userId));
+    const analytics = { analyticsAdmin, analyticsOptOut: analyticsOptOutRow.length > 0 };
+    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, ...analytics });
 
     const [households, members, pets, mealTimes, aiRecipes, planCycles] = await Promise.all([
       db
@@ -64,6 +71,7 @@ export const me = new Hono<AppEnv>()
       user: person,
       ai,
       aiAvailable,
+      ...analytics,
       households: await Promise.all(households.map(async (h) => ({
         ...h,
         role: viewer.memberships.get(h.id)!,
@@ -120,4 +128,15 @@ export const me = new Hono<AppEnv>()
       : (await db.select({ userId: member.userId }).from(member).where(inArray(member.organizationId, households))).map((m) => m.userId);
     notify(people, { type: "dietary" });
     return c.json({ dietary: needs });
+  })
+
+  /** Turn detailed usage analytics off (or back on) for yourself. Nothing of yours is recorded while it's off. */
+  .put("/analytics", async (c) => {
+    const { db, viewer } = c.var;
+    const input = z.object({ optOut: z.boolean() }).safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Say whether to opt out" }, 400);
+    if (input.data.optOut) await db.insert(analyticsOptOut).values({ userId: viewer.userId }).onConflictDoNothing();
+    else await db.delete(analyticsOptOut).where(eq(analyticsOptOut.userId, viewer.userId));
+    afterCommit(() => rememberOptOut(viewer.userId, input.data.optOut));
+    return c.json({ optOut: input.data.optOut });
   });

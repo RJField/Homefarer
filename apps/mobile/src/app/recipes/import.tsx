@@ -7,6 +7,7 @@ import { Button, Card, ErrorText, Screen, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { setDraft } from '@/lib/draft';
 import { RequireSession } from '@/lib/session';
+import { track } from '@/lib/analytics';
 
 export default function ImportScreen() {
   return (
@@ -31,8 +32,10 @@ function Import() {
     setPdfBusy(true);
     try {
       setDraft(await api.importRecipePdf({ uri: asset.uri, name: asset.name, file: asset.file }));
+      track('recipe_import', { from: 'pdf', ok: true });
       router.push('/recipes/edit');
     } catch (e) {
+      track('recipe_import', { from: 'pdf', ok: false });
       setPdfError(e);
     } finally {
       setPdfBusy(false);
@@ -44,8 +47,10 @@ function Import() {
     setError(null);
     try {
       setDraft(await api.importRecipeUrl(url.trim()));
+      track('recipe_import', { from: 'link', ok: true });
       router.push('/recipes/edit');
     } catch (e) {
+      track('recipe_import', { from: 'link', ok: false });
       setError(e);
     } finally {
       setBusy(false);
