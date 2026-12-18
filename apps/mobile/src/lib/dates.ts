@@ -54,3 +54,16 @@ export function eventTimeLabel(e: { day: string; endDay: string | null; startTim
   }
   return e.endTime ? `${e.startTime} to ${e.endTime}` : e.startTime;
 }
+
+/** "Today", "Yesterday", or "Thu 17 Dec", for a moment such as when a shopping trip started. */
+export function dayOf(iso: string): string {
+  const day = toDay(new Date(iso));
+  if (day === today()) return 'Today';
+  if (day === addDays(today(), -1)) return 'Yesterday';
+  return fromDay(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** A chat's name; a shopping trip's chat also says which day, since there's one for every trip. */
+export function chatTitle(c: { kind: string; title: string; createdAt: string }): string {
+  return c.kind === 'trip' ? `${c.title} · ${dayOf(c.createdAt)}` : c.title;
+}

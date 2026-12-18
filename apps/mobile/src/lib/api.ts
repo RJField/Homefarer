@@ -18,6 +18,7 @@ import type {
   RecipeInput,
   Role,
   StartShoppingTrip,
+  TripRequestInput,
   UpdateListItem,
   Visibility,
 } from '@homefarer/shared';
@@ -36,12 +37,16 @@ export interface PickedFile {
 
 export interface ChatSummary {
   id: string;
-  kind: 'household' | 'group' | 'direct';
+  /** 'trip': one shopping trip's chat, which the whole household reads. */
+  kind: 'household' | 'group' | 'direct' | 'trip';
   title: string;
   members: { userId: string; name: string }[];
   lastMessage: { body: string; authorName: string | null; hasAttachment: boolean; createdAt: string } | null;
   unread: number;
   lastMessageAt: string;
+  /** Set once the chat is done with, such as a finished shopping trip's: read-only, found under Archived. */
+  archivedAt: string | null;
+  createdAt: string;
 }
 
 export interface ChatMessage {
@@ -55,6 +60,8 @@ export interface ChatMessage {
     | { type: 'shopping_trip'; id: string; title: string | null; visible: boolean; trip?: ShoppingTrip }
     /** One item ticked off on a shopping trip; the message text says which. */
     | { type: 'shopping_tick'; id: string; title: null; visible: boolean }
+    /** "Can you also get...?" asked of someone out shopping. */
+    | { type: 'trip_request'; id: string; title: string | null; visible: boolean; request?: TripRequest }
     | null;
   createdAt: string;
 }
@@ -91,8 +98,31 @@ export interface ShoppingTrip {
   done: number;
   /** The last thing in the basket on this trip, on lists this person can open. */
   lastTicked: { text: string; at: string; byShopper: boolean } | null;
+  /** Late additions still waiting for the shopper. */
+  requests: TripRequest[];
   startedAt: string;
   endedAt: string | null;
+}
+
+/** Something the family asked the shopper for once the trip started. Nothing goes on the list until the shopper adds it. */
+export interface TripRequest {
+  id: string;
+  tripId: string;
+  text: string;
+  quantity: number | null;
+  unit: string | null;
+  /** "2 l oat milk" */
+  label: string;
+  status: 'open' | 'added' | 'declined' | 'withdrawn';
+  requestedBy: { id: string; name: string };
+  shopper: { id: string; name: string };
+  /** This person asked, so they can take it back. */
+  mine: boolean;
+  /** This person is the shopper, so they decide. */
+  toDecide: boolean;
+  tripOver: boolean;
+  createdAt: string;
+  decidedAt: string | null;
 }
 
 export interface NotificationSettings {
@@ -466,8 +496,12 @@ export const api = {
   trip: (id: string) => request<ShoppingTrip>(`/api/trips/${id}`),
   startTrip: (body: StartShoppingTrip) => request<ShoppingTrip>('/api/trips', { method: 'POST', body }),
   finishTrip: (id: string) => request<ShoppingTrip>(`/api/trips/${id}/finish`, { method: 'POST' }),
+  askShopper: (tripId: string, body: TripRequestInput) => request<TripRequest>(`/api/trips/${tripId}/requests`, { method: 'POST', body }),
+  decideRequest: (r: Pick<TripRequest, 'id' | 'tripId'>, action: 'add' | 'decline' | 'withdraw') =>
+    request<TripRequest>(`/api/trips/${r.tripId}/requests/${r.id}/${action}`, { method: 'POST' }),
   chats: () => request<ChatSummary[]>('/api/chats'),
   chat: (id: string) => request<ChatThread>(`/api/chats/${id}`),
+  archivedChats: (q: string) => request<ChatSummary[]>(`/api/chats/archived${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   startChat: (body: CreateChat) => request<ChatSummary>('/api/chats', { method: 'POST', body }),
   sendChatMessage: (chatId: string, body: SendChatMessage) =>
     request<{ id: string }>(`/api/chats/${chatId}/messages`, { method: 'POST', body }),

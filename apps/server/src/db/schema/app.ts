@@ -226,12 +226,13 @@ export const calendarLink = pgTable("calendar_link", {
   ...timestamps,
 });
 
-export const chatKind = pgEnum("chat_kind", ["household", "group", "direct"]);
+export const chatKind = pgEnum("chat_kind", ["household", "group", "direct", "trip"]);
 
 /**
  * Conversations between members of one household. Every household has one
  * "household" chat with everyone in it; people can also start direct and
- * group chats. Only the chat's members can read it.
+ * group chats. Each shopping trip gets a "trip" chat that, like the household
+ * chat, everyone in the household reads. Only the chat's members can read it.
  */
 export const chat = pgTable(
   "chat",
@@ -243,6 +244,8 @@ export const chat = pgTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     /** Time of the latest message, for sorting. */
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when a trip's chat is done with: it leaves the chat list and is read-only, but can still be looked up. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -292,7 +295,7 @@ export const chatMessage = pgTable(
   (t) => [index("chat_message_chat_idx").on(t.chatId, t.createdAt)],
 );
 
-export type ChatAttachment = { type: "recipe" | "list" | "meal_proposal" | "shopping_trip" | "shopping_tick"; id: string };
+export type ChatAttachment = { type: "recipe" | "list" | "meal_proposal" | "shopping_trip" | "shopping_tick" | "trip_request"; id: string };
 
 export const shareLinkType = pgEnum("share_link_type", ["recipe", "list"]);
 
@@ -433,9 +436,10 @@ export const userAvatar = pgTable("user_avatar", {
 });
 
 /**
- * Someone going shopping. Starting a trip makes a chat with the whole
- * household, where the app says who is shopping, for which lists, and each
- * item as it's ticked off. A person has at most one trip going at a time.
+ * Someone going shopping. Each trip gets its own chat with the whole
+ * household, where a card shows who is shopping, for which lists and how far
+ * along they are. Finishing the trip archives that chat. A person has at most
+ * one trip going at a time.
  */
 export const shoppingTrip = pgTable(
   "shopping_trip",
@@ -455,6 +459,33 @@ export const shoppingTrip = pgTable(
     index("shopping_trip_household_idx").on(t.householdId, t.endedAt),
     uniqueIndex("shopping_trip_one_open_idx").on(t.shopperId).where(sql`ended_at is null`),
   ],
+);
+
+export const tripRequestStatus = pgEnum("trip_request_status", ["open", "added", "declined", "withdrawn"]);
+
+/**
+ * "Can you also get...?": something the family asks the shopper for once the
+ * trip has started. It's a card in the trip's chat and a notification to the
+ * shopper, who adds it to the list or says no. Like a meal suggestion, nothing
+ * goes on the list until the shopper says so.
+ */
+export const tripRequest = pgTable(
+  "trip_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id").notNull().references(() => shoppingTrip.id, { onDelete: "cascade" }),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    requestedBy: text("requested_by").notNull().references(() => user.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    quantity: numeric("quantity", { mode: "number" }),
+    unit: text("unit"),
+    status: tripRequestStatus("status").notNull().default("open"),
+    /** The line on the list, once the shopper added it. */
+    itemId: uuid("item_id").references(() => listItem.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("trip_request_trip_idx").on(t.tripId)],
 );
 
 /** Which notifications a person wants, on every device they turned notifications on for. */

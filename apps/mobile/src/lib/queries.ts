@@ -66,6 +66,7 @@ export const keys = {
   trips: ['trips'] as const,
   trip: (id: string) => ['trips', id] as const,
   chat: (id: string) => ['chats', id] as const,
+  archivedChats: (q: string) => ['archivedChats', q] as const,
   checkin: (week: string) => ['checkin', week] as const,
   planRange: (from: string, to: string) => ['plan', from, to] as const,
   // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
@@ -80,6 +81,7 @@ export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.list
 export const useTrips = () => useQuery({ queryKey: keys.trips, queryFn: api.trips });
 export const useTrip = (id: string) => useQuery({ queryKey: keys.trip(id), queryFn: () => api.trip(id) });
 export const useChats = () => useQuery({ queryKey: keys.chats, queryFn: api.chats });
+export const useArchivedChats = (q: string) => useQuery({ queryKey: keys.archivedChats(q), queryFn: () => api.archivedChats(q) });
 export const useChat = (id: string) => useQuery({ queryKey: keys.chat(id), queryFn: () => api.chat(id) });
 export const useCheckin = (week: string) => useQuery({ queryKey: keys.checkin(week), queryFn: () => api.checkin(week) });
 export const usePeekCheckin = (week: string) =>

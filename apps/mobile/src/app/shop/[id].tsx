@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ProgressBar } from '@/components/shopping-trip-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { AskShopper, TripRequestCard } from '@/components/trip-request-card';
 import { Button, Card, Chip, CollapsibleSection, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -118,6 +119,8 @@ function Trip() {
           ) : null}
         </View>
 
+        {/* Late additions waiting for the shopper: add to the list or say no, without leaving it. */}
+        {!over ? t.requests.map((r) => <TripRequestCard key={r.id} request={r} inList />) : null}
         {!over && loaded.length ? <Requests chatId={t.chatId} since={t.startedAt} myId={myId} lists={loaded} rows={rows} /> : null}
 
         {lists.some((q) => q.isPending) ? <Loading /> : null}
@@ -163,6 +166,7 @@ function Trip() {
       {/* Always in reach while shopping: add something, the chat, and Done. */}
       <TripFooter
         lists={loaded}
+        ask={!mine && !over ? { tripId: t.id, shopperName: t.shopper.name } : undefined}
         chatId={t.chatId}
         showDone={mine && !over}
         doneTitle={t.announce ? 'Done, tell the family' : 'Done'}
@@ -257,6 +261,7 @@ function RequestCard({
 
 function TripFooter({
   lists,
+  ask,
   chatId,
   showDone,
   doneTitle,
@@ -265,6 +270,8 @@ function TripFooter({
   onDone,
 }: {
   lists: ShoppingList[];
+  /** Everyone but the shopper asks for things instead of adding them. */
+  ask?: { tripId: string; shopperName: string };
   chatId: string;
   showDone: boolean;
   doneTitle: string;
@@ -277,7 +284,7 @@ function TripFooter({
   const unread = chats.data?.find((c) => c.id === chatId)?.unread ?? 0;
   return (
     <View style={[styles.footer, { backgroundColor: theme.backgroundElement, borderTopColor: theme.border }]}>
-      {lists.length ? <AddItem lists={lists} /> : null}
+      {ask ? <AskShopper {...ask} compact /> : lists.length ? <AddItem lists={lists} /> : null}
       <View style={styles.actions}>
         <Button
           kind="secondary"
