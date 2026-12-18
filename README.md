@@ -102,6 +102,8 @@ docker compose up -d
 
 The app is at `PUBLIC_URL` (or http://localhost:3000). Database migrations run on start, and `/api/health` answers `{"ok":true}` when it's up. To update later: `git pull`, then `docker compose up -d --build`.
 
+On a Synology NAS, follow [Hosting Homefarer on a Synology NAS](docs/synology.md): it uses the prebuilt image from GitHub Container Registry (`ghcr.io/rjfield/homefarer`, published by CI from `main` and `v*` tags), with https, backups and updates set up from the DSM web pages.
+
 To try it with a sample household (grown-ups, a child, pets, recipes, lists, a meal plan, chores, events and chats), run `docker compose exec app pnpm demo` once and sign in with the accounts it prints. Leave this out on a real install: the demo accounts share a known password.
 
 ### `PUBLIC_URL`: pick your address first

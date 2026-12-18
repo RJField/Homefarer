@@ -1,0 +1,71 @@
+# Homefarer on a Synology NAS (Container Manager). Full guide: docs/synology.md
+#
+# Put this file and your .env (made from env.template) in
+# /volume1/docker/homefarer, then create a Container Manager project there.
+# It uses the prebuilt image from GitHub Container Registry, so nothing is
+# built on the NAS.
+name: homefarer
+
+services:
+  db:
+    image: postgres:17
+    container_name: homefarer-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: homefarer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: homefarer
+    volumes:
+      - /volume1/docker/homefarer/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homefarer"]
+      interval: 10s
+      retries: 10
+
+  app:
+    image: ${HOMEFARER_IMAGE:-ghcr.io/rjfield/homefarer:latest}
+    container_name: homefarer-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://homefarer:${POSTGRES_PASSWORD}@db:5432/homefarer
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
+      APPLE_APP_BUNDLE_ID: ${APPLE_APP_BUNDLE_ID:-}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      SOURCE_URL: ${SOURCE_URL:-}
+      AI_PROVIDER: ${AI_PROVIDER:-off}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_LIMIT_PER_HOUR: ${AI_LIMIT_PER_HOUR:-}
+      HOUSEHOLD_AI: ${HOUSEHOLD_AI:-}
+      SIGN_UPS: ${SIGN_UPS:-invite}
+      DB_POOL_MAX: ${DB_POOL_MAX:-}
+      ANALYTICS: ${ANALYTICS:-off}
+      ANALYTICS_ADMINS: ${ANALYTICS_ADMINS:-}
+      ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-}
+    # Only reachable from the NAS itself. The DSM reverse proxy (or Tailscale
+    # Serve) adds https in front of it; see the guide.
+    ports:
+      - "127.0.0.1:${HOMEFARER_PORT:-3000}:3000"
+    healthcheck:
+      # /api/health answers 503 when the database can't be reached.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
