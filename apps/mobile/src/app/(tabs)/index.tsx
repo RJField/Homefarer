@@ -78,14 +78,10 @@ function Home() {
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
         <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <RoomBackdrop room="living" from={sceneHeight} />
-          <Pressable
-            onPress={() => router.push('/household')}
-            accessibilityRole="button"
-            accessibilityLabel={household ? `${household.name}. Opens the household.` : 'Household and your settings'}
-            style={[styles.scene, { height: sceneHeight }]}>
+          <View style={[styles.scene, { height: sceneHeight }]}>
             <RoomScene room="living" style={StyleSheet.absoluteFill} />
             <SceneFade room="living" />
-          </Pressable>
+          </View>
           <View style={[styles.page, wide && styles.pageWide]}>
             {header}
             {quickAdd}
