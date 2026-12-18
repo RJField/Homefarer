@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { SceneFade, useSceneHeight } from '@/components/room-backdrop';
 import { RoomSwitcher } from '@/components/room-switcher';
 import { RoomScene } from '@/components/room-scene';
 import { ThemedText } from '@/components/themed-text';
@@ -14,18 +15,25 @@ import { ROOMS } from '@/lib/rooms';
 export const SCENE_ASPECT = 3;
 
 /**
- * The top of a room's own screens: its name, what it's for, and its scene in the person's theme.
- * It scrolls away with the page; the room's tabs below it stay (see `RoomTabs`).
+ * The top of a room's own screens: its scene in the person's theme, edge to edge with no frame and fading into the
+ * page, then its name and what it's for. It scrolls away with the page; the room's tabs below it stay (see `RoomTabs`).
+ * `contentStyle` lines the name up with the page's content.
  */
-export function RoomIntro() {
+export function RoomIntro({ contentStyle }: { contentStyle?: StyleProp<ViewStyle> }) {
   const at = useRoomTab();
   const theme = useTheme();
   const [switching, setSwitching] = useState(false);
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   if (!at) return null;
   const info = ROOMS[at.room];
 
   return (
-    <View style={styles.intro}>
+    <View>
+      <View style={{ height: sceneHeight }}>
+        <RoomScene room={at.room} style={StyleSheet.absoluteFill} />
+        <SceneFade room={at.room} />
+      </View>
+    <View style={[styles.intro, contentStyle]}>
       {/* The room's name opens the room switcher, in the same place in every room. */}
       <Pressable
         accessibilityRole="button"
@@ -45,7 +53,7 @@ export function RoomIntro() {
         </View>
       </Pressable>
       <RoomSwitcher visible={switching} current={at.room} onClose={() => setSwitching(false)} />
-      <RoomScene room={at.room} style={[styles.scene, { backgroundColor: theme.backgroundSelected }]} />
+    </View>
     </View>
   );
 }
@@ -62,7 +70,8 @@ export function RoomTabs({ compact }: { compact: boolean }) {
   const info = ROOMS[at.room];
 
   return (
-    <View style={[styles.bar, { backgroundColor: theme.background, borderBottomColor: theme.border }]}>
+    // Over the room's wall the bar is see-through; once it's pinned, it takes the page's colour.
+    <View style={[styles.bar, compact ? { backgroundColor: theme.background, borderBottomColor: theme.border } : styles.barOpen]}>
       <View style={styles.barInner}>
         {compact ? (
           <Pressable
@@ -129,8 +138,8 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   name: { fontSize: 28, lineHeight: 34 },
   chevron: { fontSize: 22, lineHeight: 26, marginTop: -6 },
-  scene: { width: '100%', aspectRatio: SCENE_ASPECT, borderRadius: Spacing.three, overflow: 'hidden' },
   bar: { width: '100%', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
+  barOpen: { backgroundColor: 'transparent', borderBottomColor: 'transparent' },
   barInner: {
     width: '100%',
     maxWidth: MaxContentWidth,

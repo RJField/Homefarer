@@ -76,11 +76,14 @@ async function main() {
     kind: "adult",
     colors: { base: "#E0A97E", hair: "#3B2A22", top: "#4F7CF0", bottom: "#2E3A59" },
     hairStyle: "short",
+    pattern: "waves",
+    glasses: true,
   });
   await call("sam", "PUT", "/api/me/avatar", {
     kind: "adult",
     colors: { base: "#F2C6A0", hair: "#A0522D", top: "#E8865A", bottom: "#4A6FA5" },
     hairStyle: "bun",
+    pattern: "flowers",
   });
   const biscuit = await call<{ id: string }>("robin", "POST", "/api/pets", { householdId, name: "Biscuit" });
   await call("robin", "PUT", `/api/pets/${biscuit.id}/avatar`, {

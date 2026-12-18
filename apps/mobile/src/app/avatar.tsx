@@ -7,6 +7,8 @@ import {
   type AvatarMood,
   type DogShape,
   type HairStyle,
+  TOP_PATTERNS,
+  type TopPattern,
 } from '@homefarer/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -25,6 +27,14 @@ import { RequireSession } from '@/lib/session';
 const KIND_LABEL: Record<AvatarKind, string> = { adult: 'Grown-up', kid: 'Kid', dog: 'Dog', cat: 'Cat' };
 const HAIR_LABEL: Record<HairStyle, string> = { short: 'Short', long: 'Long', bun: 'Bun', none: 'None' };
 const DOG_LABEL: Record<DogShape, string> = { classic: 'Classic', doberman: 'Doberman' };
+const PATTERN_LABEL: Record<TopPattern, string> = {
+  plain: 'Plain',
+  stripes: 'Stripes',
+  waves: 'Waves',
+  flowers: 'Flowers',
+  confetti: 'Confetti',
+  pocket: 'Pocket',
+};
 const MOOD_LABEL: Record<AvatarMood, string> = {
   happy: 'Happy',
   joy: 'Joy',
@@ -160,6 +170,22 @@ function AvatarEditor({
                   onPress={() => setAvatar({ ...avatar, hairStyle: h })}
                 />
               ))}
+            </View>
+            <ThemedText type="smallBold">Top</ThemedText>
+            <View style={styles.row}>
+              {TOP_PATTERNS.map((p) => (
+                <Chip
+                  key={p}
+                  label={PATTERN_LABEL[p]}
+                  selected={(avatar.pattern ?? 'plain') === p}
+                  onPress={() => setAvatar({ ...avatar, pattern: p })}
+                />
+              ))}
+            </View>
+            <ThemedText type="smallBold">Glasses</ThemedText>
+            <View style={styles.row}>
+              <Chip label="None" selected={!avatar.glasses} onPress={() => setAvatar({ ...avatar, glasses: false })} />
+              <Chip label="Round" selected={!!avatar.glasses} onPress={() => setAvatar({ ...avatar, glasses: true })} />
             </View>
           </>
         ) : null}
