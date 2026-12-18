@@ -8,6 +8,7 @@ import { RoomBackdrop, SceneFade, useSceneHeight, useWall } from '@/components/r
 import { SCENE_ASPECT } from '@/components/room-header';
 import { RoomScene } from '@/components/room-scene';
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
+import { useDockSpace } from '@/components/dock-space';
 import { NeedsYou, useNeeds } from '@/components/needs-you';
 import { RoomDoors } from '@/components/room-doors';
 import { ThemedText } from '@/components/themed-text';
@@ -45,6 +46,7 @@ function Home() {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const theme = useTheme();
+  const dock = useDockSpace();
   const wall = useWall('living');
   const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const household = me.data?.households[0];
@@ -66,7 +68,7 @@ function Home() {
     // the scene's own wall colour, so the scene runs to the top of the screen.
     <ThemedView style={[styles.fill, { backgroundColor: wall.top }]}>
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
-        <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={[styles.scroll, { paddingBottom: dock }]} keyboardShouldPersistTaps="handled">
           <RoomBackdrop room="living" from={sceneHeight} />
           <View style={[styles.scene, { height: sceneHeight }]}>
             <RoomScene room="living" style={StyleSheet.absoluteFill} />

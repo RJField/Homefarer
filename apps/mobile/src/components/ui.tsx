@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useDockSpace } from '@/components/dock-space';
 import { RoomBackdrop, useSceneHeight, useWall } from '@/components/room-backdrop';
 import { RoomIntro, RoomTabs, SCENE_ASPECT } from '@/components/room-header';
 import { ThemedText } from '@/components/themed-text';
@@ -29,27 +30,29 @@ import { useRoomTab, useTheme } from '@/hooks/use-theme';
 export function Screen({ children, scroll = true, add }: { children: ReactNode; scroll?: boolean; add?: ReactNode }) {
   // A room's own screens open with the room's name, scene and tabs, and draw under the status bar themselves.
   const inRoom = Boolean(useRoomTab());
+  const dock = useDockSpace();
   const floating = add ? (
-    <View pointerEvents="box-none" style={styles.addSpot}>
+    <View pointerEvents="box-none" style={[styles.addSpot, { bottom: Spacing.three + dock }]}>
       {add}
     </View>
   ) : null;
   if (inRoom)
     return (
-      <RoomScreen scroll={scroll} floating={floating}>
+      <RoomScreen scroll={scroll} floating={floating} dock={dock}>
         {children}
       </RoomScreen>
     );
   const content = <View style={[styles.content, add ? styles.clearOfAdd : null]}>{children}</View>;
   return (
     <ThemedView style={styles.fill}>
-      <SafeAreaView style={styles.fill} edges={['bottom', 'left', 'right']}>
+      {/* The page runs on under the floating menu; while the menu shows it keeps the home bar clear itself. */}
+      <SafeAreaView style={styles.fill} edges={dock ? ['left', 'right'] : ['bottom', 'left', 'right']}>
         {scroll ? (
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: dock }]} keyboardShouldPersistTaps="handled">
             {content}
           </ScrollView>
         ) : (
-          content
+          <View style={[styles.fill, { paddingBottom: dock }]}>{content}</View>
         )}
       </SafeAreaView>
       {floating}
@@ -78,7 +81,7 @@ export function AddButton({ label, onPress, accessibilityLabel }: { label: strin
  * A room's own screen. The scene scrolls away, the room's tabs stay pinned at the top, and once the scene is gone
  * the room's name joins the tabs.
  */
-function RoomScreen({ children, scroll, floating }: { children: ReactNode; scroll: boolean; floating: ReactNode }) {
+function RoomScreen({ children, scroll, floating, dock }: { children: ReactNode; scroll: boolean; floating: ReactNode; dock: number }) {
   const room = useRoomTab()!.room;
   const theme = useTheme();
   const wallTop = useWall(room).top;
@@ -106,11 +109,11 @@ function RoomScreen({ children, scroll, floating }: { children: ReactNode; scrol
   return (
     // Under the status bar, the scene's own wall colour, so the scene runs to the top of the screen.
     <ThemedView style={[styles.fill, { backgroundColor: compact ? theme.background : wallTop }]}>
-      <SafeAreaView style={styles.fill} edges={['top', 'bottom', 'left', 'right']}>
+      <SafeAreaView style={styles.fill} edges={dock ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}>
         {scroll ? (
           <ScrollView
             style={{ backgroundColor: theme.background }}
-            contentContainerStyle={styles.roomScroll}
+            contentContainerStyle={[styles.roomScroll, { paddingBottom: dock }]}
             stickyHeaderIndices={[2]}
             onScroll={onScroll}
             scrollEventThrottle={32}
@@ -121,7 +124,7 @@ function RoomScreen({ children, scroll, floating }: { children: ReactNode; scrol
             {body}
           </ScrollView>
         ) : (
-          <View style={[styles.fill, { backgroundColor: theme.background }]}>
+          <View style={[styles.fill, { backgroundColor: theme.background, paddingBottom: dock }]}>
             {backdrop}
             {intro}
             <RoomTabs compact={false} />
