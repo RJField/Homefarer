@@ -330,6 +330,8 @@ export interface Me {
   aiAvailable: boolean;
   /** Whether this person may see the server's visitor analytics (ANALYTICS_ADMINS). */
   analyticsAdmin?: boolean;
+  /** Whether this person turned detailed analytics off for themselves. */
+  analyticsOptOut?: boolean;
 }
 
 /**
@@ -569,6 +571,8 @@ export interface HouseholdInsights {
  */
 export interface VisitorReport {
   enabled: boolean;
+  /** "detailed" fills in the sessions, retention, funnel, flows, errors and people below. */
+  mode: "off" | "on" | "detailed";
   days: number;
   retentionDays: number;
   summary: {
@@ -592,7 +596,65 @@ export interface VisitorReport {
   browsers: { name: string; visitors: number }[];
   systems: { name: string; visitors: number }[];
   devices: { name: string; visitors: number }[];
-  features: { route: string; calls: number; people: number; errors: number; p95Ms: number | null }[];
+  features: { route: string; /** A plain name for the route, if it has one. */ label: string | null; calls: number; people: number; errors: number; p95Ms: number | null }[];
   /** Visits per hour of the day (UTC), 0 to 23. */
   hours: number[];
+  /** Named actions the app reported, most first. */
+  events: { name: string; count: number; people: number; visitors: number }[];
+  /** Average time on each screen, longest total first. */
+  screenTime: { path: string; views: number; avgMs: number; totalMs: number }[];
+  platforms: { name: string; visitors: number }[];
+  appVersions: { name: string; visitors: number }[];
+  countries: { name: string; visitors: number }[];
+  /** Client errors, grouped by message, most first. */
+  errors: { message: string; count: number; people: number; lastAt: string; path: string | null; stack: string | null }[];
+  /** Detailed mode only: sittings in the app. */
+  sessions: { count: number; avgMs: number | null; avgScreens: number | null; newVisitors: number; returningVisitors: number };
+  /** Detailed mode only: from one screen to the next, most common first. */
+  flows: { from: string; to: string; count: number }[];
+  /** Detailed mode only: how many signed-in people reached each step at any time in the period. */
+  funnel: { step: string; people: number }[];
+  /**
+   * Detailed mode only: people grouped by the week they were first seen, and
+   * the share of them active in each later week (week 0 is always 1).
+   */
+  retention: { week: string; people: number; weeks: number[] }[];
+  /** Detailed mode only: signed-in people, most recently active first. */
+  people: {
+    userId: string;
+    name: string;
+    email: string;
+    firstAt: string;
+    lastAt: string;
+    sessions: number;
+    screens: number;
+    actions: number;
+    apiCalls: number;
+    errors: number;
+    platform: string | null;
+  }[];
+}
+
+/** Detailed mode only: one person's recent activity, newest first. */
+export interface PersonTimeline {
+  userId: string;
+  name: string;
+  email: string;
+  optedOut: boolean;
+  events: {
+    at: string;
+    kind: "page" | "event" | "error" | "timing" | "api";
+    path: string;
+    name: string | null;
+    props: Record<string, string | number | boolean> | null;
+    status: number | null;
+    durationMs: number | null;
+    session: string | null;
+    platform: string | null;
+    device: string | null;
+    browser: string | null;
+    os: string | null;
+    appVersion: string | null;
+    country: string | null;
+  }[];
 }

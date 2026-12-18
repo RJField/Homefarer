@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ROOM_STYLE_LABELS, type RoomStyleChoice } from '@homefarer/shared';
 
 import { DefaultThemeName, Themes, type ThemeName } from '@/constants/theme';
+import { track } from './analytics';
 
 /** Follow the device, or always use one mode. */
 export type Mode = 'system' | 'light' | 'dark';
@@ -76,8 +77,14 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     () => ({
       ...appearance,
       ready,
-      setTheme: (theme) => update({ theme }),
-      setMode: (mode) => update({ mode }),
+      setTheme: (theme) => {
+        update({ theme });
+        track('theme_changed', { theme });
+      },
+      setMode: (mode) => {
+        update({ mode });
+        track('light_dark_changed', { mode });
+      },
       setRoomStyle: (roomStyle) => update({ roomStyle }),
       setSeasonal: (seasonal) => update({ seasonal }),
     }),

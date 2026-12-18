@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
 import { inviteIdInPath, passwordStrength, ROLE_NAME } from '@/lib/onboarding';
 import { serverUrl } from '@/lib/server';
+import { track } from '@/lib/analytics';
 
 export default function SignInScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
@@ -77,6 +78,7 @@ export default function SignInScreen() {
     setError(null);
     const result = await authClient.signIn.passkey();
     setBusy(false);
+    track('sign_in', { method: 'passkey', ok: !result?.error });
     if (result?.error) {
       setError(result.error.message ?? "That passkey didn't work");
       return;
@@ -86,6 +88,7 @@ export default function SignInScreen() {
 
   async function withProvider(provider: 'google' | 'apple') {
     setError(null);
+    track('sign_in', { method: provider });
     // Goes to Google or Apple and comes back signed in. A brand-new account goes on to the welcome flow, unless it
     // came to accept an invite.
     const result = await authClient.signIn.social({
@@ -159,6 +162,7 @@ export default function SignInScreen() {
         ? await authClient.signIn.email({ email, password })
         : await authClient.signUp.email({ name, email, password });
     setBusy(false);
+    track(mode === 'sign-in' ? 'sign_in' : 'sign_up', { method: 'password', ok: !result.error });
     if (result.error) {
       setError(result.error.message ?? 'Something went wrong');
       return;

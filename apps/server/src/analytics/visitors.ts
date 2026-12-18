@@ -1,45 +1,80 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { screenPattern } from "@homefarer/shared";
+import { screenPattern, type AnalyticsMode, type TelemetryBatch } from "@homefarer/shared";
 import { eq, lt } from "drizzle-orm";
 import type { Context } from "hono";
 import { matchedRoutes } from "hono/route";
 import { getConnInfo } from "@hono/node-server/conninfo";
 
 import { systemDb } from "../db/request";
-import { analyticsEvent, analyticsSalt } from "../db/schema";
+import { analyticsEvent, analyticsOptOut, analyticsSalt } from "../db/schema";
 import { env } from "../env";
 
 /**
- * Visitor analytics for whoever runs the server. Everything stays in this
- * server's database; nothing goes to another service.
+ * Usage analytics for whoever runs the server. Everything stays in this
+ * server's database; nothing goes to another service. Two levels:
  *
- * What is kept, per screen view or API call: the route pattern (never a real
- * id), the response status and time, a visitor hash, a person key for
- * signed-in requests, the referring site's host name, and the browser, system
- * and device kind.
+ * ANALYTICS=on, anonymous: per screen view, action or API call, the route
+ * pattern (never a real id), the response status and time, a visitor hash,
+ * a person key for signed-in requests, the referring site's host name, and
+ * the browser, system and device kind. The visitor hash is sha256(day's salt
+ * + IP + user agent); each day's salt is random and deleted the day after, so
+ * a visitor can't be recognised across days, and a hash can't be turned back
+ * into an IP. The person key is a keyed hash of the account id.
  *
- * What isn't: IP addresses, user agents, cookies, names or anything a person
- * typed. The visitor hash is sha256(day's salt + IP + user agent), and each
- * day's salt is random and deleted the day after, so the same visitor can't
- * be recognised across days, and a hash can't be turned back into an IP. The
- * person key is a keyed hash of the account id, so signed-in use can be
- * counted (daily, weekly and monthly active people) without names in the table.
+ * ANALYTICS=detailed, full telemetry: the same, plus a lasting id the device
+ * keeps (the visitor), the sitting in the app (the session), the signed-in
+ * account itself, the full user agent, the app's platform and version, every
+ * screen's time and every client error. That's what retention, funnels,
+ * screen flows and per-person timelines need. People can opt out on their
+ * Household page, and then nothing of theirs is recorded.
  *
+ * In both modes: no IP address is stored, nor anything a person typed.
  * Requests with Do Not Track or Global Privacy Control set aren't recorded,
- * nor are bots, link previews and command-line tools.
+ * nor are bots, link previews and command-line tools. Rows are deleted after
+ * ANALYTICS_RETENTION_DAYS.
  */
 
 export interface AnalyticsConfig {
-  enabled: boolean;
+  mode: AnalyticsMode;
   admins: string[];
   retentionDays: number;
 }
 
 export const analyticsConfig: AnalyticsConfig = {
-  enabled: env.ANALYTICS === "on",
+  mode: env.ANALYTICS,
   admins: env.ANALYTICS_ADMINS,
   retentionDays: env.ANALYTICS_RETENTION_DAYS,
 };
+
+const enabled = () => analyticsConfig.mode !== "off";
+const detailed = () => analyticsConfig.mode === "detailed";
+
+/**
+ * People who opted out of detailed analytics. Read once, then kept up to date
+ * by setOptOut; read again every few minutes in case another server process
+ * changed it.
+ */
+let optedOut: { ids: Set<string>; readAt: number } | null = null;
+
+async function optedOutIds(): Promise<Set<string>> {
+  if (!optedOut || Date.now() - optedOut.readAt > 5 * 60_000) {
+    const rows = await systemDb.select({ userId: analyticsOptOut.userId }).from(analyticsOptOut);
+    optedOut = { ids: new Set(rows.map((r) => r.userId)), readAt: Date.now() };
+  }
+  return optedOut.ids;
+}
+
+/** Keeps the opt-out list in step after someone changes theirs (the row itself is written in their request). */
+export function rememberOptOut(userId: string, out: boolean) {
+  if (!optedOut) return;
+  if (out) optedOut.ids.add(userId);
+  else optedOut.ids.delete(userId);
+}
+
+/** Whether nothing of this person may be recorded: they opted out, and the server is in detailed mode. */
+async function leftOut(userId: string | null): Promise<boolean> {
+  return detailed() && userId !== null && (await optedOutIds()).has(userId);
+}
 
 /** Whether this person may see the visitor analytics. */
 export const isAnalyticsAdmin = (email: string | null | undefined) =>
@@ -174,22 +209,64 @@ function enqueue(row: Row) {
 
 const logFailure = (e: unknown) => console.error("Visitor analytics: couldn't save", e);
 
-/** Records a screen the app showed. */
-export async function recordPage(
+/** Who sent a request and from what, in the current mode. */
+async function identify(
   c: Context,
-  visit: { path: string; referrer?: string; width?: number },
   userId: string | null,
-): Promise<void> {
-  if (!analyticsConfig.enabled || shouldSkip(c.req.raw.headers)) return;
-  const agent = describeAgent(c.req.header("user-agent") ?? "", visit.width);
-  enqueue({
-    kind: "page",
-    path: screenPattern(visit.path),
-    visitor: await visitorHash(c),
+  client: { visitor?: string; session?: string; width?: number; platform?: string; appVersion?: string },
+): Promise<Partial<Row> & { visitor: string }> {
+  const ua = c.req.header("user-agent") ?? "";
+  const country = c.req.header("cf-ipcountry")?.toUpperCase();
+  const base = {
+    ...describeAgent(ua, client.width),
+    platform: client.platform ?? null,
+    appVersion: client.appVersion?.slice(0, 40) ?? null,
+    country: country && /^[A-Z]{2}$/.test(country) && country !== "XX" ? country : null,
     person: userId ? personKey(userId) : null,
-    referrer: referrerHost(visit.referrer),
-    ...agent,
-  });
+  };
+  if (!detailed()) return { ...base, visitor: await visitorHash(c) };
+  return {
+    ...base,
+    visitor: client.visitor ?? (await visitorHash(c)),
+    session: client.session ?? null,
+    userId,
+    userAgent: ua.slice(0, 400) || null,
+  };
+}
+
+/** The time the app says something happened, if it's within the last hour; otherwise now. */
+function when(at: number | undefined): Date {
+  const now = Date.now();
+  return at !== undefined && at <= now + 60_000 && at >= now - 3_600_000 ? new Date(Math.min(at, now)) : new Date(now);
+}
+
+/** Records what the app reported: screens, screen times, actions and errors. */
+export async function recordBatch(c: Context, batch: TelemetryBatch, userId: string | null): Promise<void> {
+  if (!enabled() || shouldSkip(c.req.raw.headers) || (await leftOut(userId))) return;
+  const firstPage = batch.events.find((e) => e.type === "page");
+  const who = await identify(c, userId, { ...batch, width: firstPage?.type === "page" ? firstPage.width : undefined });
+  for (const e of batch.events) {
+    const at = when(e.at);
+    switch (e.type) {
+      case "page":
+        enqueue({ ...who, at, kind: "page", path: screenPattern(e.path), referrer: referrerHost(e.referrer) });
+        break;
+      case "timing":
+        enqueue({ ...who, at, kind: "timing", path: screenPattern(e.path), durationMs: e.durationMs });
+        break;
+      case "event":
+        enqueue({ ...who, at, kind: "event", path: e.path ? screenPattern(e.path) : "", name: e.name, props: e.props ?? null });
+        break;
+      case "error":
+        enqueue({
+          ...who, at, kind: "error", path: e.path ? screenPattern(e.path) : "",
+          name: e.message.slice(0, 300),
+          // Stacks only in detailed mode: they're long, and only useful to someone fixing the app.
+          props: detailed() && e.stack ? { stack: e.stack.slice(0, 4000) } : null,
+        });
+        break;
+    }
+  }
 }
 
 /** Paths whose calls aren't worth counting: the beacon itself, health checks, the live socket and session polling. */
@@ -207,22 +284,25 @@ function apiRoute(c: Context): string {
 
 /** Middleware: counts every API call, after it's answered. */
 export async function countApiCall(c: Context, next: () => Promise<void>): Promise<void> {
-  if (!analyticsConfig.enabled || NOT_COUNTED.test(c.req.path) || c.req.method === "OPTIONS") return next();
+  if (!enabled() || NOT_COUNTED.test(c.req.path) || c.req.method === "OPTIONS") return next();
   const started = performance.now();
   await next();
   if (shouldSkip(c.req.raw.headers)) return;
   try {
-    const viewer = c.get("viewer") as { userId: string } | undefined;
-    const agent = describeAgent(c.req.header("user-agent") ?? "");
-    enqueue({
-      kind: "api",
-      path: apiRoute(c),
-      status: c.res.status,
-      durationMs: Math.round(performance.now() - started),
-      visitor: await visitorHash(c),
-      person: viewer ? personKey(viewer.userId) : null,
-      ...agent,
+    const userId = (c.get("viewer") as { userId: string } | undefined)?.userId ?? null;
+    if (await leftOut(userId)) return;
+    // In detailed mode the app names its device id and session on every call (see apps/mobile/src/lib/api.ts).
+    const id = (name: string) => {
+      const v = c.req.header(name);
+      return v && /^[A-Za-z0-9_-]{8,64}$/.test(v) ? v : undefined;
+    };
+    const who = await identify(c, userId, {
+      visitor: id("x-homefarer-visitor"),
+      session: id("x-homefarer-session"),
+      platform: ["web", "ios", "android"].find((p) => p === c.req.header("x-homefarer-platform")),
+      appVersion: c.req.header("x-homefarer-version"),
     });
+    enqueue({ ...who, kind: "api", path: apiRoute(c), status: c.res.status, durationMs: Math.round(performance.now() - started) });
   } catch (e) {
     // Analytics never gets in the way of the answer.
     logFailure(e);

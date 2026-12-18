@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -11,9 +12,10 @@ import { RoomTitle } from '@/components/room-header';
 import { roomPalette } from '@/constants/theme';
 import { RoomProvider, useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
-import { useScreenViews } from '@/lib/analytics';
+import { useTelemetry } from '@/lib/analytics';
 import { useLiveUpdates } from '@/lib/live';
-import { persister, queryClient } from '@/lib/queries';
+import { api } from '@/lib/api';
+import { keys, persister, queryClient } from '@/lib/queries';
 import { roomFor } from '@/lib/rooms';
 import { useSignedIn } from '@/lib/session';
 import { registerServiceWorker } from '@/lib/web-app';
@@ -119,7 +121,8 @@ function Root() {
             <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
             <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
-            <Stack.Screen name="visitors" options={{ title: 'Visitor analytics' }} />
+            <Stack.Screen name="visitors/index" options={{ title: 'Usage analytics' }} />
+            <Stack.Screen name="visitors/person" options={{ title: 'Activity' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
             <Stack.Screen name="chores/edit" options={{ title: 'Chore' }} />
             <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />
@@ -138,6 +141,8 @@ function Root() {
 function Live() {
   const { signedIn } = useSignedIn();
   useLiveUpdates(signedIn);
-  useScreenViews();
+  // Whether this person turned detailed analytics off, once they're signed in.
+  const me = useQuery({ queryKey: keys.me, queryFn: api.me, enabled: signedIn });
+  useTelemetry(Boolean(signedIn && me.data?.analyticsOptOut));
   return null;
 }

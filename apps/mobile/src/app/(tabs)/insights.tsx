@@ -12,6 +12,7 @@ import { api, type Household } from '@/lib/api';
 import { fromDay, SLOT_LABEL, today } from '@/lib/dates';
 import { useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
+import { track } from '@/lib/analytics';
 
 /**
  * Insights: what the household has been up to, from its own data. Everything
@@ -62,7 +63,10 @@ function Insights() {
         <>
           <View style={styles.periods} accessibilityRole="radiogroup">
             {PERIODS.map((p) => (
-              <Chip key={p.weeks} label={p.label} selected={weeks === p.weeks} onPress={() => setWeeks(p.weeks)} />
+              <Chip key={p.weeks} label={p.label} selected={weeks === p.weeks} onPress={() => {
+                  setWeeks(p.weeks);
+                  track('insights_period', { weeks: p.weeks });
+                }} />
             ))}
           </View>
           <ErrorText error={data.error} />
@@ -71,12 +75,12 @@ function Insights() {
       )}
       {me.data?.analyticsAdmin ? (
         <Card>
-          <ThemedText type="smallBold">Visitor analytics</ThemedText>
+          <ThemedText type="smallBold">Usage analytics</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Visits and feature use across this whole Homefarer server, for whoever runs it. Anonymous, and kept on
-            this server only.
+            Visits, sessions, actions, errors and feature use across this whole Homefarer server, for whoever runs it.
+            Kept on this server only.
           </ThemedText>
-          <Button kind="secondary" title="Open visitor analytics" onPress={() => router.push('/visitors')} />
+          <Button kind="secondary" title="Open usage analytics" onPress={() => router.push('/visitors')} />
         </Card>
       ) : null}
     </Screen>

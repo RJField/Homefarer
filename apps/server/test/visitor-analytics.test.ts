@@ -1,6 +1,6 @@
-import type { Me, VisitorReport } from "@homefarer/shared";
+import type { Me, PersonTimeline, VisitorReport } from "@homefarer/shared";
 import { screenPattern } from "@homefarer/shared";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { analyticsConfig, describeAgent, flushVisits, personKey, referrerHost, shouldSkip } from "../src/analytics/visitors";
@@ -13,11 +13,12 @@ import { signUp, type TestUser } from "./helpers";
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
 const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 
-const visit = (body: unknown, headers: Record<string, string> = {}) =>
+/** One screen view, or a whole batch when given `events`. */
+const visit = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
   app.request("/api/public/visits", {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "User-Agent": IPHONE, "X-Forwarded-For": "203.0.113.5", ...headers },
-    body: JSON.stringify(body),
+    body: JSON.stringify("events" in body || "nope" in body ? body : { events: [{ type: "page", ...body }] }),
   });
 
 /** A signed-in call from a browser (the test helper sends no user agent, which isn't counted). */
@@ -29,7 +30,7 @@ const saved = { ...analyticsConfig };
 
 beforeAll(async () => {
   [admin, someone] = await Promise.all([signUp("Admin"), signUp("Someone")]);
-  Object.assign(analyticsConfig, { enabled: true, admins: [admin.email.toLowerCase()] });
+  Object.assign(analyticsConfig, { mode: "on", admins: [admin.email.toLowerCase()] });
   await db.delete(analyticsEvent);
 });
 
@@ -113,12 +114,110 @@ describe("visitor analytics", () => {
   });
 
   it("records nothing when it's off", async () => {
-    analyticsConfig.enabled = false;
+    analyticsConfig.mode = "off";
     const before = (await db.select().from(analyticsEvent)).length;
     await visit({ path: "/sign-in" });
     await asApp(someone, "/api/lists");
     await flushVisits();
     expect((await db.select().from(analyticsEvent)).length).toBe(before);
-    analyticsConfig.enabled = true;
+    analyticsConfig.mode = "on";
+  });
+});
+
+describe("detailed analytics", () => {
+  const device = "dev_1234567890abcdef";
+  const sitting = "ses_1234567890abcdef";
+  let robin: TestUser;
+
+  beforeAll(async () => {
+    analyticsConfig.mode = "detailed";
+    robin = await signUp("Detailed");
+  });
+  afterAll(() => {
+    analyticsConfig.mode = "on";
+  });
+
+  const batch = (who: TestUser | null, events: unknown[]) =>
+    app.request("/api/public/visits", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", Origin: "http://localhost:3000", "User-Agent": IPHONE, "CF-IPCountry": "nz",
+        ...(who ? { Cookie: who.cookie } : {}),
+      },
+      body: JSON.stringify({ visitor: device, session: sitting, platform: "web", appVersion: "1.2.3", events }),
+    });
+
+  it("keeps the device, the session, the account and what happened", async () => {
+    const t = Date.now();
+    expect(
+      (await batch(robin, [
+        { type: "page", path: "/lists", at: t - 5000 },
+        { type: "timing", path: "/lists", durationMs: 4000, at: t - 1000 },
+        { type: "page", path: "/plan", at: t - 900 },
+        { type: "event", name: "theme_changed", props: { theme: "lantern" }, at: t - 800 },
+        { type: "error", message: "Cannot read x of undefined", stack: "at Plan (plan.tsx:10)", path: "/plan", at: t - 700 },
+      ])).status,
+    ).toBe(204);
+    // An API call from the app carries the same device and session.
+    await app.request("/api/lists", {
+      headers: {
+        Cookie: robin.cookie, "User-Agent": IPHONE, Origin: "http://localhost:3000",
+        "X-Homefarer-Visitor": device, "X-Homefarer-Session": sitting, "X-Homefarer-Platform": "web",
+      },
+    });
+    await flushVisits();
+
+    const rows = await db.select().from(analyticsEvent).where(eq(analyticsEvent.userId, robin.id));
+    expect(rows).toHaveLength(6);
+    expect(rows.every((r) => r.visitor === device && r.session === sitting)).toBe(true);
+    expect(rows.find((r) => r.kind === "event")).toMatchObject({ name: "theme_changed", props: { theme: "lantern" }, country: "NZ", appVersion: "1.2.3" });
+    expect(rows.find((r) => r.kind === "error")?.props).toEqual({ stack: "at Plan (plan.tsx:10)" });
+    expect(rows.find((r) => r.kind === "page")?.userAgent).toBe(IPHONE);
+  });
+
+  it("reports sessions, flows, actions, errors, the funnel, retention and each person", async () => {
+    const report = (await (await admin.request("/api/admin/analytics?days=7")).json()) as VisitorReport;
+    expect(report.mode).toBe("detailed");
+    expect(report.sessions.count).toBeGreaterThanOrEqual(1);
+    expect(report.flows).toContainEqual({ from: "/lists", to: "/plan", count: 1 });
+    expect(report.events).toContainEqual(expect.objectContaining({ name: "theme_changed", count: 1 }));
+    expect(report.errors[0]).toMatchObject({ message: "Cannot read x of undefined", stack: "at Plan (plan.tsx:10)", path: "/plan" });
+    expect(report.screenTime).toContainEqual({ path: "/lists", views: 1, avgMs: 4000, totalMs: 4000 });
+    expect(report.countries).toContainEqual({ name: "NZ", visitors: 1 });
+    expect(report.funnel[0]).toEqual({ step: "Used the app", people: 1 });
+    expect(report.retention.at(-1)).toMatchObject({ people: 1 });
+    expect(report.people).toContainEqual(expect.objectContaining({ userId: robin.id, name: "Detailed", screens: 2, actions: 1, errors: 1, apiCalls: 1 }));
+    expect(report.features.find((f) => f.route === "GET /api/lists")?.label).toBe("Looked at lists");
+
+    const timeline = (await (await admin.request(`/api/admin/analytics/people/${robin.id}`)).json()) as PersonTimeline;
+    expect(timeline.events.map((e) => e.kind)).toEqual(["api", "error", "event", "page", "timing", "page"]);
+    expect((await robin.request(`/api/admin/analytics/people/${robin.id}`)).status).toBe(404);
+  });
+
+  it("records nothing of someone who opted out", async () => {
+    expect((await robin.request("/api/me/analytics", { method: "PUT", body: { optOut: true } })).status).toBe(200);
+    expect(((await (await robin.request("/api/me")).json()) as Me).analyticsOptOut).toBe(true);
+    const before = (await db.select().from(analyticsEvent).where(eq(analyticsEvent.userId, robin.id))).length;
+    await batch(robin, [{ type: "page", path: "/chores" }]);
+    await app.request("/api/lists", { headers: { Cookie: robin.cookie, "User-Agent": IPHONE, Origin: "http://localhost:3000" } });
+    await flushVisits();
+    const all = await db.select().from(analyticsEvent);
+    expect(all.filter((r) => r.userId === robin.id)).toHaveLength(before);
+    expect(all.some((r) => r.path === "/chores")).toBe(false);
+
+    await robin.request("/api/me/analytics", { method: "PUT", body: { optOut: false } });
+    await batch(robin, [{ type: "page", path: "/chores" }]);
+    await flushVisits();
+    expect((await db.select().from(analyticsEvent).where(eq(analyticsEvent.userId, robin.id))).length).toBe(before + 1);
+  });
+
+  it("keeps the anonymous mode anonymous", async () => {
+    analyticsConfig.mode = "on";
+    await batch(robin, [{ type: "page", path: "/events" }]);
+    await flushVisits();
+    const [row] = await db.select().from(analyticsEvent).where(eq(analyticsEvent.path, "/events"));
+    expect(row).toMatchObject({ userId: null, session: null, userAgent: null });
+    expect(row!.visitor).not.toBe(device);
+    analyticsConfig.mode = "detailed";
   });
 });

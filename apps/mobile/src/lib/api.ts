@@ -38,6 +38,7 @@ import type {
   HouseholdInsights,
   HouseholdPet,
   InvitationPreview,
+  PersonTimeline,
   WaitingInvitations,
   IngredientCategoryEntry,
   ListItem,
@@ -62,6 +63,7 @@ import type {
 } from '@homefarer/shared';
 import { Platform } from 'react-native';
 
+import { telemetryHeaders } from './analytics';
 import { sessionCookie } from './auth';
 import { fromDay } from './dates';
 import type { ImportedDraft } from './draft';
@@ -137,7 +139,7 @@ function authHeaders(): Record<string, string> {
 async function raw(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
   const res = await fetch(`${serverUrl()}${path}`, {
     method: init.method ?? 'GET',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...telemetryHeaders() },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     credentials: Platform.OS === 'web' ? 'include' : 'omit',
   });
@@ -165,6 +167,11 @@ export interface AssistantTurn {
 
 export const api = {
   me: () => request<Me>('/api/me'),
+  /** Turn detailed usage analytics off (or back on) for yourself. */
+  setAnalyticsOptOut: (optOut: boolean) => request<{ optOut: boolean }>('/api/me/analytics', { method: 'PUT', body: { optOut } }),
+  /** One person's recent activity, for the people in ANALYTICS_ADMINS (detailed mode). */
+  personTimeline: (userId: string, days: number) =>
+    request<PersonTimeline>(`/api/admin/analytics/people/${encodeURIComponent(userId)}?days=${days}`),
   /** What the household has been up to over the last few weeks, to the given day. */
   insights: (householdId: string, to: string, weeks: number) =>
     request<HouseholdInsights>(`/api/insights?household=${encodeURIComponent(householdId)}&to=${to}&weeks=${weeks}`),

@@ -680,35 +680,64 @@ export const choreAssignment = pgTable(
 );
 
 /**
- * Visitor analytics (see src/analytics/visitors.ts): one row per screen view
- * or API call, only when ANALYTICS=on. No IP address, user agent or name is
- * stored. `visitor` is a hash that changes every day, and `person` a keyed
- * hash of a signed-in account. Only the server reads and writes these: the
- * homefarer_app role gets no access.
+ * Usage analytics (see src/analytics/visitors.ts): one row per screen view,
+ * action, client error, screen timing or API call, only when ANALYTICS is on.
+ *
+ * ANALYTICS=on keeps it anonymous: `visitor` is a hash that changes every
+ * day, `person` a keyed hash of a signed-in account, and session, user,
+ * user agent and the detailed columns stay empty. ANALYTICS=detailed fills
+ * them: `visitor` is a lasting id the device keeps, `session` one sitting in
+ * the app, and `user_id` the account. No IP address is stored in either mode.
+ * Only the server reads and writes these: the homefarer_app role gets no access.
  */
 export const analyticsEvent = pgTable(
   "analytics_event",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-    /** "page": a screen the app showed. "api": a call to the API. */
-    kind: text("kind").$type<"page" | "api">().notNull(),
+    /** page: a screen shown. event: an action. error: a client error. timing: time spent on a screen. api: an API call. */
+    kind: text("kind").$type<"page" | "event" | "error" | "timing" | "api">().notNull(),
     /** The screen's route pattern, or the API route as "METHOD /api/lists/:id". */
     path: text("path").notNull(),
+    /** An action's or error's name, such as "theme_changed" or the error message. */
+    name: text("name"),
+    /** An action's details, or an error's stack. Small and flat; never anything a person typed. */
+    props: jsonb("props").$type<Record<string, string | number | boolean>>(),
     status: integer("status"),
     durationMs: integer("duration_ms"),
     visitor: text("visitor").notNull(),
     person: text("person"),
+    /** Detailed mode only: the sitting in the app, and the signed-in account. */
+    session: text("session"),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     referrer: text("referrer"),
     browser: text("browser"),
     os: text("os"),
     device: text("device"),
+    /** web, ios or android, and the app's version. */
+    platform: text("platform"),
+    appVersion: text("app_version"),
+    /** Detailed mode only: the full user agent. */
+    userAgent: text("user_agent"),
+    /** The country code a proxy in front of the server reports (Cloudflare's CF-IPCountry), if any. */
+    country: text("country"),
   },
-  (t) => [index("analytics_event_at_idx").on(t.at), index("analytics_event_kind_at_idx").on(t.kind, t.at)],
+  (t) => [
+    index("analytics_event_at_idx").on(t.at),
+    index("analytics_event_kind_at_idx").on(t.kind, t.at),
+    index("analytics_event_user_at_idx").on(t.userId, t.at),
+    index("analytics_event_session_idx").on(t.session),
+  ],
 );
 
-/** The day's random salt for visitor hashes. Past days' salts are deleted, so old hashes can't be recomputed. */
+/** The day's random salt for anonymous visitor hashes. Past days' salts are deleted, so old hashes can't be recomputed. */
 export const analyticsSalt = pgTable("analytics_salt", {
   day: date("day", { mode: "string" }).primaryKey(),
   salt: text("salt").notNull(),
+});
+
+/** People who turned off detailed analytics for themselves on their Household page. */
+export const analyticsOptOut = pgTable("analytics_opt_out", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

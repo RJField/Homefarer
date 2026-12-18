@@ -19,7 +19,7 @@ describe("ways to sign in", () => {
       password: true, passkey: true, google: false, apple: false, email: false, sourceUrl: "https://github.com/RJField/Homefarer",
       signUps: "open", firstAccount: false,
       // Off unless ANALYTICS=on, so the app sends no screen views.
-      visitorAnalytics: false,
+      visitorAnalytics: false, analyticsMode: "off",
     });
   });
 

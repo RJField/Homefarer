@@ -54,6 +54,8 @@ export interface SignInOptions {
   firstAccount?: boolean;
   /** The server counts screens viewed and features used, anonymously, for whoever runs it. */
   visitorAnalytics?: boolean;
+  /** How much it counts: anonymously ("on"), or everything per device, session and person ("detailed"). */
+  analyticsMode?: 'off' | 'on' | 'detailed';
 }
 
 /** Which ways in this server offers. Asked without signing in. */
