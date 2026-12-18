@@ -1,7 +1,7 @@
 #!/bin/sh
 # Saves a copy of the Homefarer database to ./backups and deletes copies
 # older than KEEP_DAYS (14 by default). Run it from DSM Task Scheduler as
-# root; see docs/synology.md.
+# root; see docs/self-hosting/synology.md.
 set -eu
 export PATH="/usr/local/bin:/usr/bin:/bin:$PATH"
 DIR="$(cd "$(dirname "$0")" && pwd)"

@@ -37,7 +37,7 @@ function setup(address = "http://localhost:3000") {
   }
   // Hex secrets have no characters that would need escaping inside DATABASE_URL.
   console.log(`# Homefarer settings, made by \`homefarer setup\` (${serverVersion}). Keep this file private.
-# Every setting is explained in the self-hosting guide: https://github.com/RJField/Homefarer#self-hosting
+# Every setting is explained in the self-hosting guide: https://github.com/RJField/Homefarer/blob/main/docs/self-hosting/README.md
 
 POSTGRES_PASSWORD=${secret()}
 BETTER_AUTH_SECRET=${secret()}

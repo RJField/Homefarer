@@ -104,7 +104,7 @@ jobs:
 
   # After the tests pass on main (or on a v* tag), publish the server image to
   # GitHub Container Registry, so self-hosters (a Synology NAS, for example)
-  # can pull it instead of building it themselves. See docs/synology.md.
+  # can pull it instead of building it themselves. See docs/self-hosting/synology.md.
   publish-image:
     if: github.event_name == 'push'
     needs: [test, typecheck-and-build, install-test]

@@ -1,4 +1,4 @@
-# Homefarer on a Synology NAS (Container Manager). Full guide: docs/synology.md
+# Homefarer on a Synology NAS (Container Manager). Full guide: docs/self-hosting/synology.md
 #
 # Put this file and your .env (made from env.template) in
 # /volume1/docker/homefarer, then create a Container Manager project there.
