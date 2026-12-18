@@ -333,13 +333,60 @@ function moment(kind: Moment, dark: boolean) {
       out += lit(pth(`M${(x - 7).toFixed(1)} ${y.toFixed(1)}H${(x + 7).toFixed(1)}L${x.toFixed(1)} ${(y + 17).toFixed(1)}Z`, cols[(i / 2) % cols.length]!));
     });
   } else if (kind === "garland") {
-    const pts = swag(2, 16, 3);
-    pts.forEach(([x, y], i) => {
-      out += lit(g(`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(i * 47) % 360})`, P.el(0, -5, 3.2, 7, i % 2 ? P.A.leafDark : "#2F6B3F")));
-      if (i % 4 === 2) out += lit(c(x + 2, y + 5, 2.8, "#D8343F") + c(x - 2, y + 7, 2.4, "#D8343F"));
-    });
-    // Bows where the swags meet.
-    for (let i = 1; i < 3; i++) out += lit(pth(`M${(i * W) / 3} 6l-10 -6v12Z M${(i * W) / 3} 6l10 -6v12Z`, P.A.red)) + c((i * W) / 3, 6, 3, P.A.red);
+    // A full fir garland in four swags, tied up with a bow at each of the three points between them. The points sit at
+    // x 150, 300 and 450, so a phone's narrower crop (the middle 400) still shows them evenly. Each swag is a rope of
+    // needles laid along its curve, with holly, berries and a bauble tucked in at its lowest point, kept short so it clears the tallest furniture.
+    const SWAGS = 4;
+    const top = 10;
+    const sag = 15;
+    const at = (i: number, t: number): [number, number] => [((i + t) * W) / SWAGS, top + sag * 4 * t * (1 - t)];
+    const greens = ["#1F5A35", "#2F6B3F", "#3E8550", P.A.leafDark];
+    let rng = 4242;
+    const rand = () => (rng = (rng * 16807) % 2147483647) / 2147483647;
+    let rope = "";
+    let needles = "";
+    let trims = "";
+    for (let i = 0; i < SWAGS; i++) {
+      rope += P.ln(path(Array.from({ length: 21 }, (_, k) => at(i, k / 20))), "#24502F", 7);
+      for (let k = 0; k <= 36; k++) {
+        const t = k / 36;
+        const [x, y] = at(i, t);
+        // Along the curve: its slope, so the needles lie with it and sweep away from the bows.
+        const slope = (Math.atan2(sag * 4 * (1 - 2 * t), W / SWAGS) * 180) / Math.PI;
+        const sweep = t < 0.5 ? 180 : 0;
+        for (const side of [-1, 1]) {
+          const angle = slope + sweep + side * (38 + rand() * 18);
+          const len = 5 + rand() * 2.5;
+          needles += g(`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angle.toFixed(0)})`, P.el(len, 0, len, 1.9, greens[Math.floor(rand() * greens.length)]!));
+        }
+      }
+      // Holly, berries and a bauble at the bottom of the swag.
+      const [mx, my] = at(i, 0.5);
+      const bauble = [P.A.red, P.A.gold, P.A.blue, P.A.gold][i]!;
+      trims += lit(c(mx, my + 7, 4.2, bauble)) + c(mx - 1.5, my + 5.5, 1.2, "#FFFFFF", 'opacity=".7"');
+      for (const [dx, rot] of [[-6, -25], [6, 25]] as const)
+        trims += lit(g(`translate(${(mx + dx).toFixed(1)} ${(my + 1).toFixed(1)}) rotate(${rot})`, pth("M-6 0Q-4 -3 -2 -1Q0 -4 2 -1Q4 -3 6 0Q4 3 2 1Q0 4 -2 1Q-4 3 -6 0Z", "#2C7A43")));
+      trims += lit(c(mx - 2.2, my + 1.5, 2.2, "#D8343F") + c(mx + 2.2, my + 1.5, 2.2, "#D8343F") + c(mx, my - 1.2, 2.2, "#E0444E"));
+      // A few berries along the rest of the rope.
+      for (const t of [0.22, 0.78]) {
+        const [bx, by] = at(i, t);
+        trims += c(bx, by + 2.5, 1.8, "#D8343F");
+      }
+    }
+    out += rope + lit(needles) + trims;
+    // The bows: two loops, a knot and two tails, where the swags meet.
+    for (let i = 1; i < SWAGS; i++) {
+      const x = (i * W) / SWAGS;
+      const y = top;
+      const red = P.A.red;
+      const bow =
+        pth(`M${x - 1.5} ${y + 1}L${x - 7} ${y + 15}L${x - 3.5} ${y + 13.5}L${x - 2} ${y + 17}L${x + 1.5} ${y + 1}Z`, "#B8323A") +
+        pth(`M${x + 1.5} ${y + 1}L${x + 7} ${y + 15}L${x + 3.5} ${y + 13.5}L${x + 2} ${y + 17}L${x - 1.5} ${y + 1}Z`, "#B8323A") +
+        pth(`M${x} ${y}C${x - 6} ${y - 9} ${x - 15} ${y - 6} ${x - 13} ${y + 1}C${x - 11} ${y + 6} ${x - 4} ${y + 3} ${x} ${y}Z`, red) +
+        pth(`M${x} ${y}C${x + 6} ${y - 9} ${x + 15} ${y - 6} ${x + 13} ${y + 1}C${x + 11} ${y + 6} ${x + 4} ${y + 3} ${x} ${y}Z`, red) +
+        P.el(x, y, 3.4, 3, "#C93A44");
+      out += lit(bow);
+    }
   } else if (kind === "leaves" || kind === "blossom" || kind === "snow") {
     let rng = kind.length * 977;
     const rand = () => (rng = (rng * 16807) % 2147483647) / 2147483647;
