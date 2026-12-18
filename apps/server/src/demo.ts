@@ -169,6 +169,9 @@ async function main() {
     steps: ["Robin's private recipe: only Robin can see it."],
   });
 
+  // Staples the family always keeps: planned meals leave them off the list, and the check-in asks about them.
+  await call("robin", "POST", "/api/ingredients", { names: ["Salt", "Olive oil", "Garlic", "Rice", "Flour", "Sugar", "Baking powder"] });
+
   // A week of meals, and the groceries for it.
   const meals: [number, "breakfast" | "dinner", { recipeId?: string; title?: string }][] = [
     [0, "dinner", { recipeId: pasta.id }],

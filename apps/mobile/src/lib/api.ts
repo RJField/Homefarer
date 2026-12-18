@@ -185,6 +185,19 @@ export interface Checkin {
   ai: boolean;
   members: { userId: string; name: string; answered: boolean }[];
   messages: CheckinMessage[];
+  /** Staples this week's meals use: they stay off the list, so the household confirms they're stocked. Absent from older servers. */
+  staples?: {
+    items: { key: string; name: string; meals: string[]; onList: boolean }[];
+    checkedBy: string | null;
+    checkedAt: string | null;
+  };
+}
+
+/** What the household says about an ingredient, for every recipe. For now: it's a staple. */
+export interface IngredientCategoryEntry {
+  key: string;
+  name: string;
+  category: 'staple';
 }
 
 export interface Meal {
@@ -515,6 +528,11 @@ export const api = {
     request<{ avatar: Avatar }>(`/api/pets/${id}/avatar`, { method: 'PUT', body: avatar }),
   removeMember: (householdId: string, userId: string) =>
     request<void>(`/api/household/${householdId}/members/${userId}`, { method: 'DELETE' }),
+  /** The household's ingredient categories, such as its staples. */
+  ingredientCategories: () => request<IngredientCategoryEntry[]>('/api/ingredients'),
+  addStaples: (names: string[]) =>
+    request<IngredientCategoryEntry[]>('/api/ingredients', { method: 'POST', body: { names, category: 'staple' } }),
+  removeIngredientCategory: (key: string) => request<void>(`/api/ingredients/${encodeURIComponent(key)}`, { method: 'DELETE' }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
   list: (id: string) => request<ShoppingList>(`/api/lists/${id}`),
   createList: (body: Partial<CreateShoppingList> & { name: string }) =>
@@ -600,6 +618,8 @@ export const api = {
   checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}`),
   /** This week's check-in if it has started, without starting it. */
   peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),
+  /** Answers "are this week's staples stocked?": keys of the ones running low, or none. */
+  checkStaples: (id: string, low: string[]) => request<Checkin>(`/api/checkins/${id}/staples`, { method: 'POST', body: { low } }),
   sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
   /** Notes on the 7 days from `from`. */

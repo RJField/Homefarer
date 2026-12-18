@@ -1,6 +1,6 @@
 {
-  "id": "675f6ead-0041-4758-8136-4d78a08cf917",
-  "prevId": "f45cb072-4f1e-45a3-aaeb-6c96c90b520f",
+  "id": "e53683e2-789d-462d-a22d-0b1e309a809c",
+  "prevId": "e8c95a73-332c-45f8-ad83-b5898aac6aaf",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1253,6 +1253,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "staples_checked_by": {
+          "name": "staples_checked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "staples_checked_at": {
+          "name": "staples_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1305,6 +1317,19 @@
             "list_id"
           ],
           "tableTo": "shopping_list",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "checkin_staples_checked_by_user_id_fk": {
+          "name": "checkin_staples_checked_by_user_id_fk",
+          "tableFrom": "checkin",
+          "columnsFrom": [
+            "staples_checked_by"
+          ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
@@ -1484,18 +1509,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "meal_id": {
-          "name": "meal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_role": {
-          "name": "meal_role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1538,27 +1551,6 @@
             }
           ],
           "isUnique": false,
-          "with": {},
-          "method": "btree",
-          "concurrently": false
-        },
-        "chore_meal_role_idx": {
-          "name": "chore_meal_role_idx",
-          "columns": [
-            {
-              "expression": "meal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "meal_role",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "with": {},
           "method": "btree",
           "concurrently": false
@@ -2022,6 +2014,93 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.household_ingredient": {
+      "name": "household_ingredient",
+      "schema": "",
+      "columns": {
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category": {
+          "name": "category",
+          "type": "ingredient_category",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'staple'"
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "household_ingredient_household_id_organization_id_fk": {
+          "name": "household_ingredient_household_id_organization_id_fk",
+          "tableFrom": "household_ingredient",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "tableTo": "organization",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "household_ingredient_added_by_user_id_fk": {
+          "name": "household_ingredient_added_by_user_id_fk",
+          "tableFrom": "household_ingredient",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "tableTo": "user",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {
+        "household_ingredient_household_id_key_pk": {
+          "name": "household_ingredient_household_id_key_pk",
+          "columns": [
+            "household_id",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.household_pet": {
       "name": "household_pet",
       "schema": "",
@@ -2135,12 +2214,6 @@
         },
         "meal_times": {
           "name": "meal_times",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meal_chores": {
-          "name": "meal_chores",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -4080,6 +4153,13 @@
         "started",
         "done",
         "skipped"
+      ]
+    },
+    "public.ingredient_category": {
+      "name": "ingredient_category",
+      "schema": "public",
+      "values": [
+        "staple"
       ]
     },
     "public.list_item_source": {

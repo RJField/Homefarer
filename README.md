@@ -45,6 +45,15 @@ Google tokens are stored encrypted with `BETTER_AUTH_SECRET`.
 
 Set `SMTP_URL` (for example `smtps://user:password@mail.example.com:465`) and `MAIL_FROM` to have Homefarer email household invitations and "forgot password" links. Emails are plain text, with no tracking or remote images. Without email, invites still work: the app shows a link to pass on, and "Forgot password?" is hidden.
 
+### Staples
+
+Each household keeps a list of staples (Household tab): things it always has at home, like salt, olive oil or rice. Anyone in the household, children included, can add or remove one. Matching is plain rules, never AI, so "garlic cloves, minced" counts as garlic but "coconut milk" isn't milk.
+
+- Planning a meal leaves its staples off the grocery list. On a recipe page they show struck through, marked "staple"; tap one to buy it anyway.
+- The weekly check-in lists the staples this week's planned recipes use, with the meals that need them. Anyone can tap the ones running low to put them on the week's list, or answer "All stocked". Without AI this works the same.
+
+Staples are the first ingredient category; the table is built so more can follow.
+
 ### Notifications
 
 The web app can show notifications for new chat messages, and when someone in the household starts or finishes a shopping trip ("I'm going shopping" on the Lists tab), and, for the shopper, when someone asks them for something extra, on any device where someone turns them on (Household page, from your avatar on Home). Each person can turn the shopping ones off there. They work without setup: the server makes its Web Push key pair the first time and keeps it in the database. Set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (`npx web-push generate-vapid-keys`) to manage the keys yourself, and `VAPID_SUBJECT` (a `mailto:` or `https:` address) so push services can contact you.

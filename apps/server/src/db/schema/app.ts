@@ -185,6 +185,9 @@ export const checkin = pgTable(
     /** Monday of the week. */
     weekStart: date("week_start", { mode: "string" }).notNull(),
     listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    /** Who last answered "are the staples stocked?" this week, and when. */
+    staplesCheckedBy: text("staples_checked_by").references(() => user.id, { onDelete: "set null" }),
+    staplesCheckedAt: timestamp("staples_checked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("checkin_household_week_idx").on(t.householdId, t.weekStart)],
@@ -384,7 +387,7 @@ export const mealProposal = pgTable(
     householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
     proposedBy: text("proposed_by").notNull().references(() => user.id, { onDelete: "cascade" }),
     /** The meal as it will be added: day, slot, recipe or title, servings, ingredients left out. */
-    meal: jsonb("meal").$type<{ day: string; slot: "breakfast" | "lunch" | "dinner"; recipeId: string | null; title: string | null; servings: number; skip: number[] }>().notNull(),
+    meal: jsonb("meal").$type<{ day: string; slot: "breakfast" | "lunch" | "dinner"; recipeId: string | null; title: string | null; servings: number; skip: number[]; buyStaples?: number[] }>().notNull(),
     /** The meal's name when suggested, shown to everyone in the household. */
     title: text("title").notNull(),
     status: mealProposalStatus("status").notNull().default("open"),
@@ -611,4 +614,26 @@ export const choreComment = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("chore_comment_chore_day_idx").on(t.choreId, t.day, t.createdAt)],
+);
+
+export const ingredientCategory = pgEnum("ingredient_category", ["staple"]);
+
+/**
+ * What a household says about an ingredient once, for every recipe: for now,
+ * that it's a staple the household always keeps. Matched by key
+ * (categoryKey in @homefarer/shared), so "garlic cloves" and "Garlic" are one.
+ * Everyone in the household sees and changes them.
+ */
+export const householdIngredient = pgTable(
+  "household_ingredient",
+  {
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    /** As the person typed it, for showing. */
+    name: text("name").notNull(),
+    category: ingredientCategory("category").notNull().default("staple"),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.key] })],
 );

@@ -1,5 +1,7 @@
 import type { WSContext } from "hono/ws";
 
+import { afterCommit } from "./db/request";
+
 /**
  * Live updates. Each open app keeps one WebSocket; when a shared record
  * changes, everyone who can see it gets a short message naming it, and the
@@ -9,7 +11,7 @@ import type { WSContext } from "hono/ws";
  * several server instances would need Postgres LISTEN/NOTIFY behind `notify`.
  */
 
-export type LiveMessage = { type: "list"; id: string } | { type: "recipe"; id: string } | { type: "lists" } | { type: "plan" } | { type: "events" } | { type: "checkin"; id: string } | { type: "chat"; id: string } | { type: "household" } | { type: "trips" } | { type: "dietary" } | { type: "chores" };
+export type LiveMessage = { type: "list"; id: string } | { type: "recipe"; id: string } | { type: "lists" } | { type: "plan" } | { type: "events" } | { type: "checkin"; id: string } | { type: "chat"; id: string } | { type: "household" } | { type: "trips" } | { type: "dietary" } | { type: "chores" } | { type: "staples" };
 
 const sockets = new Map<string, Set<WSContext>>();
 
@@ -25,8 +27,17 @@ export function removeSocket(userId: string, ws: WSContext): void {
   if (set?.size === 0) sockets.delete(userId);
 }
 
-/** Sends a message to every open connection of the given users. */
+/**
+ * Sends a message to every open connection of the given users, once the
+ * request's changes are saved: an app that refetches straight away must see
+ * them, not the state from before.
+ */
 export function notify(userIds: Iterable<string>, message: LiveMessage): void {
+  const ids = [...userIds];
+  afterCommit(() => send(ids, message));
+}
+
+function send(userIds: string[], message: LiveMessage): void {
   const data = JSON.stringify(message);
   for (const userId of new Set(userIds)) {
     for (const ws of sockets.get(userId) ?? []) {

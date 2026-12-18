@@ -54,6 +54,7 @@ export const keys = {
   recipe: (id: string) => ['recipes', id] as const,
   lists: ['lists'] as const,
   words: ['words'] as const,
+  ingredientCategories: ['ingredientCategories'] as const,
   list: (id: string) => ['lists', id] as const,
   plan: ['plan'] as const,
   events: ['events'] as const,
@@ -91,6 +92,9 @@ export function useMealTimes(): MealTimes {
   return me.data?.households[0]?.mealTimes ?? ALL_MEAL_TIMES;
 }
 export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn: api.words, staleTime: 5 * 60_000 });
+/** The household's staples and other ingredient categories. Kept on the device, so recipes know them offline. */
+export const useIngredientCategories = (enabled = true) =>
+  useQuery({ queryKey: keys.ingredientCategories, queryFn: api.ingredientCategories, enabled, staleTime: 5 * 60_000 });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
 /** Shopping trips going on in the household. */
 export const useTrips = () => useQuery({ queryKey: keys.trips, queryFn: api.trips });
