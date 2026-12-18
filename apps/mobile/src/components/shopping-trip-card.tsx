@@ -22,12 +22,14 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** "just now", "3 min ago", "1 h ago" */
-function sinceLabel(iso: string): string {
+/** "just now", "3 min ago", "1 h ago", "yesterday", "4 days ago" */
+export function sinceLabel(iso: string): string {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} min ago`;
-  return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  const days = Math.round(minutes / (24 * 60));
+  return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
 /** "Weekly shop and Sam's list, and 1 more" */

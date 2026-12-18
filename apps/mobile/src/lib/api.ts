@@ -374,6 +374,12 @@ export interface ShoppingListSummary {
   householdId: string | null;
   visibility: Visibility;
   openItems: number;
+  /** Ticked off but still on the list. */
+  checkedItems: number;
+  /** A few open items, newest first. */
+  preview: string[];
+  /** Who added the newest open item, and when. */
+  lastAdded: { name: string | null; at: string } | null;
   updatedAt: string;
 }
 
@@ -414,7 +420,7 @@ export interface ItemSource {
   addedByName: string | null;
 }
 
-export interface ShoppingList extends Omit<ShoppingListSummary, 'openItems'> {
+export interface ShoppingList extends Omit<ShoppingListSummary, 'openItems' | 'checkedItems' | 'preview' | 'lastAdded'> {
   sharedWith: string[];
   items: ListItem[];
 }

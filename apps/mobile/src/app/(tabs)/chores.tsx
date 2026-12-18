@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ChoreRow } from '@/components/chore-row';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
+import { AddButton, Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import type { ChoreDay, Household } from '@/lib/api';
 import { useNow } from '@/hooks/use-now';
@@ -62,14 +62,12 @@ function Chores() {
   }
 
   return (
-    <Screen>
+    <Screen add={household.role !== 'child' ? <AddButton label="New chore" onPress={() => router.push('/chores/edit')} /> : undefined}>
       <View style={styles.chips}>
         <Chip label="Mine" selected={view === 'mine'} onPress={() => setView('mine')} />
         <Chip label="Everyone" selected={view === 'everyone'} onPress={() => setView('everyone')} />
         <Chip label="All chores" selected={view === 'chores'} onPress={() => setView('chores')} />
       </View>
-      {/* On every view, not only All chores, so it's never hunted for. */}
-      {household.role !== 'child' ? <Button title="New chore" onPress={() => router.push('/chores/edit')} /> : null}
       {view === 'chores' ? (
         <AllChores household={household} />
       ) : (
