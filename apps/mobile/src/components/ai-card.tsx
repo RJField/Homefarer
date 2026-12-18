@@ -9,9 +9,11 @@ import { api, type Household } from '@/lib/api';
 import { keys } from '@/lib/queries';
 
 /**
- * Whether the household uses AI. The owner switches it; everyone else sees what's set. With
- * it off, recipe import, tag ideas, the check-in and the Home add box all use
- * the app's own rules, and nothing is sent to the AI.
+ * Whether the household uses AI. The owner switches it; everyone else sees
+ * what's set. With it off, recipe import, tag ideas, the check-in and the Home
+ * add box all use the app's own rules, and nothing is sent to the AI. With it
+ * on, the owner also chooses whether the Home assistant may look through the
+ * family's recipes.
  */
 export function AiCard({ household, available }: { household: Household; available: boolean }) {
   const qc = useQueryClient();
@@ -32,12 +34,12 @@ export function AiCard({ household, available }: { household: Household; availab
     );
   }
 
-  async function set(on: boolean) {
-    if (on === household.aiEnabled || busy) return;
+  async function change(save: () => Promise<unknown>) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      await api.setHouseholdAi(household.id, on);
+      await save();
       await qc.invalidateQueries({ queryKey: keys.me });
     } catch (e) {
       setError(e);
@@ -45,6 +47,10 @@ export function AiCard({ household, available }: { household: Household; availab
       setBusy(false);
     }
   }
+
+  const set = (on: boolean) => on !== household.aiEnabled && change(() => api.setHouseholdAi(household.id, on));
+  const setRecipes = (on: boolean) =>
+    on !== household.aiRecipes && change(() => api.setHouseholdAiRecipes(household.id, on));
 
   return (
     <Card>
@@ -59,7 +65,24 @@ export function AiCard({ household, available }: { household: Household; availab
           <Chip label="On" selected={household.aiEnabled} onPress={() => set(true)} />
           <Chip label="Off" selected={!household.aiEnabled} onPress={() => set(false)} />
         </View>
-      ) : (
+      ) : null}
+      {household.aiEnabled ? (
+        <View style={styles.sub}>
+          <ThemedText type="smallBold">Recipes in the Home assistant</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {household.aiRecipes
+              ? 'On: ask on Home for something to cook ("anything with chickpeas?") and it looks through the recipes you can see. Titles, tags and ingredients are sent, never who saved them.'
+              : 'Off: the Home assistant only helps with the shopping list, and no recipes are sent to the AI.'}
+          </ThemedText>
+          {canChange ? (
+            <View style={styles.chips}>
+              <Chip label="On" selected={household.aiRecipes} onPress={() => setRecipes(true)} />
+              <Chip label="Off" selected={!household.aiRecipes} onPress={() => setRecipes(false)} />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {canChange ? null : (
         <ThemedText type="small" themeColor="textSecondary">
           The household owner can change this.
         </ThemedText>
@@ -71,4 +94,5 @@ export function AiCard({ household, available }: { household: Household; availab
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: Spacing.two },
+  sub: { gap: Spacing.two, marginTop: Spacing.two },
 });

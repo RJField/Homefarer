@@ -347,6 +347,8 @@ export interface Household {
   pets: HouseholdPet[];
   /** The household lets the app use AI (the owner can turn it off). */
   aiEnabled: boolean;
+  /** With AI on, the Home assistant may look through the recipes each person can see. */
+  aiRecipes: boolean;
   /** Which meals the household plans: days of the week and breakfast, lunch, dinner. */
   mealTimes: MealTimes;
   /** Whether planned meals need a cook, and someone to clean up after. */
@@ -390,6 +392,8 @@ export interface ListItem {
 export interface AssistantTurn {
   from: 'person' | 'homefarer';
   text: string;
+  /** Recipes the assistant named in this reply, to open. Not sent back. */
+  recipes?: { id: string; title: string }[];
 }
 
 export interface ItemSource {
@@ -514,9 +518,15 @@ export const api = {
   removeWord: (word: string) => request<void>(`/api/words/${encodeURIComponent(word)}`, { method: 'DELETE' }),
   /** The Home screen's add box, as a chat with the assistant. Needs AI on. */
   askAssistant: (listId: string, message: string, history: AssistantTurn[]) =>
-    request<{ reply: string; changed: boolean }>(`/api/lists/${listId}/assistant`, { method: 'POST', body: { message, history } }),
+    request<{ reply: string; changed: boolean; recipes: { id: string; title: string }[] }>(`/api/lists/${listId}/assistant`, {
+      method: 'POST',
+      body: { message, history: history.map(({ from, text }) => ({ from, text })) },
+    }),
   setHouseholdAi: (householdId: string, aiEnabled: boolean) =>
     request<{ aiEnabled: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiEnabled } }),
+  /** Whether the Home assistant may look through recipes. */
+  setHouseholdAiRecipes: (householdId: string, aiRecipes: boolean) =>
+    request<{ aiRecipes: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiRecipes } }),
   setMealTimes: (householdId: string, mealTimes: MealTimes) =>
     request<{ mealTimes: MealTimes }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealTimes } }),
   addPet: (householdId: string, name: string) =>

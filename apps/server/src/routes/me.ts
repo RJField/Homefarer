@@ -2,7 +2,7 @@ import { avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type 
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentAi } from "../ai/current";
-import { aiEnabledFor, mealTimesFor } from "../ai/household";
+import { aiEnabledFor, aiRecipesFor, mealTimesFor } from "../ai/household";
 import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
@@ -34,7 +34,7 @@ export const me = new Hono<AppEnv>()
     const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
     if (householdIds.length === 0) return c.json({ user: self, households: [], ai, aiAvailable });
 
-    const [households, members, pets, mealTimes] = await Promise.all([
+    const [households, members, pets, mealTimes, aiRecipes] = await Promise.all([
       db
         .select({ id: organization.id, name: organization.name })
         .from(organization)
@@ -55,6 +55,7 @@ export const me = new Hono<AppEnv>()
         .where(inArray(householdPet.householdId, householdIds))
         .orderBy(householdPet.createdAt),
       mealTimesFor(db, householdIds),
+      aiRecipesFor(db, householdIds),
     ]);
 
     return c.json({
@@ -65,6 +66,8 @@ export const me = new Hono<AppEnv>()
         ...h,
         role: viewer.memberships.get(h.id),
         aiEnabled: aiSetting.get(h.id) ?? true,
+        // Whether the Home assistant may look through recipes (with AI on).
+        aiRecipes: aiRecipes.get(h.id) ?? true,
         // Which meals the household plans: days of the week and breakfast, lunch, dinner.
         mealTimes: mealTimes.get(h.id),
         // Whether planned meals need a cook, and someone to clean up after.

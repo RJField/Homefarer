@@ -6,11 +6,12 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import { aiFailure } from "../ai";
-import { aiForHousehold, aiForViewer } from "../ai/household";
+import { aiForHousehold, aiForViewer, aiRecipesFor } from "../ai/household";
 import { alreadyListed, applyReply, leaveOffListed, otherItems, ownItems, type OwnItem } from "../checkin/apply";
 import { converseWithAi, type Reply } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import { notify } from "../live";
+import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
 import { tripItemTicked } from "./trips";
@@ -253,8 +254,10 @@ export const lists = new Hono<AppEnv>()
   /**
    * The Home screen's "add to list" box, as a chat with the assistant. With AI
    * on it reads what the person means, fixes typos, spots what's already on
-   * the list, and can change or take off what it added earlier. If the AI
-   * fails, it adds what it can read with the rules.
+   * the list, and can change or take off what it added earlier. Unless the
+   * household turned it off, it can also look through the recipes this person
+   * can see, and answers with links to them. If the AI fails, it adds what it
+   * can read with the rules.
    */
   .post("/:id/assistant", async (c) => {
     const { db, viewer } = c.var;
@@ -267,13 +270,26 @@ export const lists = new Hono<AppEnv>()
     const ai = list.householdId ? await aiForHousehold(db, list.householdId) : await aiForViewer(db, viewer);
     if (!ai) return c.json({ error: "AI is off" }, 409);
 
+    // Recipes follow the person's own household's choice: they're the person's to show.
+    const ownHousehold = [...viewer.memberships.keys()][0];
+    const recipesOn = !ownHousehold || (await aiRecipesFor(db, [ownHousehold])).get(ownHousehold) !== false;
+    const history = input.data.history.slice(-12);
+
     let reply: Reply | null = null;
     let mine: OwnItem[] = [];
     let failure = "";
+    let recipes: AssistantRecipe[] = [];
     try {
       mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: new Date(Date.now() - HOME_MEMORY_MS), label: "Home" });
       const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
-      reply = await converseWithAi(ai, { history: input.data.history.slice(-12), mine, others, message: input.data.message, place: "home" });
+      // What they asked just now, and what they said just before, so "and something with rice?" still finds rice.
+      const asking = [input.data.message, ...history.filter((t) => t.from === "person").slice(-2).map((t) => t.text)].join(" ");
+      const found = recipesOn ? await recipesForAssistant(db, viewer, asking) : null;
+      recipes = found?.recipes ?? [];
+      reply = await converseWithAi(ai, {
+        history, mine, others, message: input.data.message, place: "home",
+        recipes: found ? { list: found.recipes, total: found.total } : null,
+      });
     } catch (e) {
       failure = aiFailure(ai, "in the Home assistant", e);
     }
@@ -282,7 +298,7 @@ export const lists = new Hono<AppEnv>()
     if (!reply) {
       const extracted = await leaveOffListed(db, list.id, extractWithRules(input.data.message).items);
       listed = extracted.listed;
-      reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false };
+      reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false, recipes: [] };
     }
     const r = reply;
     const done = await db.transaction((tx) =>
@@ -303,7 +319,9 @@ export const lists = new Hono<AppEnv>()
     else if (r.say) parts.push(r.say);
     else if (!changed) parts.push("Got it.");
     if (changed) await announce(db, list);
-    return c.json({ reply: parts.join(" "), changed });
+    // The recipes it named, to open from the reply. Only ones this person can see.
+    const pointed = r.recipes.flatMap((ref) => recipes.filter((x) => x.ref === ref).map(({ id, title }) => ({ id, title })));
+    return c.json({ reply: parts.join(" "), changed, recipes: pointed });
   })
 
   .patch("/:id/items/:itemId", async (c) => {

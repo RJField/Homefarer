@@ -176,8 +176,10 @@ function MeButton({ myId, household }: { myId?: string; household?: Household })
 /**
  * The add box on Home. With AI on, it's a short chat with the assistant, which
  * reads what you mean, fixes typos, spots what's already on the list and can
- * change what it just added ("make that 6"). Without AI, or offline, it adds
- * straight away after a quick spelling and duplicate check.
+ * change what it just added ("make that 6"). Unless the household turned it
+ * off, it also finds your recipes ("anything with chickpeas?") and links them.
+ * Without AI, or offline, it adds straight away after a quick spelling and
+ * duplicate check.
  */
 function QuickAdd({ list }: { list: ShoppingListSummary }) {
   const theme = useTheme();
@@ -194,7 +196,7 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
     mutationFn: (message: string) => api.askAssistant(list.id, message, turns.slice(-12)),
     onMutate: (message) => setTurns((t) => [...t, { from: 'person', text: message }]),
     onSuccess: (answer) => {
-      setTurns((t) => [...t, { from: 'homefarer', text: answer.reply }]);
+      setTurns((t) => [...t, { from: 'homefarer', text: answer.reply, recipes: answer.recipes }]);
       if (answer.changed) {
         qc.invalidateQueries({ queryKey: keys.list(list.id) });
         qc.invalidateQueries({ queryKey: keys.lists });
@@ -229,7 +231,7 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
           onSubmitEditing={submit}
           placeholder={chat ? `Add to ${list.name}, or ask me…` : `Add to ${list.name}…`}
           placeholderTextColor={theme.textSecondary}
-          accessibilityLabel={chat ? `Tell the assistant what to add to ${list.name}` : `Add an item to ${list.name}`}
+          accessibilityLabel={chat ? `Tell the assistant what to add to ${list.name}, or ask about recipes` : `Add an item to ${list.name}`}
           returnKeyType={chat ? 'send' : 'done'}
           style={[styles.quickAddInput, { color: theme.text }]}
         />
@@ -254,6 +256,22 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
                 style={[styles.quickBubble, t.from === 'homefarer' && { backgroundColor: theme.backgroundElement }]}>
                 {t.text}
               </ThemedText>
+              {t.recipes?.length ? (
+                <View style={styles.quickRecipes}>
+                  {t.recipes.map((r) => (
+                    <Pressable
+                      key={r.id}
+                      onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Open recipe ${r.title}`}
+                      style={[styles.quickRecipe, { borderColor: theme.border }]}>
+                      <ThemedText type="smallBold" themeColor="tint" numberOfLines={1}>
+                        {r.title}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
             </View>
           ))}
           {ask.isPending ? (
@@ -376,7 +394,9 @@ const styles = StyleSheet.create({
   meButton: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   quickAddWrap: { gap: Spacing.one },
   quickChat: { gap: 4 },
-  quickTurn: { flexDirection: 'row' },
+  quickTurn: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
+  quickRecipes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, width: '100%' },
+  quickRecipe: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '100%' },
   quickTurnMine: { justifyContent: 'flex-end' },
   quickBubble: { borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '90%' },
   quickClear: { alignSelf: 'flex-start' },

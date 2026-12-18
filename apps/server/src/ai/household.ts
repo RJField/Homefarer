@@ -9,7 +9,7 @@ import type { Ai } from "./provider";
 
 type Viewer = AppEnv["Variables"]["viewer"];
 
-/** Whether each household lets the app use AI. On unless an adult turned it off. */
+/** Whether each household lets the app use AI. On unless the owner turned it off. */
 export async function aiEnabledFor(db: Db, householdIds: string[]): Promise<Map<string, boolean>> {
   const result = new Map(householdIds.map((id) => [id, true]));
   if (householdIds.length === 0) return result;
@@ -21,7 +21,19 @@ export async function aiEnabledFor(db: Db, householdIds: string[]): Promise<Map<
   return result;
 }
 
-/** Which meals each household plans. Everything unless an adult chose fewer. */
+/** Whether each household lets the Home assistant look through recipes. On unless the owner turned it off. */
+export async function aiRecipesFor(db: Db, householdIds: string[]): Promise<Map<string, boolean>> {
+  const result = new Map(householdIds.map((id) => [id, true]));
+  if (householdIds.length === 0) return result;
+  const rows = await db
+    .select({ householdId: householdSetting.householdId, aiRecipes: householdSetting.aiRecipes })
+    .from(householdSetting)
+    .where(inArray(householdSetting.householdId, householdIds));
+  for (const r of rows) result.set(r.householdId, r.aiRecipes);
+  return result;
+}
+
+/** Which meals each household plans. Everything unless the owner chose fewer. */
 export async function mealTimesFor(db: Db, householdIds: string[]): Promise<Map<string, MealTimes>> {
   const result = new Map(householdIds.map((id) => [id, ALL_MEAL_TIMES]));
   if (householdIds.length === 0) return result;

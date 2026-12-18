@@ -536,6 +536,8 @@ export const householdSetting = pgTable("household_setting", {
   householdId: text("household_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
   /** Use the server's AI, when it has one. Off keeps everything on the rules. */
   aiEnabled: boolean("ai_enabled").notNull().default(true),
+  /** With AI on, the Home assistant may look through the recipes each person can see. */
+  aiRecipes: boolean("ai_recipes").notNull().default(true),
   /** Which meals the household plans: days of the week and breakfast, lunch, dinner. Null is everything. */
   mealTimes: jsonb("meal_times").$type<MealTimes>(),
   /** Whether planned meals need a cook, and someone to clean up after. Null is the default. */

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { router, usePathname, type Href } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { roomPalette, type Room } from '@/constants/theme';
@@ -64,6 +64,7 @@ export function AppTabBar() {
       style={[
         styles.bar,
         { backgroundColor: theme.backgroundElement, borderTopColor: theme.border, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
+        WEB_HOME_BAR,
       ]}>
       {DOCK.map((item) => {
         const active = item.room === here;
@@ -117,6 +118,13 @@ export function useKeyboardShown() {
   }, []);
   return shown;
 }
+
+/**
+ * On the web the safe area isn't reported to the app, so ask the browser directly. On an iPhone the dock then reaches
+ * down under the rounded corners and home bar, with its buttons above them. Elsewhere this is 0.
+ */
+const WEB_HOME_BAR =
+  Platform.OS === 'web' ? ({ paddingBottom: 'env(safe-area-inset-bottom, 0px)' } as unknown as ViewStyle) : null;
 
 const styles = StyleSheet.create({
   bar: {

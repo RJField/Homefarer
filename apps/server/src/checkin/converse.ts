@@ -2,6 +2,7 @@ import { formatAmount, parseUnit } from "@homefarer/shared";
 import { z } from "zod";
 
 import type { Ai } from "../ai/provider";
+import { describeRecipe, type AssistantRecipe } from "../recipes/for-assistant";
 import type { WantedItem } from "./extract";
 
 /** Something this person already put on the list in this week's check-in, that they can still change. */
@@ -31,6 +32,8 @@ export interface Reply {
   change: Change[];
   remove: string[];
   nothingNeeded: boolean;
+  /** Refs of the recipes it pointed to in "say", when it could see recipes. */
+  recipes: string[];
 }
 
 const itemSchema = z.object({
@@ -48,6 +51,9 @@ const schema = z.object({
   nothingNeeded: z.boolean(),
 });
 
+/** With recipes to look through, it also says which ones it means. */
+const schemaWithRecipes = schema.extend({ recipes: z.array(z.string()) });
+
 /** Where the conversation happens: the family's weekly check-in, or the quick add box on the Home screen. */
 export type Place = "checkin" | "home";
 
@@ -58,7 +64,20 @@ const INTRO: Record<Place, string> = {
     "You are Homefarer, the friendly assistant behind the \"add to list\" box on a family app's Home screen. A family member types what they want on their shopping list, often just a word or two, and you keep the list up to date for them. Be brief: most messages only need the item added and no words at all.",
 };
 
-const system = (place: Place) => `${INTRO[place]}
+/**
+ * What the Home assistant knows about recipes: the family's own, which it can
+ * search, or nothing when the household turned that off.
+ */
+const RECIPES_ON = `
+Recipes:
+- You also get the family's saved recipes that this person can see (<recipes>, each with a ref), the ones that best fit their message first. When they ask about recipes, such as what they could cook, whether they have a recipe for something, what uses up an ingredient, or something quick or vegetarian, answer from these recipes only, by title. Never make up a recipe or suggest one that isn't listed; if none fit, say so.
+- Put the refs of the recipes you name in "recipes" (at most 5, best first). The app shows them as links, so don't describe them at length.
+- Asking about recipes is not asking to buy something: don't add items unless they ask for them.`;
+
+const RECIPES_OFF = `
+Recipes: you can't see the family's recipes, because their household settings keep them from the AI. If they ask about recipes, say so briefly and that an adult can turn it on in household settings.`;
+
+const system = (place: Place, recipes: "on" | "off" | null) => `${INTRO[place]}${recipes === "on" ? RECIPES_ON : recipes === "off" ? RECIPES_OFF : ""}
 
 You get your conversation so far with one family member, the things they already put on the list this week (each with a ref), the other things already on the list, and their new message. Decide what to do with the list, and what to say back.
 
@@ -105,8 +124,20 @@ function toWanted(i: z.infer<typeof itemSchema>): WantedItem | null {
  */
 export async function converseWithAi(
   ai: Ai,
-  opts: { history: Turn[]; mine: MyItem[]; others: string[]; message: string; place?: Place },
+  opts: {
+    history: Turn[];
+    mine: MyItem[];
+    others: string[];
+    message: string;
+    place?: Place;
+    /**
+     * The family's recipes it may look through, or null when the household
+     * keeps recipes from the AI. Left out where recipes don't come up.
+     */
+    recipes?: { list: AssistantRecipe[]; total: number } | null;
+  },
 ): Promise<Reply> {
+  const recipes = opts.recipes;
   const text = [
     "<conversation>",
     ...(opts.history.length === 0
@@ -119,12 +150,27 @@ export async function converseWithAi(
     "<rest_of_list>",
     ...(opts.others.length === 0 ? ["(empty)"] : opts.others.slice(0, 100)),
     "</rest_of_list>",
+    ...(recipes
+      ? [
+          "<recipes>",
+          ...(recipes.list.length === 0 ? ["(no recipes saved yet)"] : recipes.list.map(describeRecipe)),
+          ...(recipes.total > recipes.list.length
+            ? [`(${recipes.total - recipes.list.length} more recipes not shown; these are the ones that best fit the message)`]
+            : []),
+          "</recipes>",
+        ]
+      : []),
     "<message>",
     opts.message,
     "</message>",
   ].join("\n");
 
-  const answer = await ai.structured({ system: system(opts.place ?? "checkin"), text, schema });
+  const mode = recipes ? "on" : recipes === null ? "off" : null;
+  const answer: z.infer<typeof schemaWithRecipes> = recipes
+    ? await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema: schemaWithRecipes })
+    : { ...(await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema })), recipes: [] };
+  const known = new Set(recipes?.list.map((r) => r.ref));
+  const pointed = [...new Set(answer.recipes.map((r) => r.trim()).filter((r) => known.has(r)))].slice(0, 5);
   const refs = new Set(opts.mine.map((i) => i.ref));
   const removed = new Set(answer.remove.map((r) => r.trim()).filter((r) => refs.has(r)));
   const change: Change[] = [];
@@ -141,5 +187,6 @@ export async function converseWithAi(
     change,
     remove: [...removed],
     nothingNeeded: answer.nothingNeeded && add.length === 0 && change.length === 0,
+    recipes: pointed,
   };
 }
