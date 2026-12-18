@@ -14,6 +14,7 @@ import type { Db } from "../db";
 import { checkin, checkinMessage, listItem, mealPlanEntry, member, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
 import { startCycle, weeklyList } from "../lists/plan-cycle";
 import { householdCategories } from "./ingredients";
+import { asUser } from "../db/request";
 import { notify, type LiveMessage } from "../live";
 
 const weekSchema = z.iso.date();
@@ -188,89 +189,100 @@ export const checkins = new Hono<AppEnv>()
    * and asks a follow-up when that helps. Without AI, it only picks up plain lists.
    */
   .post("/:id/messages", async (c) => {
-    const { db, viewer } = c.var;
+    const { viewer } = c.var;
     const id = c.req.param("id");
     if (!z.uuid().safeParse(id).success) return c.json({ error: "Not found" }, 404);
-    const row = await db.query.checkin.findFirst({ where: eq(checkin.id, id) });
-    if (!row || !viewer.memberships.has(row.householdId)) return c.json({ error: "Not found" }, 404);
     const input = messageSchema.safeParse(await c.req.json().catch(() => undefined));
-    if (!input.success) return c.json({ error: "Write a message first" }, 400);
-    const body = input.data.body;
+    // The AI can take many seconds, so no transaction is open while it thinks:
+    // what it needs is read in a short one first, and its answer saved in another (see app.ts).
+    const prep = await asUser(viewer.userId, async (db) => {
+      const row = await db.query.checkin.findFirst({ where: eq(checkin.id, id) });
+      if (!row || !viewer.memberships.has(row.householdId)) return { error: "Not found", status: 404 } as const;
+      if (!input.success) return { error: "Write a message first", status: 400 } as const;
+      const body = input.data.body;
 
-    // The list may have been deleted since the week started: pick or make another.
-    let list = row.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, row.listId) }) : undefined;
-    if (!list) {
-      list = await weeklyList(db, row.householdId, viewer.userId);
-      await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
-    }
+      // The list may have been deleted since the week started: pick or make another.
+      let list = row.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, row.listId) }) : undefined;
+      if (!list) {
+        list = await weeklyList(db, row.householdId, viewer.userId);
+        await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
+      }
 
-    const ai = await aiForHousehold(db, row.householdId, viewer.userId);
+      const ai = await aiForHousehold(db, row.householdId, viewer.userId);
+      if (!ai) return { row, list, body, ai, mine: [] as OwnItem[], context: null };
+      const mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: row.createdAt, label: null });
+      const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
+      const history = await conversationWith(db, row.id, viewer.userId);
+      return { row, list, body, ai, mine, context: { others, history } };
+    });
+    if ("error" in prep) return c.json({ error: prep.error }, prep.status);
+    const { row, list, body, ai, mine, context } = prep;
+
     let reply: Reply | null = null;
-    let mine: OwnItem[] = [];
-    if (ai) {
+    if (ai && context) {
       try {
-        mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: row.createdAt, label: null });
-        const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
-        const history = await conversationWith(db, row.id, viewer.userId);
-        reply = await converseWithAi(ai, { history, mine, others, message: body });
+        reply = await converseWithAi(ai, { history: context.history, mine, others: context.others, message: body });
       } catch (e) {
         aiFailure(ai, "in the check-in", e);
       }
     }
-    const usedRules = reply === null;
-    let listed: string[] = [];
-    if (!reply) {
-      const extracted = extractWithRules(body);
-      const kept = await leaveOffListed(db, list.id, extracted.items);
-      listed = kept.listed;
-      reply = { say: "", add: kept.add, change: [], remove: [], nothingNeeded: extracted.nothingNeeded, recipes: [] };
-    }
 
-    const people = await members(db, row.householdId);
-    const before = await db
-      .selectDistinct({ authorId: checkinMessage.authorId })
-      .from(checkinMessage)
-      .where(eq(checkinMessage.checkinId, row.id));
-    const answered = new Set([...before.map((b) => b.authorId), viewer.userId]);
-    const waiting = people.filter((p) => !answered.has(p.userId)).map((p) => firstName(p.name));
-    const wasWaiting = people.some((p) => p.userId === viewer.userId) && !before.some((b) => b.authorId === viewer.userId);
-    const r = reply;
-
-    const listChanged = await db.transaction(async (tx) => {
-      const [said] = await tx.insert(checkinMessage).values({ checkinId: row.id, authorId: viewer.userId, body }).returning({ id: checkinMessage.id });
-      const done = await applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: null });
-      const changed = done.put.length > 0 || done.removed.length > 0;
-      if (done.put.length > 0) {
-        await tx.update(checkinMessage).set({ added: done.put }).where(eq(checkinMessage.id, said!.id));
+    return asUser(viewer.userId, async (db) => {
+      const usedRules = reply === null;
+      let listed: string[] = [];
+      if (!reply) {
+        const extracted = extractWithRules(body);
+        const kept = await leaveOffListed(db, list.id, extracted.items);
+        listed = kept.listed;
+        reply = { say: "", add: kept.add, change: [], remove: [], nothingNeeded: extracted.nothingNeeded, recipes: [] };
       }
 
-      const parts: string[] = done.summary ? [done.summary] : [];
-      if (listed.length > 0) parts.push(alreadyListed(listed));
-      if (r.say) parts.push(r.say);
-      else if (r.nothingNeeded) parts.push("Got it, nothing for you this week.");
-      else if (!changed && listed.length === 0) {
-        parts.push(
-          !usedRules
-            ? "Got it."
-            : ai
-              ? `I couldn't find anything to add. Try something like "oat milk, 2 lemons".`
-              : `I couldn't tell what to add from that. Without AI I only pick up plain lists, like "oat milk, 2 lemons".`,
-        );
-      }
-      if (wasWaiting && (changed || r.nothingNeeded)) {
-        if (waiting.length > 0) parts.push(`Still waiting to hear from ${listNames(waiting)}.`);
-        else parts.push("That's everyone for this week.");
-      }
-      // Reply a moment after the member's message, so the two always sort in order.
-      await tx.insert(checkinMessage).values({
-        checkinId: row.id, authorId: null, body: parts.join(" "), createdAt: new Date(Date.now() + 1),
+      const people = await members(db, row.householdId);
+      const before = await db
+        .selectDistinct({ authorId: checkinMessage.authorId })
+        .from(checkinMessage)
+        .where(eq(checkinMessage.checkinId, row.id));
+      const answered = new Set([...before.map((b) => b.authorId), viewer.userId]);
+      const waiting = people.filter((p) => !answered.has(p.userId)).map((p) => firstName(p.name));
+      const wasWaiting = people.some((p) => p.userId === viewer.userId) && !before.some((b) => b.authorId === viewer.userId);
+      const r = reply;
+
+      const listChanged = await db.transaction(async (tx) => {
+        const [said] = await tx.insert(checkinMessage).values({ checkinId: row.id, authorId: viewer.userId, body }).returning({ id: checkinMessage.id });
+        const done = await applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: null });
+        const changed = done.put.length > 0 || done.removed.length > 0;
+        if (done.put.length > 0) {
+          await tx.update(checkinMessage).set({ added: done.put }).where(eq(checkinMessage.id, said!.id));
+        }
+
+        const parts: string[] = done.summary ? [done.summary] : [];
+        if (listed.length > 0) parts.push(alreadyListed(listed));
+        if (r.say) parts.push(r.say);
+        else if (r.nothingNeeded) parts.push("Got it, nothing for you this week.");
+        else if (!changed && listed.length === 0) {
+          parts.push(
+            !usedRules
+              ? "Got it."
+              : ai
+                ? `I couldn't find anything to add. Try something like "oat milk, 2 lemons".`
+                : `I couldn't tell what to add from that. Without AI I only pick up plain lists, like "oat milk, 2 lemons".`,
+          );
+        }
+        if (wasWaiting && (changed || r.nothingNeeded)) {
+          if (waiting.length > 0) parts.push(`Still waiting to hear from ${listNames(waiting)}.`);
+          else parts.push("That's everyone for this week.");
+        }
+        // Reply a moment after the member's message, so the two always sort in order.
+        await tx.insert(checkinMessage).values({
+          checkinId: row.id, authorId: null, body: parts.join(" "), createdAt: new Date(Date.now() + 1),
+        });
+        return changed;
       });
-      return changed;
-    });
 
-    tell(people, { type: "checkin", id: row.id });
-    if (listChanged) tell(people, { type: "list", id: list.id });
-    return c.json(await view(db, viewer, row), 201);
+      tell(people, { type: "checkin", id: row.id });
+      if (listChanged) tell(people, { type: "list", id: list.id });
+      return c.json(await view(db, viewer, row), 201);
+    });
   })
 
   /**

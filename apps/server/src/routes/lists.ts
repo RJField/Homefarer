@@ -10,6 +10,7 @@ import { aiForHousehold, aiForViewer, aiRecipesFor } from "../ai/household";
 import { alreadyListed, applyReply, leaveOffListed, otherItems, ownItems, type OwnItem } from "../checkin/apply";
 import { converseWithAi, type Reply } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
+import { asUser } from "../db/request";
 import { notify } from "../live";
 import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
@@ -313,68 +314,76 @@ export const lists = new Hono<AppEnv>()
    * can read with the rules.
    */
   .post("/:id/assistant", async (c) => {
-    const { db, viewer } = c.var;
-    const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
-    const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
-    if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
+    const { viewer } = c.var;
     const input = assistantSchema.safeParse(await c.req.json().catch(() => undefined));
-    if (!input.success) return c.json({ error: "Write a message first" }, 400);
-    // A shared list follows its household's choice; a private one, its owner's household.
-    const ai = list.householdId ? await aiForHousehold(db, list.householdId, viewer.userId) : await aiForViewer(db, viewer);
-    if (!ai) return c.json({ error: "AI is off" }, 409);
+    // The AI can take many seconds, so no transaction is open while it thinks:
+    // what it needs is read in a short one first, and its answer saved in another (see app.ts).
+    const prep = await asUser(viewer.userId, async (db) => {
+      const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
+      const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
+      if (!list || !access?.edit) return { error: "Not found", status: 404 } as const;
+      if (!input.success) return { error: "Write a message first", status: 400 } as const;
+      // A shared list follows its household's choice; a private one, its owner's household.
+      const ai = list.householdId ? await aiForHousehold(db, list.householdId, viewer.userId) : await aiForViewer(db, viewer);
+      if (!ai) return { error: "AI is off", status: 409 } as const;
 
-    // Recipes follow the person's own household's choice: they're the person's to show.
-    const ownHousehold = [...viewer.memberships.keys()][0];
-    const recipesOn = !ownHousehold || (await aiRecipesFor(db, [ownHousehold])).get(ownHousehold) !== false;
-    const history = input.data.history.slice(-12);
-
-    let reply: Reply | null = null;
-    let mine: OwnItem[] = [];
-    let failure = "";
-    let recipes: AssistantRecipe[] = [];
-    try {
-      mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: new Date(Date.now() - HOME_MEMORY_MS), label: "Home" });
+      // Recipes follow the person's own household's choice: they're the person's to show.
+      const ownHousehold = [...viewer.memberships.keys()][0];
+      const recipesOn = !ownHousehold || (await aiRecipesFor(db, [ownHousehold])).get(ownHousehold) !== false;
+      const history = input.data.history.slice(-12);
+      const mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: new Date(Date.now() - HOME_MEMORY_MS), label: "Home" });
       const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
       // What they asked just now, and what they said just before, so "and something with rice?" still finds rice.
       const asking = [input.data.message, ...history.filter((t) => t.from === "person").slice(-2).map((t) => t.text)].join(" ");
       const found = recipesOn ? await recipesForAssistant(db, viewer, asking) : null;
-      recipes = found?.recipes ?? [];
+      return { list, ai, history, mine, others, found, message: input.data.message };
+    });
+    if ("error" in prep) return c.json({ error: prep.error }, prep.status);
+    const { list, ai, history, mine, others, found, message } = prep;
+    const recipes: AssistantRecipe[] = found?.recipes ?? [];
+
+    let reply: Reply | null = null;
+    let failure = "";
+    try {
       reply = await converseWithAi(ai, {
-        history, mine, others, message: input.data.message, place: "home",
+        history, mine, others, message, place: "home",
         recipes: found ? { list: found.recipes, total: found.total } : null,
       });
     } catch (e) {
       failure = aiFailure(ai, "in the Home assistant", e);
     }
     const fallback = reply === null;
-    let listed: string[] = [];
-    if (!reply) {
-      const extracted = await leaveOffListed(db, list.id, extractWithRules(input.data.message).items);
-      listed = extracted.listed;
-      reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false, recipes: [] };
-    }
-    const r = reply;
-    const done = await db.transaction((tx) =>
-      applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: "Home" }),
-    );
-    const changed = done.put.length > 0 || done.removed.length > 0;
-    const parts = done.summary ? [done.summary] : [];
-    if (listed.length > 0) parts.push(alreadyListed(listed));
-    if (fallback) {
-      // Says why, so whoever runs the server can fix it. Never secret: no keys in these.
-      const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
-      parts.push(
-        changed || listed.length > 0
-          ? `The AI didn't answer${why}, so I went by what you typed.`
-          : `The AI didn't answer${why}. Try a plain item, like "2 lemons".`,
+
+    return asUser(viewer.userId, async (db) => {
+      let listed: string[] = [];
+      if (!reply) {
+        const extracted = await leaveOffListed(db, list.id, extractWithRules(message).items);
+        listed = extracted.listed;
+        reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false, recipes: [] };
+      }
+      const r = reply;
+      const done = await db.transaction((tx) =>
+        applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: "Home" }),
       );
-    }
-    else if (r.say) parts.push(r.say);
-    else if (!changed) parts.push("Got it.");
-    if (changed) await announce(db, list);
-    // The recipes it named, to open from the reply. Only ones this person can see.
-    const pointed = r.recipes.flatMap((ref) => recipes.filter((x) => x.ref === ref).map(({ id, title }) => ({ id, title })));
-    return c.json({ reply: parts.join(" "), changed, recipes: pointed });
+      const changed = done.put.length > 0 || done.removed.length > 0;
+      const parts = done.summary ? [done.summary] : [];
+      if (listed.length > 0) parts.push(alreadyListed(listed));
+      if (fallback) {
+        // Says why, so whoever runs the server can fix it. Never secret: no keys in these.
+        const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
+        parts.push(
+          changed || listed.length > 0
+            ? `The AI didn't answer${why}, so I went by what you typed.`
+            : `The AI didn't answer${why}. Try a plain item, like "2 lemons".`,
+        );
+      }
+      else if (r.say) parts.push(r.say);
+      else if (!changed) parts.push("Got it.");
+      if (changed) await announce(db, list);
+      // The recipes it named, to open from the reply. Only ones this person can see.
+      const pointed = r.recipes.flatMap((ref) => recipes.filter((x) => x.ref === ref).map(({ id, title }) => ({ id, title })));
+      return c.json({ reply: parts.join(" "), changed, recipes: pointed });
+    });
   })
 
   .patch("/:id/items/:itemId", async (c) => {

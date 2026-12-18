@@ -181,25 +181,28 @@ export const recipes = new Hono<AppEnv>()
    * the rules sort by kind of dish instead, and say so.
    */
   .post("/cookbook/chapters", async (c) => {
-    const { db, viewer } = c.var;
+    const { viewer } = c.var;
     const input = await parse(z.object({ ids: z.array(z.uuid()).max(MAX_COOKBOOK_RECIPES).optional() }), c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    const where = input.ids
-      ? and(visibleTo(db, viewer, ITEM_TYPE, recipe), inArray(recipe.id, input.ids.length ? input.ids : ["00000000-0000-0000-0000-000000000000"]))
-      : visibleTo(db, viewer, ITEM_TYPE, recipe);
-    const rows = await db.select({ id: recipe.id, title: recipe.title, tags: recipe.tags }).from(recipe).where(where).orderBy(asc(recipe.title));
-    const names = rows.length
-      ? await db
-          .select({ recipeId: recipeIngredient.recipeId, name: recipeIngredient.name })
-          .from(recipeIngredient)
-          .where(inArray(recipeIngredient.recipeId, rows.map((r) => r.id)))
-          .orderBy(asc(recipeIngredient.position))
-      : [];
-    const byRecipe = new Map<string, string[]>(rows.map((r) => [r.id, []]));
-    for (const n of names) byRecipe.get(n.recipeId)?.push(n.name);
-    const list = rows.map((r) => ({ ...r, ingredients: byRecipe.get(r.id) ?? [] }));
+    // Read in a short transaction, then ask the AI with none open (see app.ts).
+    const { list, ai } = await asUser(viewer.userId, async (db) => {
+      const where = input.ids
+        ? and(visibleTo(db, viewer, ITEM_TYPE, recipe), inArray(recipe.id, input.ids.length ? input.ids : ["00000000-0000-0000-0000-000000000000"]))
+        : visibleTo(db, viewer, ITEM_TYPE, recipe);
+      const rows = await db.select({ id: recipe.id, title: recipe.title, tags: recipe.tags }).from(recipe).where(where).orderBy(asc(recipe.title));
+      const names = rows.length
+        ? await db
+            .select({ recipeId: recipeIngredient.recipeId, name: recipeIngredient.name })
+            .from(recipeIngredient)
+            .where(inArray(recipeIngredient.recipeId, rows.map((r) => r.id)))
+            .orderBy(asc(recipeIngredient.position))
+        : [];
+      const byRecipe = new Map<string, string[]>(rows.map((r) => [r.id, []]));
+      for (const n of names) byRecipe.get(n.recipeId)?.push(n.name);
+      const list = rows.map((r) => ({ ...r, ingredients: byRecipe.get(r.id) ?? [] }));
+      return { list, ai: await aiForViewer(db, viewer) };
+    });
     const ruled = { chapters: autoChapters(list, "meal"), suggestedWith: "rules" as const };
-    const ai = await aiForViewer(db, viewer);
     if (!ai || list.length < 2) return c.json(ruled);
     try {
       return c.json({ chapters: await aiChapters(ai, list), suggestedWith: "ai" as const });
@@ -264,16 +267,16 @@ export const recipes = new Hono<AppEnv>()
    * words where it can. Nothing is saved.
    */
   .post("/suggest-tags", async (c) => {
-    const { db, viewer } = c.var;
+    const { viewer } = c.var;
     const input = await parse(suggestTagsSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     const recipeText = { ...input, ingredients: input.ingredients.filter(Boolean), steps: input.steps.filter(Boolean) };
     const ruled = suggestTags(recipeText, input.tags);
-    const ai = await aiForViewer(db, viewer);
+    const ai = await importAi(viewer);
     const size = input.title.length + recipeText.ingredients.join("").length + recipeText.steps.join("").length;
     if (!ai || !input.title || size > MAX_RECIPE_TEXT) return c.json({ tags: ruled, suggestedWith: "rules" as const });
 
-    const rows = await db.select({ tags: recipe.tags }).from(recipe).where(visibleTo(db, viewer, ITEM_TYPE, recipe));
+    const rows = await asUser(viewer.userId, (db) => db.select({ tags: recipe.tags }).from(recipe).where(visibleTo(db, viewer, ITEM_TYPE, recipe)));
     const counts = new Map<string, number>();
     for (const t of rows.flatMap((r) => r.tags).map(normalizeTag)) counts.set(t, (counts.get(t) ?? 0) + 1);
     const known = [...counts].sort((a, b) => b[1] - a[1]).slice(0, MAX_KNOWN_TAGS).map(([t]) => t);
@@ -422,8 +425,8 @@ export const recipes = new Hono<AppEnv>()
   });
 
 /**
- * The AI for an import. Imports run outside the request's transaction (see
- * app.ts), so this reads the household's AI setting in a short one of its own.
+ * The person's AI, for routes that run outside the request's transaction
+ * (see app.ts): it reads the household's AI setting in a short one of its own.
  */
 function importAi(viewer: AppEnv["Variables"]["viewer"]): Promise<Ai | null> {
   return asUser(viewer.userId, (tx) => aiForViewer(tx, viewer));
