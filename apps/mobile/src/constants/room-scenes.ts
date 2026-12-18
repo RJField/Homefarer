@@ -1,7 +1,7 @@
-import type { Room, ThemeName } from '@/constants/theme';
+import type { RoomId, ThemeName } from '@/constants/theme';
 
-/** Each room's scene, painted for every theme in light and dark. Drawn at three times 390 by 200. */
-export const ROOM_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<Exclude<Room, 'house'>, number>>> = {
+/** Each room's scene, painted for every theme in light and dark: 600 by 200 drawn at three times, with the figures in the middle third. */
+export const ROOM_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<RoomId, number>>> = {
   field: {
     light: {
       kitchen: require('../../assets/images/rooms/field-kitchen-light.webp'),

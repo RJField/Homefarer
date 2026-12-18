@@ -1,10 +1,16 @@
 import { Tabs } from 'expo-router';
 
+import { RoomProvider } from '@/hooks/use-theme';
+
 export default function TabsLayout() {
   return (
     // The menu is drawn by the root layout instead, under every screen, so it stays when a list or recipe is open.
     // No headers here: Home has its greeting, and each room's screens draw the room's name, scene and tabs.
-    <Tabs tabBar={() => null} screenOptions={{ headerShown: false }}>
+    <Tabs
+      tabBar={() => null}
+      screenOptions={{ headerShown: false }}
+      // Each tab knows its room from its own route, so a tab kept open in the background keeps its colours.
+      screenLayout={({ route, children }) => <RoomProvider route={route.name}>{children}</RoomProvider>}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="lists" options={{ title: 'Shopping lists' }} />
       <Tabs.Screen name="plan" options={{ title: 'Week plan' }} />
