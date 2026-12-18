@@ -131,13 +131,13 @@ export function NeedsYou({ needs }: { needs: Needs }) {
   return (
     <View style={[styles.card, { backgroundColor: theme.backgroundSelected }]}>
       <ThemedText style={styles.h2} accessibilityRole="header">
-        Needs you
+        Check in
       </ThemedText>
 
       <View style={styles.shortcuts}>
         <ChatShortcut
           href={needs.householdChat ? { pathname: '/chats/[id]', params: { id: needs.householdChat.id } } : '/chats'}
-          icon={{ ios: 'bubble.left.fill', android: 'chat', web: 'chat' }}
+          icon={{ ios: 'house.fill', android: 'house', web: 'house' }}
           label="Household chat"
         />
         <ChatShortcut
@@ -242,19 +242,19 @@ export function NeedsYou({ needs }: { needs: Needs }) {
   );
 }
 
-/** A round icon button into a chat, named for screen readers. */
+/** An icon button into a chat, sharing the row's width, named for screen readers. */
 function ChatShortcut({ href, icon, label }: { href: Href; icon: SymbolViewProps['name']; label: string }) {
   const theme = useTheme();
   return (
-    <Link href={href} asChild>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={label}>
-        <View style={[styles.shortcut, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-          <SymbolView name={icon} tintColor={theme.tint} size={22} />
-        </View>
-      </Pressable>
-    </Link>
+    <View style={styles.flex}>
+      <Link href={href} asChild>
+        <Pressable accessibilityRole="link" accessibilityLabel={label}>
+          <View style={[styles.shortcut, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+            <SymbolView name={icon} tintColor={theme.tint} size={22} />
+          </View>
+        </Pressable>
+      </Link>
+    </View>
   );
 }
 
@@ -360,7 +360,8 @@ const styles = StyleSheet.create({
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.three },
   h2: { fontSize: 18, lineHeight: 24, fontWeight: 700 },
   shortcuts: { flexDirection: 'row', gap: Spacing.two, marginTop: -Spacing.two },
-  shortcut: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  flex: { flex: 1 },
+  shortcut: { height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   text: { flex: 1, minWidth: 0, gap: 2 },
   pill: { minHeight: 36, minWidth: 56, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
