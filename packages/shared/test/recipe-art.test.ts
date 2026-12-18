@@ -8,6 +8,7 @@ import {
   motifFor,
   motifShapes,
   namesLabel,
+  pickCast,
   recipeHeaderArt,
   recipeMotifs,
   recipeTint,
@@ -61,8 +62,22 @@ describe("scenes", () => {
       const { names } = sceneShapes(cast, { x: 0, y: 0, width: 400, height: 150 }, tint, { scene, cookId: "d" });
       expect(names, scene).toContain("d");
       expect(names.filter((n) => !n.startsWith("p")).length, scene).toBe(3);
-      expect(names.filter((n) => n.startsWith("p")), scene).toEqual(["p1", "p2"]);
+      expect(names.filter((n) => n.startsWith("p")), scene).toHaveLength(2);
     }
+  });
+
+  it("gives a different mix of the household to different recipes when they don't all fit", () => {
+    const cast = [..."abcdefgh"].map((id) => person(id));
+    const mixes = new Set(
+      Array.from({ length: 12 }, (_, i) =>
+        sceneShapes(cast, { x: 0, y: 0, width: 400, height: 150 }, tint, { scene: "table", cookId: "a", seed: `recipe-${i}` })
+          .names.slice()
+          .sort()
+          .join(","),
+      ),
+    );
+    expect(mixes.size).toBeGreaterThan(3);
+    for (const mix of mixes) expect(mix.split(",")).toContain("a");
   });
 
   it("draws nothing without people or pets", () => {
@@ -115,15 +130,44 @@ describe("household hangout scene", () => {
     const cast = [person("a"), person("b"), person("k", "kid"), pet("dog"), pet("cat", "cat")];
     const { names, nodes } = sceneShapes(cast, { x: 0, y: 0, width: 400, height: 110 }, tint, { scene: "hangout", align: "center" });
     expect(names).toEqual(["a", "k", "b", "dog", "cat"]);
-    // Five actors, the ball and two hearts.
-    expect(nodes).toHaveLength(8);
+    // Five actors and the ball: no hearts or anything romantic.
+    expect(nodes).toHaveLength(6);
   });
 
   it("fits up to five people and three pets", () => {
     const cast = [..."abcdefg"].map((id) => person(id)).concat([pet("p1"), pet("p2"), pet("p3"), pet("p4")]);
     const { names } = sceneShapes(cast, { x: 0, y: 0, width: 600, height: 110 }, tint, { scene: "hangout" });
     expect(names.filter((n) => !n.startsWith("p"))).toHaveLength(5);
-    expect(names.filter((n) => n.startsWith("p"))).toEqual(["p1", "p2", "p3"]);
+    expect(names.filter((n) => n.startsWith("p"))).toHaveLength(3);
+  });
+
+  it("takes turns when the household is bigger than the scene", () => {
+    const cast = [..."abcdefg"].map((id) => person(id)).concat([pet("p1"), pet("p2"), pet("p3"), pet("p4")]);
+    const input = { width: 600, height: 116, cast, seed: "home-1", tint };
+    const day = (rotation: string) => familySceneArt({ ...input, rotation });
+    // The same day always shows the same people, in the same colors.
+    expect(day("2026-12-18")).toEqual(day("2026-12-18"));
+    const seen = new Set<string>();
+    for (let d = 1; d <= 14; d++) {
+      const art = day(`2026-12-${String(d).padStart(2, "0")}`);
+      expect(art.tint).toEqual(tint);
+      art.names.forEach((n) => seen.add(n));
+    }
+    // Over a fortnight everyone gets a turn.
+    expect([...seen].sort()).toEqual(cast.map((m) => m.name).sort());
+  });
+
+  it("leaves everyone in, in household order, when the household fits", () => {
+    const cast = [person("a"), person("k", "kid"), person("b"), pet("dog")];
+    const art = (rotation: string) => familySceneArt({ width: 400, height: 116, cast, seed: "home-1", tint, rotation });
+    expect(art("2026-12-18").names).toEqual(["a", "k", "b", "dog"]);
+    expect(art("2026-12-19").names).toEqual(art("2026-12-18").names);
+  });
+
+  it("has no hearts in the band", () => {
+    const art = familySceneArt({ width: 400, height: 116, cast: [person("a"), person("b")], seed: "home-1", tint });
+    const paths = (nodes: AvatarNode[]): string[] => nodes.flatMap((n) => (n.tag === "g" ? paths(n.children) : n.tag === "path" ? [n.d] : []));
+    expect(paths(art.nodes)).not.toContain("M0 3C-6 -2 -5 -8 0 -5C5 -8 6 -2 0 3Z");
   });
 
   it("draws a framed band that stays the same for a household", () => {
@@ -150,5 +194,15 @@ describe("household hangout scene", () => {
     const fills = (nodes: AvatarNode[]): string[] => nodes.flatMap((n) => (n.tag === "g" ? fills(n.children) : [n.fill]));
     expect(fills(outlined.nodes)).toContain("#445566");
     expect(fills(plain.nodes)).not.toContain("#445566");
+  });
+});
+
+describe("picking who's in a scene", () => {
+  it("keeps everyone in order when they fit, and picks a seeded few when they don't", () => {
+    expect(pickCast([1, 2, 3], 5, 7)).toEqual([1, 2, 3]);
+    const picked = pickCast([1, 2, 3, 4, 5, 6], 3, 7);
+    expect(picked).toHaveLength(3);
+    expect(new Set(picked).size).toBe(3);
+    expect(pickCast([1, 2, 3, 4, 5, 6], 3, 7)).toEqual(picked);
   });
 });
