@@ -2,12 +2,13 @@ import type { MealSlot } from '@homefarer/shared';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { mealChoresLabel } from '@/components/meal-chores';
 import { ThemedText } from '@/components/themed-text';
 import { RoomScene } from '@/components/room-scene';
 import { roomPalette, Spacing, type RoomId } from '@/constants/theme';
 import { useScheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
-import { addDays, today, weekStart } from '@/lib/dates';
+import { addDays, fromDay, today } from '@/lib/dates';
 import { useChats, useChoreDays, useEvents, useLists, useMe, useMealPlan, useRecipes } from '@/lib/queries';
 import { ROOM_ORDER, ROOMS, roomHref } from '@/lib/rooms';
 
@@ -67,7 +68,7 @@ function Door({ room, status, width }: { room: RoomId; status: Status; width: `$
   );
 }
 
-const SLOT_NOW: Record<MealSlot, string> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner tonight' };
+const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
 
 /** The meal that's next today: breakfast in the morning, lunch around midday, dinner after. */
 function nextSlot(hour: number): MealSlot {
@@ -76,18 +77,35 @@ function nextSlot(hour: number): MealSlot {
   return 'dinner';
 }
 
+/** When a meal is, said the way you'd say it: "tonight", "for lunch", "tomorrow night", "on Sunday for lunch". */
+function whenLabel(day: string, slot: MealSlot, now: string): string {
+  const night = slot === 'dinner';
+  if (day === now) return night ? 'tonight' : `for ${slot}`;
+  const on = day === addDays(now, 1) ? 'tomorrow' : `on ${fromDay(day).toLocaleDateString(undefined, { weekday: 'long' })}`;
+  return night ? (on === 'tomorrow' ? 'tomorrow night' : on) : `${on} for ${slot}`;
+}
+
+/** The next planned meal, from the meal that's on now through the coming week, and who cooks it. Never an empty slot. */
 function useKitchenStatus(): Status {
-  const day = today();
-  const start = weekStart(day);
-  const plan = useMealPlan(start, addDays(start, 6));
-  const slot = nextSlot(new Date().getHours());
+  const me = useMe();
+  const now = today();
+  const plan = useMealPlan(now, addDays(now, 6));
   const meals = plan.data ?? [];
-  const next = meals.filter((m) => m.day === day && m.slot === slot);
-  const week = `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} planned this week`;
+  const from = SLOTS.indexOf(nextSlot(new Date().getHours()));
+  const upcoming = meals
+    .filter((m) => m.day > now || SLOTS.indexOf(m.slot) >= from)
+    .sort((a, b) => a.day.localeCompare(b.day) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
   if (plan.isPending) return { line: 'Looking at the week…' };
-  if (!next.length) return { line: `Nothing planned for ${SLOT_NOW[slot]}`, detail: week };
-  const label = SLOT_NOW[slot];
-  return { line: `${label[0].toUpperCase()}${label.slice(1)}: ${next.map((m) => m.title).join(' & ')}`, detail: week };
+  const next = upcoming[0];
+  if (!next) return { line: 'Time to plan the week', detail: 'Pick a few meals in here' };
+  const same = upcoming.filter((m) => m.day === next.day && m.slot === next.slot);
+  const title = same.map((m) => m.title).join(' & ');
+  const who = mealChoresLabel(next, me.data?.households[0], me.data?.user.id)?.split(',')[0];
+  const rest = upcoming.length - same.length;
+  return {
+    line: `${title} ${whenLabel(next.day, next.slot, now)}`,
+    detail: who ?? (rest ? `${rest} more planned this week` : undefined),
+  };
 }
 
 function usePantryStatus(): Status {
