@@ -86,6 +86,19 @@ const envSchema = z.object({
    * can reach the server.
    */
   SIGN_UPS: tidy(z.enum(["invite", "open"]).default("invite")),
+  /**
+   * Visitor analytics for whoever runs the server, kept in this server's own
+   * database and never sent anywhere. Off by default. "on" counts screens
+   * viewed and features used, without cookies, IP addresses or names.
+   */
+  ANALYTICS: tidy(z.enum(["off", "on"]).default("off")),
+  /** Email addresses, comma-separated, of the people who may see the visitor analytics in the app. */
+  ANALYTICS_ADMINS: z
+    .string()
+    .default("")
+    .transform((s) => s.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)),
+  /** How many days visitor analytics are kept before they're deleted. */
+  ANALYTICS_RETENTION_DAYS: tidy(z.coerce.number().int().min(1).max(3650).default(180)),
 });
 
 export type Env = z.infer<typeof envSchema>;

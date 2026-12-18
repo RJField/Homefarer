@@ -50,6 +50,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 - **Chats**: a household chat, direct chats between members, and the check-in and trip chats. Unread counts, sender names, live updates.
 - **Events**: the family calendar, a week at a time from today, showing only days with something on. Timed, all-day and multi-day events, each visible to the whole household or to picked people (so a surprise party stays a surprise).
+- **Insights**: what the household has been up to over the last 4 weeks, 3 months or year: meals planned and the most planned recipes, the most added groceries and where they came from, shopping trips and which days they happen, chores done, and who does what. It's counted from the household's own data on your server, and only from what you can see, so someone's private list or meal shows up only in their own numbers.
 - **Household**: owner, adult and child roles, and pets as members. Invite people by email or link, see who hasn't joined yet, and take an invite back. Only the owner changes household settings and removes members.
 
 ### Getting started
@@ -63,7 +64,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 - **Private by default.** Every list, recipe, event and chat belongs to its owner until they share it with the household or with picked people. Children don't see what isn't shared with them.
 - **Checked twice.** Every API route checks access, and Postgres row-level security checks it again. Each signed-in request runs as a restricted database role (`homefarer_app`) that only sees the rows that person may see, and can't read passwords or sign-in tokens at all.
-- **Your server, your data.** No analytics, no tracking, no third-party calls unless you turn on an integration. Emails are plain text with no remote images. Notifications are encrypted for the device and only say who wrote in which chat, never the message.
+- **Your server, your data.** No third-party analytics or tracking, and no third-party calls unless you turn on an integration. Visitor analytics for whoever runs the server are off unless turned on, and stay on the server (see [Visitor analytics](#visitor-analytics-optional)). Emails are plain text with no remote images. Notifications are encrypted for the device and only say who wrote in which chat, never the message.
 - **AI is optional,** and can run on your own hardware. When it's on, it gets only the text it needs for each task, never names or other people's messages (details under [AI](#ai-optional)).
 - **Sign in** with a password, a passkey, Google or Apple. Google and Apple tokens are stored encrypted.
 
@@ -216,6 +217,20 @@ What is sent: for recipes, only the recipe's text (plus the tag names already us
 If the AI doesn't answer, the Home add box says why, and so does the server log.
 
 Each person can make up to 60 AI calls an hour (`AI_LIMIT_PER_HOUR`, 0 for no cap), so a runaway client or a stranger can't run up your AI bill. Over the cap, imports and tags use the simple rules and the chat features say to try again later.
+
+### Visitor analytics (optional)
+
+For whoever runs the server: how many people visit, which screens they use, where visits start, where visitors come from, which devices and browsers they use, how many signed-in people are active each day, week and month, and which features (API routes) get used, how often they fail and how long they take. Set `ANALYTICS=on`, and list who may see it in `ANALYTICS_ADMINS` (email addresses, comma-separated). They then get **Open visitor analytics** on the Insights screen.
+
+It's built to count, not to follow anyone:
+
+- Everything stays in this server's database. No third-party script, service or cookie.
+- No IP address, user agent, name or typed text is stored. A visitor is a hash of the IP address and user agent with a random salt that changes every day and is deleted the day after, so the same visitor can't be recognised from one day to the next, and the hash can't be turned back into an address.
+- Signed-in people are counted by a key made from their account with the server's secret, never their id or name, so the table alone doesn't say who did what.
+- Screens are stored by their route (`/lists/[id]`), never with a list, recipe or share-link id. Referrers keep only the other site's host name.
+- Browsers sending Do Not Track or Global Privacy Control, bots and link previews aren't counted.
+- Rows are deleted after `ANALYTICS_RETENTION_DAYS` (180 by default). Signed-in requests can't read them at all: only the server's own connection can.
+- When it's on, the Household page tells everyone so.
 
 ## Development
 

@@ -328,6 +328,8 @@ export interface Me {
   ai: boolean;
   /** Whether the server has an AI set up at all. */
   aiAvailable: boolean;
+  /** Whether this person may see the server's visitor analytics (ANALYTICS_ADMINS). */
+  analyticsAdmin?: boolean;
 }
 
 /**
@@ -512,4 +514,85 @@ export interface PushDevice {
   id: string;
   device: string | null;
   createdAt: string;
+}
+
+/**
+ * Household insights: what the household has been doing, counted from its
+ * own data in the app. Only what the viewer can see is counted, so a private
+ * list or meal never shows up in someone else's numbers.
+ */
+export interface HouseholdInsights {
+  householdId: string;
+  /** The first and last day counted, inclusive (YYYY-MM-DD). */
+  from: string;
+  to: string;
+  totals: {
+    mealsPlanned: number;
+    /** Different recipes on the plan. */
+    recipesCooked: number;
+    recipesAdded: number;
+    itemsAdded: number;
+    itemsTicked: number;
+    trips: number;
+    /** Average shopping trip, in minutes, for trips that ended. Null without any. */
+    tripMinutes: number | null;
+    choresDone: number;
+  };
+  /** One row per week (weeks start on Monday), oldest first, every week in the range included. */
+  weeks: { week: string; meals: number; itemsTicked: number; choresDone: number; trips: number }[];
+  /** Most planned recipes, most first. */
+  topRecipes: { recipeId: string | null; title: string; times: number }[];
+  /** Most added groceries, by name, most first. */
+  topItems: { name: string; times: number }[];
+  /** Planned meals per slot. */
+  slots: { slot: "breakfast" | "lunch" | "dinner"; meals: number }[];
+  /** Where list items came from: typed in, a recipe, the plan or a chat. */
+  itemSources: { source: "manual" | "recipe" | "meal_plan" | "chat"; items: number }[];
+  /** Shopping trips per weekday, 0 Monday to 6 Sunday. */
+  tripDays: number[];
+  /** Each household member's part, by user id. */
+  people: {
+    userId: string;
+    mealsCooked: number;
+    itemsAdded: number;
+    itemsTicked: number;
+    trips: number;
+    choresDone: number;
+  }[];
+}
+
+/**
+ * Visitor analytics for whoever runs the server: anonymous, first-party
+ * counts of visits and feature use. Visitors are counted per day from a hash
+ * that changes daily, so a visitor can't be followed from one day to the next;
+ * signed-in people are counted by a pseudonymous key, never by name.
+ */
+export interface VisitorReport {
+  enabled: boolean;
+  days: number;
+  retentionDays: number;
+  summary: {
+    /** Unique visitors, added up day by day. */
+    visitors: number;
+    pageviews: number;
+    /** Visitors who saw only one screen that day, as a share of visitors (0 to 1). */
+    bounceRate: number | null;
+    /** Different signed-in people in the period. */
+    signedInPeople: number;
+    apiCalls: number;
+    /** API calls that failed on the server (5xx), as a share (0 to 1). */
+    errorRate: number | null;
+  };
+  /** Signed-in people active in the last 1, 7 and 30 days. */
+  active: { day: number; week: number; month: number };
+  daily: { day: string; visitors: number; pageviews: number; people: number; apiCalls: number }[];
+  pages: { path: string; views: number; visitors: number }[];
+  entryPages: { path: string; visitors: number }[];
+  referrers: { host: string; visitors: number }[];
+  browsers: { name: string; visitors: number }[];
+  systems: { name: string; visitors: number }[];
+  devices: { name: string; visitors: number }[];
+  features: { route: string; calls: number; people: number; errors: number; p95Ms: number | null }[];
+  /** Visits per hour of the day (UTC), 0 to 23. */
+  hours: number[];
 }

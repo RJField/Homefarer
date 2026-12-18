@@ -11,6 +11,7 @@ import { RoomTitle } from '@/components/room-header';
 import { roomPalette } from '@/constants/theme';
 import { RoomProvider, useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
+import { useScreenViews } from '@/lib/analytics';
 import { useLiveUpdates } from '@/lib/live';
 import { persister, queryClient } from '@/lib/queries';
 import { roomFor } from '@/lib/rooms';
@@ -118,6 +119,7 @@ function Root() {
             <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
             <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
+            <Stack.Screen name="visitors" options={{ title: 'Visitor analytics' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
             <Stack.Screen name="chores/edit" options={{ title: 'Chore' }} />
             <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />
@@ -136,5 +138,6 @@ function Root() {
 function Live() {
   const { signedIn } = useSignedIn();
   useLiveUpdates(signedIn);
+  useScreenViews();
   return null;
 }

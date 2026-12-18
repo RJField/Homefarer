@@ -252,6 +252,13 @@ function Account({ name, email }: { name: string; email: string }) {
           }
         }}
       />
+      {options.data?.visitorAnalytics ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          This Homefarer counts which screens and features get used, for whoever runs it. It's anonymous, without
+          cookies, IP addresses or names, and stays on this server. Turn on Do Not Track or Global Privacy Control in
+          your browser to be left out.
+        </ThemedText>
+      ) : null}
       {source ? (
         <ThemedText type="small" themeColor="textSecondary">
           Homefarer is free software under the AGPL-3.0.{' '}

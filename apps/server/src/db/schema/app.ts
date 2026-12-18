@@ -678,3 +678,37 @@ export const choreAssignment = pgTable(
   },
   (t) => [primaryKey({ columns: [t.choreId, t.day] }), index("chore_assignment_assignee_idx").on(t.assigneeId)],
 );
+
+/**
+ * Visitor analytics (see src/analytics/visitors.ts): one row per screen view
+ * or API call, only when ANALYTICS=on. No IP address, user agent or name is
+ * stored. `visitor` is a hash that changes every day, and `person` a keyed
+ * hash of a signed-in account. Only the server reads and writes these: the
+ * homefarer_app role gets no access.
+ */
+export const analyticsEvent = pgTable(
+  "analytics_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    /** "page": a screen the app showed. "api": a call to the API. */
+    kind: text("kind").$type<"page" | "api">().notNull(),
+    /** The screen's route pattern, or the API route as "METHOD /api/lists/:id". */
+    path: text("path").notNull(),
+    status: integer("status"),
+    durationMs: integer("duration_ms"),
+    visitor: text("visitor").notNull(),
+    person: text("person"),
+    referrer: text("referrer"),
+    browser: text("browser"),
+    os: text("os"),
+    device: text("device"),
+  },
+  (t) => [index("analytics_event_at_idx").on(t.at), index("analytics_event_kind_at_idx").on(t.kind, t.at)],
+);
+
+/** The day's random salt for visitor hashes. Past days' salts are deleted, so old hashes can't be recomputed. */
+export const analyticsSalt = pgTable("analytics_salt", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  salt: text("salt").notNull(),
+});

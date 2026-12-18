@@ -8,6 +8,7 @@ import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
 import { asRole } from "../access";
+import { isAnalyticsAdmin } from "../analytics/visitors";
 
 /**
  * The signed-in user, their households and who else is in them (for sharing),
@@ -33,7 +34,9 @@ export const me = new Hono<AppEnv>()
     const aiAvailable = currentAi() !== null;
     const aiSetting = await aiEnabledFor(db, householdIds);
     const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
-    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable });
+    // Whoever runs the server can name people who see its visitor analytics.
+    const analyticsAdmin = isAnalyticsAdmin(person.email);
+    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, analyticsAdmin });
 
     const [households, members, pets, mealTimes, aiRecipes, planCycles] = await Promise.all([
       db
@@ -64,6 +67,7 @@ export const me = new Hono<AppEnv>()
       user: person,
       ai,
       aiAvailable,
+      analyticsAdmin,
       households: await Promise.all(households.map(async (h) => ({
         ...h,
         role: viewer.memberships.get(h.id)!,
