@@ -57,7 +57,7 @@ export async function nuggetMeals(db: Db, viewer: AppEnv["Variables"]["viewer"],
 
 const MAX_ENTRIES = 1000;
 /** Bumped when the prompt changes, so old answers aren't reused. */
-const PROMPT_VERSION = 3;
+const PROMPT_VERSION = 4;
 /** A refresh within this time gives the last answer, so tapping it fast doesn't call the AI each time. */
 const REFRESH_GAP_MS = 15_000;
 /** When the AI failed, the facts are kept this long before trying it again. */

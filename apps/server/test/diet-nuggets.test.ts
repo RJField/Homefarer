@@ -129,6 +129,32 @@ describe("diet nuggets on Home", () => {
     expect(body.nuggets).toHaveLength(3);
   });
 
+  it("dates a weekday that falls next week, so it isn't read as this week's", async () => {
+    const sent: string[] = [];
+    setAi(fakeAi(async (text) => {
+      sent.push(text);
+      return {
+        nuggets: [
+          { emoji: "🐟", text: "Fish pie on Monday sneaks in some peas." },
+          { emoji: "🍕", text: "Pizza night today!" },
+          { emoji: "🥧", text: "Fish pie on Mon 8 again." },
+        ],
+      };
+    }));
+    // From Thursday: Monday 1 March has gone, and Monday 8 March is in the 7 days.
+    const { body } = await nuggets(alice, "from=2027-03-04");
+    expect(sent[0]).toContain("Thursday 4 March (today):");
+    expect(sent[0]).toContain("Sunday 7 March:");
+    expect(sent[0]).toContain("Monday 8 March (next week):");
+    expect(sent[0]).not.toContain("Potato gratin");
+    expect(body.meals).toBe(3);
+    expect(body.nuggets.map((n) => n.text)).toEqual([
+      "Fish pie on Monday 8 sneaks in some peas.",
+      "Pizza night today!",
+      "Fish pie on Mon 8 again.",
+    ]);
+  });
+
   it("falls back to the facts when the AI fails, without asking on every load", async () => {
     let asked = 0;
     setAi(fakeAi(async () => {

@@ -115,7 +115,7 @@ export function factNuggets(meals: NuggetMeal[], seed = 0, plan?: { from: string
   const produce = new Set(
     withRecipe.flatMap((m) => m.ingredients).filter((i) => aisleOf(i) === "Fruit and veg").map(ingredientKey),
   );
-  if (produce.size >= 5) out.push({ emoji: "🌈", text: `${produce.size} different fruits and veg across the week. Very colourful!` });
+  if (produce.size >= 5) out.push({ emoji: "🌈", text: `${produce.size} different fruits and veg in the next 7 days. Very colourful!` });
   else if (withRecipe.length >= 3 && produce.size <= 2) {
     out.push({ emoji: "🥦", text: `Only ${plural(produce.size, "kind")} of fruit and veg so far. Room for a crunchy side?` });
   }
@@ -126,9 +126,9 @@ export function factNuggets(meals: NuggetMeal[], seed = 0, plan?: { from: string
   // Meat-free meals and fish, by the same word lists as dietary needs.
   const meatFree = withRecipe.filter((m) => !has(m, "vegetarian"));
   if (meatFree.length >= 1 && meatFree.length < withRecipe.length) {
-    out.push({ emoji: "🌱", text: `${plural(meatFree.length, "meal is", "meals are")} meat-free this week.` });
+    out.push({ emoji: "🌱", text: `${plural(meatFree.length, "meal is", "meals are")} meat-free in the next 7 days.` });
   } else if (withRecipe.length >= 2 && meatFree.length === withRecipe.length) {
-    out.push({ emoji: "🌱", text: "Every recipe this week is meat-free. Veggie power!" });
+    out.push({ emoji: "🌱", text: "Every recipe in the next 7 days is meat-free. Veggie power!" });
   }
   const fishy = withRecipe.filter((m) => has(m, "fish", "shellfish"));
   if (fishy.length) out.push({ emoji: "🐟", text: `Fish is on the menu ${times(fishy.length)}.` });
