@@ -3,9 +3,9 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
-import { View } from 'react-native';
 
 import { AppTabBar } from '@/components/app-tab-bar';
+import { DockLayout } from '@/components/dock-space';
 import { TripBar } from '@/components/trip-bar';
 import { RoomTitle } from '@/components/room-header';
 import { roomPalette } from '@/constants/theme';
@@ -77,7 +77,17 @@ function Root() {
       <Live />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <ThemeProvider value={navigationTheme}>
-        <View style={{ flex: 1 }}>
+        {/* The main menu floats over the bottom of every screen, not just the five tabs, and while you're shopping the
+            way back to your list floats just above it. Screens scroll on under both. */}
+        <DockLayout
+          dock={
+            <>
+              <RoomProvider route="shop">
+                <TripBar />
+              </RoomProvider>
+              <AppTabBar />
+            </>
+          }>
           <Stack
             // Each screen knows its room from its own route, so the screens underneath keep theirs.
             screenLayout={({ route, children }) => <RoomProvider route={route.name}>{children}</RoomProvider>}
@@ -115,13 +125,7 @@ function Root() {
             <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
             <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
           </Stack>
-        </View>
-        {/* While you're shopping, the way back to your list stays on every screen. */}
-        <RoomProvider route="shop">
-          <TripBar />
-        </RoomProvider>
-        {/* The main menu stays under every screen, not just the five tabs. */}
-        <AppTabBar />
+        </DockLayout>
       </ThemeProvider>
     </PersistQueryClientProvider>
   );
