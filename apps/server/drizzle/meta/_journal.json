@@ -330,6 +330,13 @@
       "when": 1797631646952,
       "tag": "0046_household_ai_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797634866781,
+      "tag": "0047_recipe_language",
+      "breakpoints": true
     }
   ]
 }

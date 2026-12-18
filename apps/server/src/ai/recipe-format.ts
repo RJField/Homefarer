@@ -1,4 +1,4 @@
-import { buildMiseEnPlace, parseUnit, type RecipeDraft } from "@homefarer/shared";
+import { buildMiseEnPlace, parseUnit, recipeLanguageName, type RecipeDraft } from "@homefarer/shared";
 import { z } from "zod";
 
 import type { Ai } from "./provider";
@@ -49,6 +49,24 @@ servings is the number of portions, or null if the source does not say. prepMinu
 tags are a few lower-case words such as "vegetarian", "pasta", "dessert".
 If the text is not a recipe, return an empty title and empty lists.`;
 
+/**
+ * What the model is told about language. The prompt and its examples are in
+ * English, so without this line models tend to answer in English and quietly
+ * translate. With no language chosen, the recipe stays as it came.
+ */
+export function languageRule(language: string | null | undefined): string {
+  const name = recipeLanguageName(language);
+  if (!name) {
+    return `Language: write the title, description, ingredient names, notes, groups, steps and tags in the same language as the source recipe. Do not translate, even though these instructions and their examples are in English.`;
+  }
+  return `Language: write the title, description, ingredient names, notes, groups, steps and tags in ${name}. If the source is in another language, translate it into natural ${name}, using the ingredient names a home cook in ${name} would use. Keep quantities as they are and units as the codes above.`;
+}
+
+/** The whole system prompt for one import, with the household's language rule. */
+export function recipeSystemPrompt(language: string | null | undefined): string {
+  return `${RECIPE_SYSTEM_PROMPT}\n\n${languageRule(language)}`;
+}
+
 const clip = (s: string, n: number) => s.trim().slice(0, n);
 const minutes = (n: number | null) => (n !== null && Number.isFinite(n) && n >= 0 && n <= 10_000 ? Math.round(n) : null);
 
@@ -86,7 +104,10 @@ export function toDraft(ai: AiRecipe, sourceUrl: string | null, imageUrl: string
   };
 }
 
-/** Reads one recipe's text into the house format. Only the recipe text is sent. */
-export function structureRecipe(ai: Ai, text: string): Promise<AiRecipe> {
-  return ai.structured({ system: RECIPE_SYSTEM_PROMPT, text: `<recipe>\n${text}\n</recipe>`, schema: aiRecipeSchema });
+/**
+ * Reads one recipe's text into the house format. Only the recipe text is sent.
+ * `language` is the household's recipe language: null keeps the source's own.
+ */
+export function structureRecipe(ai: Ai, text: string, language: string | null = null): Promise<AiRecipe> {
+  return ai.structured({ system: recipeSystemPrompt(language), text: `<recipe>\n${text}\n</recipe>`, schema: aiRecipeSchema });
 }

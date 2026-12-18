@@ -1,3 +1,4 @@
+import { RECIPE_LANGUAGES, recipeLanguageName } from '@homefarer/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -15,7 +16,8 @@ import { keys } from '@/lib/queries';
  * what's set. With it off, recipe import, tag ideas, the check-in and the Home
  * add box all use the app's own rules, and nothing is sent to the AI. With it
  * on, the owner also chooses whether the Home assistant may look through the
- * family's recipes.
+ * family's recipes, and whether imported recipes keep their own language or
+ * are translated into one the household picks.
  */
 export function AiCard({ household, available, setup }: { household: Household; available: boolean; setup?: Me['aiSetup'] }) {
   const qc = useQueryClient();
@@ -66,6 +68,10 @@ export function AiCard({ household, available, setup }: { household: Household; 
   const set = (on: boolean) => on !== household.aiEnabled && change(() => api.setHouseholdAi(household.id, on));
   const setRecipes = (on: boolean) =>
     on !== household.aiRecipes && change(() => api.setHouseholdAiRecipes(household.id, on));
+  const language = household.recipeLanguage ?? null;
+  const languageName = recipeLanguageName(language);
+  const setLanguage = (code: string | null) =>
+    code !== language && change(() => api.setHouseholdRecipeLanguage(household.id, code));
 
   return (
     <Card>
@@ -97,6 +103,24 @@ export function AiCard({ household, available, setup }: { household: Household; 
           ) : null}
         </View>
       ) : null}
+      {household.aiEnabled ? (
+        <View style={styles.sub}>
+          <ThemedText type="smallBold">Language of imported recipes</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {languageName
+              ? `Translate into ${languageName}: recipes imported from a link or a PDF in another language are translated into ${languageName}.`
+              : 'Keep the original: imported recipes stay in the language they were written in.'}
+          </ThemedText>
+          {canChange ? (
+            <View style={[styles.chips, styles.wrap]}>
+              <Chip label="Keep the original" selected={language === null} onPress={() => setLanguage(null)} />
+              {RECIPE_LANGUAGES.map((l) => (
+                <Chip key={l.code} label={l.label} selected={language === l.code} onPress={() => setLanguage(l.code)} />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       {household.aiEnabled && household.aiSource ? (
         <ThemedText type="small" themeColor="textSecondary">
           {`Uses ${household.aiSource.label}.`}
@@ -115,5 +139,6 @@ export function AiCard({ household, available, setup }: { household: Household; 
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: Spacing.two },
+  wrap: { flexWrap: 'wrap' },
   sub: { gap: Spacing.two, marginTop: Spacing.two },
 });

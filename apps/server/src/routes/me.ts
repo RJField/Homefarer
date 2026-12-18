@@ -5,7 +5,7 @@ import { z } from "zod";
 import { managedAi } from "../ai/current";
 import { aiFromRow, aiSourceLabel, householdAiRows } from "../ai/sources";
 import { env } from "../env";
-import { aiEnabledFor, aiRecipesFor, mealTimesFor, planCyclesFor } from "../ai/household";
+import { aiEnabledFor, aiRecipesFor, mealTimesFor, planCyclesFor, recipeLanguagesFor } from "../ai/household";
 import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
@@ -46,7 +46,7 @@ export const me = new Hono<AppEnv>()
     const analytics = { analyticsAdmin, analyticsOptOut: analyticsOptOutRow.length > 0 };
     if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, aiSetup, ...analytics });
 
-    const [households, members, pets, mealTimes, aiRecipes, planCycles] = await Promise.all([
+    const [households, members, pets, mealTimes, aiRecipes, planCycles, recipeLanguages] = await Promise.all([
       db
         .select({ id: organization.id, name: organization.name })
         .from(organization)
@@ -69,6 +69,7 @@ export const me = new Hono<AppEnv>()
       mealTimesFor(db, householdIds),
       aiRecipesFor(db, householdIds),
       planCyclesFor(db, householdIds),
+      recipeLanguagesFor(db, householdIds),
     ]);
 
     return c.json({
@@ -85,6 +86,8 @@ export const me = new Hono<AppEnv>()
         aiSource: aiSourceLabel(aiRows.get(h.id)),
         // Whether the Home assistant may look through recipes (with AI on).
         aiRecipes: aiRecipes.get(h.id) ?? true,
+        // The language AI imports recipes into; null keeps each recipe's own.
+        recipeLanguage: recipeLanguages.get(h.id) ?? null,
         // Which meals the household plans: days of the week and breakfast, lunch, dinner.
         mealTimes: mealTimes.get(h.id) ?? ALL_MEAL_TIMES,
         // Whether planned meals need a cook, and someone to clean up after.
