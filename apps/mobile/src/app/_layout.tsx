@@ -107,7 +107,6 @@ function Root() {
             <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
             <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
-            <Stack.Screen name="health/goals" options={{ title: 'Your health goals' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
             <Stack.Screen name="chores/edit" options={{ title: 'Chore' }} />
             <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />

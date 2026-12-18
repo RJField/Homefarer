@@ -9,7 +9,7 @@
  */
 import type {
   Avatar, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
-  DietGoals, DietNuggets, FamilyEvent, HealthTrend, HealthWeek, MealMark, HouseholdPet, IngredientCategoryEntry, ListItem, Me, Meal, MealChoreSettings,
+  DietNuggets, FamilyEvent, HouseholdPet, IngredientCategoryEntry, ListItem, Me, Meal, MealChoreSettings,
   MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
 } from "@homefarer/shared";
@@ -20,7 +20,6 @@ import type { chats } from "./routes/chats";
 import type { checkins } from "./routes/checkins";
 import type { chores } from "./routes/chores";
 import type { events } from "./routes/events";
-import type { health } from "./routes/health";
 import type { household } from "./routes/household";
 import type { ingredients } from "./routes/ingredients";
 import type { lists } from "./routes/lists";
@@ -57,7 +56,6 @@ type Shares = Client<typeof shares>;
 type Household = Client<typeof household>;
 type Pets = Client<typeof pets>;
 type MeRoutes = Client<typeof me>;
-type Health = Client<typeof health>;
 
 export type Contract = [
   Sends<Reply<MeRoutes["index"]["$get"]>, Me>,
@@ -91,12 +89,6 @@ export type Contract = [
   Sends<Reply<MealPlan["index"]["$post"]>, Meal>,
   Sends<Reply<MealPlan[":id"]["$patch"]>, Meal>,
   Sends<Reply<MealPlan["nuggets"]["$get"]>, DietNuggets>,
-  Sends<Reply<Health["goals"]["$get"]>, { goals: DietGoals; hasGoals: boolean }>,
-  Sends<Reply<Health["goals"]["$put"]>, { goals: DietGoals; hasGoals: boolean }>,
-  Sends<Reply<Health["goals"]["$delete"]>, { goals: DietGoals; hasGoals: boolean }>,
-  Sends<Reply<Health["week"]["$get"]>, HealthWeek>,
-  Sends<Reply<Health["trend"]["$get"]>, HealthTrend>,
-  Sends<Reply<Health["marks"][":mealId"]["$put"]>, { mealId: string; mark: MealMark | null }>,
   Sends<Reply<Proposals["index"]["$get"]>, MealProposal[]>,
   Sends<Reply<Proposals["index"]["$post"]>, { id: string; chatId: string }>,
   Sends<Reply<Proposals[":id"]["vote"]["$post"]>, MealProposal>,

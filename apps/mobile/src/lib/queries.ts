@@ -72,11 +72,6 @@ export const keys = {
   planRange: (from: string, to: string) => ['plan', from, to] as const,
   // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
   nuggets: (from: string) => ['plan', 'nuggets', from] as const,
-  // The Health tab's week and trend sit under 'plan' too, so planning a meal updates them.
-  health: ['plan', 'health'] as const,
-  healthWeek: (from: string) => ['plan', 'health', 'week', from] as const,
-  healthTrend: (to: string) => ['plan', 'health', 'trend', to] as const,
-  healthGoals: ['healthGoals'] as const,
   proposals: ['mealProposals'] as const,
   chores: ['chores'] as const,
   choreList: (today: string) => ['chores', 'all', today] as const,
@@ -306,40 +301,4 @@ export function useDeleteItem(listId: string) {
 
 export function newId(): string {
   return Crypto.randomUUID();
-}
-
-// ---- Health (the Kitchen's Health tab) ----
-
-export const useHealthWeek = (from: string) => useQuery({ queryKey: keys.healthWeek(from), queryFn: () => api.healthWeek(from) });
-export const useHealthTrend = (to: string) => useQuery({ queryKey: keys.healthTrend(to), queryFn: () => api.healthTrend(to), staleTime: 5 * 60_000 });
-export const useHealthGoals = () => useQuery({ queryKey: keys.healthGoals, queryFn: api.healthGoals });
-
-export function useSaveHealthGoals() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: api.setHealthGoals,
-    onSuccess: (saved) => {
-      qc.setQueryData(keys.healthGoals, saved);
-      return qc.invalidateQueries({ queryKey: keys.health });
-    },
-  });
-}
-
-export function useClearHealthGoals() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: api.clearHealthGoals,
-    onSuccess: (saved) => {
-      qc.setQueryData(keys.healthGoals, saved);
-      return qc.invalidateQueries({ queryKey: keys.health });
-    },
-  });
-}
-
-export function useMarkMeal() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ mealId, mark }: { mealId: string; mark: 'treat' | 'skipped' | null }) => api.markMeal(mealId, mark),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.health }),
-  });
 }

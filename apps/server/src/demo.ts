@@ -260,19 +260,6 @@ async function main() {
   const groceries = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Weekly groceries", kind: "household", householdId, visibility: "household" });
   for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, ...what });
   for (const text of ["Coffee", "Dish soap"]) await call("sam", "POST", `/api/lists/${groceries.id}/items`, { text });
-
-  // Health goals in the Kitchen: Robin's balanced week with a Saturday cheat day, and Sam's heart-friendly goals,
-  // both shared with the household so whoever cooks can see them. Pizza night is Robin's treat.
-  const { applyPreset, NO_DIET_GOALS } = await import("@homefarer/shared");
-  await call("robin", "PUT", "/api/health/goals", {
-    ...applyPreset(NO_DIET_GOALS, "balanced"),
-    cheat: { days: [6], treats: 1, skipTargets: false },
-    share: "household",
-  });
-  await call("sam", "PUT", "/api/health/goals", { ...applyPreset(NO_DIET_GOALS, "heart"), share: "household" });
-  const week = await call<{ id: string; title: string }[]>("robin", "GET", `/api/meal-plan?from=${day(0)}&to=${day(6)}`);
-  const pizza = week.find((m) => m.title === "Pizza night");
-  if (pizza) await call("robin", "PUT", `/api/health/marks/${pizza.id}`, { mark: "treat" });
   await call("alex", "POST", `/api/lists/${groceries.id}/items`, { text: "Strawberries" });
   const hardware = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Hardware store", kind: "store" });
   for (const text of ["Picture hooks", "AA batteries"]) await call("robin", "POST", `/api/lists/${hardware.id}/items`, { text });

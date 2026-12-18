@@ -31,10 +31,6 @@ export interface RecipeNutrition {
   perServing: Nutrients;
   /** Grams of each food group in one serving. */
   groups: Partial<Record<FoodGroup, number>>;
-  /** Groups of ingredients whose amount couldn't be read: they're in it, but how much isn't known. */
-  unweighed: FoodGroup[];
-  /** Plant foods, by name: what counts towards "30 plants a week". */
-  plants: string[];
   /** Portions of fruit and veg (80 g each, beans and lentils count once) in one serving. */
   vegPortions: number;
   /** How much of the recipe was read: ingredients with a food and an amount, of those that matter. */
@@ -43,9 +39,6 @@ export interface RecipeNutrition {
 }
 
 export const NO_NUTRIENTS: Nutrients = { kcal: 0, protein: 0, carbs: 0, sugar: 0, fat: 0, satFat: 0, fibre: 0, salt: 0 };
-
-/** Groups that count as plants, for plant variety. Herbs and spices count a quarter each. */
-export const PLANT_GROUPS: ReadonlySet<FoodGroup> = new Set(["veg", "fruit", "legume", "wholegrain", "nuts-seeds", "plant-protein", "herb-spice", "potato"]);
 
 /** Groups whose names never matter for coverage: a recipe that doesn't weigh its salt is still read. */
 const MINOR_GROUPS: ReadonlySet<FoodGroup> = new Set(["herb-spice", "other"]);
@@ -77,6 +70,21 @@ export function matchFood(name: string): Food | null {
   if (!words.length) return null;
   for (const a of ALIASES) if (containsWords(words, a.words) >= 0) return a.food;
   return null;
+}
+
+const BELL_PEPPER = FOODS.find((f) => f.names[0] === "bell pepper")!;
+
+/**
+ * The food for one recipe line. "Pepper" alone is the spice, unless it's
+ * counted without a unit: "2 peppers, sliced" are bell peppers.
+ */
+export function foodFor(ing: NutritionIngredient): Food | null {
+  const food = matchFood(ing.name);
+  if (food?.names[0] === "black pepper" && (ing.unit === null || ing.unit === "piece") && (ing.quantity ?? 0) >= 1) {
+    const words = norm(ing.name);
+    if (!words.some((w) => ["black", "ground", "white", "peppercorn", "cracked", "pfeffer"].includes(w))) return BELL_PEPPER;
+  }
+  return food;
 }
 
 // ---- Amounts -------------------------------------------------------------------------------
@@ -144,15 +152,13 @@ export function recipeNutrition(ingredients: NutritionIngredient[], servings: nu
   const serves = Math.max(1, servings || 1);
   let total = { ...NO_NUTRIENTS };
   const groups: Partial<Record<FoodGroup, number>> = {};
-  const plants = new Map<string, string>();
-  const unweighed = new Set<FoodGroup>();
   const matched: MatchedIngredient[] = [];
   let read = 0;
   let of = 0;
   const missing: string[] = [];
 
   for (const ing of ingredients) {
-    const food = matchFood(ing.name);
+    const food = foodFor(ing);
     const grams = ingredientGrams(ing, food);
     matched.push({ name: ing.name, food: food?.names[0] ?? null, group: food?.group ?? null, grams: grams === null ? null : Math.round(grams) });
     const minor = food ? MINOR_GROUPS.has(food.group) : false;
@@ -164,8 +170,6 @@ export function recipeNutrition(ingredients: NutritionIngredient[], servings: nu
     } else if (!minor) {
       missing.push(ing.name);
     }
-    if (food && grams === null) unweighed.add(food.group);
-    if (food && PLANT_GROUPS.has(food.group)) plants.set(food.names[0]!, food.group);
   }
 
   const perServing = roundNutrients(addNutrients(NO_NUTRIENTS, total, 1 / serves));
@@ -173,8 +177,6 @@ export function recipeNutrition(ingredients: NutritionIngredient[], servings: nu
   return {
     perServing,
     groups,
-    unweighed: [...unweighed].sort(),
-    plants: [...plants.keys()].sort(),
     vegPortions: vegPortions(groups),
     coverage: { read, of, missing },
     ingredients: matched,
@@ -186,39 +188,4 @@ export function vegPortions(groups: Partial<Record<FoodGroup, number>>): number 
   const produce = (groups.veg ?? 0) + (groups.fruit ?? 0);
   const pulses = Math.min(groups.legume ?? 0, 80);
   return round1((produce + pulses) / 80);
-}
-
-/** Points towards "30 plants a week": a plant is one point, a herb or spice a quarter. */
-export function plantPoints(plants: Iterable<string>): number {
-  let points = 0;
-  for (const p of new Set(plants)) {
-    const food = matchFood(p);
-    points += food?.group === "herb-spice" ? 0.25 : 1;
-  }
-  return Math.round(points * 4) / 4;
-}
-
-/**
- * Food groups a meal has, from its title alone, for meals without a recipe
- * ("Fish and chips", "Pizza night"). No amounts, so no numbers.
- */
-export function titleGroups(title: string): FoodGroup[] {
-  const words = norm(title);
-  const out = new Set<FoodGroup>();
-  for (const a of ALIASES) if (containsWords(words, a.words) >= 0) out.add(a.food.group);
-  return [...out];
-}
-
-/** Read from a title or tags: fried food ("Fried chicken", "Tempura", tagged "fried"). */
-const FRIED = ["fried", "fry", "deep fried", "fries", "chips", "tempura", "battered", "schnitzel", "katsu", "pakora", "bhaji", "fritter", "doughnut", "donut", "frittiert"];
-export function looksFried(title: string, tags: string[]): boolean {
-  const words = norm([title, ...tags].join(" "));
-  return FRIED.some((f) => containsWords(words, norm(f)) >= 0) && containsWords(words, norm("stir fry")) < 0;
-}
-
-/** Read from a title or tags: a takeaway or a meal out ("Pizza night", "Takeaway", "Eating out at Gran's"). */
-const OUT = ["takeaway", "take away", "takeout", "delivery", "eating out", "dinner out", "lunch out", "restaurant", "pizza night", "chippy", "drive thru", "mcdonald", "lieferservice"];
-export function looksEatenOut(title: string, tags: string[]): boolean {
-  const words = norm([title, ...tags].join(" "));
-  return OUT.some((f) => containsWords(words, norm(f)) >= 0);
 }

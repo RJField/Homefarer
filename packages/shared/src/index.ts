@@ -21,5 +21,3 @@ export * from "./staples";
 export * from "./api-types";
 export * from "./nutrition-data";
 export * from "./nutrition";
-export * from "./diet-goals";
-export * from "./diet-week";

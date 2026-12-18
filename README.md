@@ -15,7 +15,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 | Room | Pillar | What's there |
 | --- | --- | --- |
 | **Home** | The day at a glance | A greeting with your household's own family scene, a quick add box for the grocery list, a "Needs you" card (the weekly check-in, meal suggestions to vote on), a door into each room with what's waiting there, and "Food for thought" about the week's meals |
-| **Kitchen** | Tonight and the week's meals | The week plan (meals, who cooks, and dietary clashes), Health (your week's food against your own goals, limits and cheat days) and meal settings: which meals and days the household plans, and whether cooking and cleaning up are chores |
+| **Kitchen** | Tonight and the week's meals | The week plan (meals, who cooks, and dietary clashes) and meal settings: which meals and days the household plans, and whether cooking and cleaning up are chores |
 | **Pantry** | Lists, shopping and recipes | Shopping lists, staples, "I'm going shopping" trips, and the recipe collection |
 | **Utility room** | Chores around the home | Chores and maintenance, by person and by day |
 | **Living room** | Chats, family events and your household | Chats, the family calendar, and the Household page: members, pets, dietary needs, settings, notifications and appearance |
@@ -26,15 +26,6 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 - **Meal suggestions**: suggest a recipe for a day, the family votes yes, meh or no, and you add it to the plan.
 - **Who cooks**: whoever plans a meal cooks it until they hand it on. Cooking (and, if the household wants, cleaning up after) shows up as a chore.
 - **Dietary needs** per person, with warnings on the plan and on recipes when a meal clashes with someone's needs.
-- **Health**: your own goals for the week's planned meals, measured on your server from the recipes, never by an AI.
-  - Daily targets (energy, protein, fibre, fruit and veg, salt, sugar, saturated fat), scaled to the meals actually planned, so a dinners-only household isn't told it's starving.
-  - Weekly aims: different plants (towards "30 a week"), fish meals, meat-free days, beans and lentils.
-  - Limits in meals a week: red meat, processed meat, sweet treats, fried food, white carbs, takeaways, cooking with alcohol.
-  - Cheat days (up to two a week) and a number of treat meals, when limits take a break; mark any meal a treat, or skip one you're not eating.
-  - Ready-made starting points (Balanced, More plants, Heart-friendly, Strong and active, Lighter, Less sugar).
-  - Day by day energy, the week's plants, the week "on a plate", an average day's nutrients, the last eight weeks and a streak of weeks within your limits.
-  - Goals are private unless you share them with the household, so whoever cooks can see "Sam is cutting down on salt". Your numbers and treats always stay yours.
-  - Every recipe shows an estimate per serving. The food table is built in (public-domain reference values), so nothing leaves your server.
 
 ### Pantry: lists, shopping and recipes
 
@@ -46,6 +37,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 - **"I'm going shopping"**: start a trip with the lists you're taking. The household gets a trip chat to ask for something extra, and everyone sees when you're done.
 - **Recipe import** from a web link or a PDF. Every recipe is rewritten into one consistent format with a mise en place section, so all chopping, measuring and prep comes first and the cooking steps use prepared ingredients. Servings scale, and amounts convert between units.
 - **Recipe search** by title, tag or ingredient, with tag suggestions on the check screen.
+- **Nutrition per serving**, estimated from each recipe's ingredients: energy, protein, carbohydrate, sugars, fat, saturates, fibre and salt, clearly marked as an estimate, with how every ingredient was read. The food table (about 400 foods, English and German names) is built in, from the USDA's public-domain reference data, so it works offline and nothing leaves the device. No AI.
 - **Cookbook export**: the whole collection, or picked recipes, as a zip with one PDF per recipe. Recipe pages and PDFs draw the ingredients as a stencil pattern.
 - **Read-only share links** for a recipe or a list, for someone outside the household, with an expiry you choose.
 

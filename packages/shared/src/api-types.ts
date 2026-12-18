@@ -9,8 +9,6 @@
  * run their own.
  */
 import type { Avatar } from "./avatar";
-import type { DietGoals } from "./diet-goals";
-import type { DietTrendWeek, DietWeek } from "./diet-week";
 import type { ChoreRepeat, ChoreStatus, MealChoreRole, MealChoreSettings } from "./chores";
 import type { DietaryConflict, DietaryNeeds } from "./dietary";
 import type { MealTimes } from "./meal-times";
@@ -485,27 +483,4 @@ export interface PushDevice {
   id: string;
   device: string | null;
   createdAt: string;
-}
-
-/** Someone in the household who shares their diet goals, so whoever cooks knows. */
-export interface SharedDietGoals {
-  userId: string;
-  name: string;
-  goals: DietGoals;
-}
-
-/** The Kitchen's Health tab: the person's week against their goals. */
-export interface HealthWeek {
-  week: DietWeek;
-  goals: DietGoals;
-  /** False until the person has saved goals of their own; the week is then measured without any. */
-  hasGoals: boolean;
-  /** Household members who share their goals, the person left out. */
-  family: SharedDietGoals[];
-}
-
-/** Recent weeks, oldest first, and how many in a row kept every limit. */
-export interface HealthTrend {
-  weeks: DietTrendWeek[];
-  streak: number;
 }
