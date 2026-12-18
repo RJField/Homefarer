@@ -67,6 +67,8 @@ function Chores() {
         <Chip label="Everyone" selected={view === 'everyone'} onPress={() => setView('everyone')} />
         <Chip label="All chores" selected={view === 'chores'} onPress={() => setView('chores')} />
       </View>
+      {/* On every view, not only All chores, so it's never hunted for. */}
+      {household.role !== 'child' ? <Button title="New chore" onPress={() => router.push('/chores/edit')} /> : null}
       {view === 'chores' ? (
         <AllChores household={household} />
       ) : (
@@ -160,7 +162,6 @@ function AllChores({ household }: { household: Household }) {
   if (!chores.data) return <ErrorText error={chores.error} />;
   return (
     <>
-      {canManage ? <Button title="New chore" onPress={() => router.push('/chores/edit')} /> : null}
       <ThemedText type="small" themeColor="textSecondary">
         {household.mealChores?.cook === false && !household.mealChores?.cleanUp
           ? 'Cooking can be a chore too: turn it on under Household.'
