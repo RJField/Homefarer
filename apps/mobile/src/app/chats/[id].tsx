@@ -81,7 +81,7 @@ function Chat() {
         </ThemedText>
       ) : null}
       {chat.data.messages.map((m) => (
-        <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} myId={me.data?.user.id} showName={chat.data.kind !== 'direct'} chatId={id} />
+        <Bubble key={m.id} message={m} mine={m.authorId === me.data?.user.id} myId={me.data?.user.id} chatId={id} />
       ))}
       {chat.data.archivedAt ? (
         <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
@@ -111,7 +111,7 @@ function archivedOn(iso: string): string {
   return d === 'Today' || d === 'Yesterday' ? d.toLowerCase() : `on ${d}`;
 }
 
-function Bubble({ message, mine, myId, showName, chatId }: { message: ChatMessage; mine: boolean; myId?: string; showName: boolean; chatId: string }) {
+function Bubble({ message, mine, myId, chatId }: { message: ChatMessage; mine: boolean; myId?: string; chatId: string }) {
   const theme = useTheme();
   const color = mine ? { color: theme.onTint } : undefined;
   const a = message.attachment;
@@ -127,7 +127,7 @@ function Bubble({ message, mine, myId, showName, chatId }: { message: ChatMessag
   if (a?.type === 'shopping_trip') {
     return (
       <>
-        {message.body ? <Bubble message={{ ...message, attachment: null }} mine={mine} myId={myId} showName={showName} chatId={chatId} /> : null}
+        {message.body ? <Bubble message={{ ...message, attachment: null }} mine={mine} myId={myId} chatId={chatId} /> : null}
         {a.trip ? (
           <View style={[styles.row, mine && styles.mine]}>
             <ShoppingTripCard trip={a.trip} myId={myId} />
@@ -155,7 +155,7 @@ function Bubble({ message, mine, myId, showName, chatId }: { message: ChatMessag
   return (
     <View style={[styles.row, mine && styles.mine]}>
       <ThemedView type={mine ? undefined : 'backgroundElement'} style={[styles.bubble, mine && { backgroundColor: theme.tint }]}>
-        {!mine && showName ? (
+        {!mine && message.authorName ? (
           <ThemedText type="smallBold" themeColor="textSecondary">
             {message.authorName}
           </ThemedText>

@@ -524,9 +524,8 @@ export const api = {
   peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),
   sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
-  /** Notes on the 7 days from `from`. `fresh` asks for new ones. */
-  dietNuggets: (from: string, fresh = false) =>
-    request<DietNuggets>(`/api/meal-plan/nuggets?from=${from}${fresh ? '&fresh=1' : ''}`),
+  /** Notes on the 7 days from `from`. */
+  dietNuggets: (from: string) => request<DietNuggets>(`/api/meal-plan/nuggets?from=${from}`),
   planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
   suggestMeal: (body: CreateMeal) => request<{ id: string; chatId: string }>('/api/meal-proposals', { method: 'POST', body }),
   /** Meal suggestions still waiting for a decision, in the person's households. */
