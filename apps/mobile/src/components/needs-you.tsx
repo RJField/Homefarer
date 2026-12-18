@@ -214,7 +214,7 @@ export function NeedsYou({ needs }: { needs: Needs }) {
               ? `${joinSome(choresToday.map((d) => d.title))}${choresEarlier ? `. Plus ${choresEarlier} still open from earlier.` : ''}`
               : 'From the last few days.'
           }
-          action="See"
+          action="Ugh"
         />
       ) : null}
 
@@ -225,7 +225,7 @@ export function NeedsYou({ needs }: { needs: Needs }) {
             needs.cookToo && needs.cleanUpToo ? 'a cook or clean-up' : needs.cookToo ? 'a cook' : 'someone to clean up'
           }`}
           detail={joinSome(needsHands.map((m) => mealWhen(m.day, m.slot)))}
-          action="Take"
+          action="Get busy"
         />
       ) : null}
 
@@ -234,7 +234,7 @@ export function NeedsYou({ needs }: { needs: Needs }) {
           href="/plan"
           title={`${unplanned.length} unplanned ${unplanned.length === 1 ? 'meal' : 'meals'} in the next ${AHEAD} days`}
           detail={joinSome(unplanned.map((m) => mealWhen(m.day, m.slot)))}
-          action="Plan"
+          action="Oh no"
         />
       ) : null}
 
