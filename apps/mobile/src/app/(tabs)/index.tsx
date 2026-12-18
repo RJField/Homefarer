@@ -195,7 +195,7 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
             if (check.prompt) check.dismiss();
           }}
           onSubmitEditing={submit}
-          placeholder={chat ? `Add to ${list.name}, or ask me…` : `Add to ${list.name}…`}
+          placeholder={chat ? 'How can I help?' : `Add to ${list.name}…`}
           placeholderTextColor={theme.textSecondary}
           accessibilityLabel={chat ? `Tell the assistant what to add to ${list.name}, or ask about recipes` : `Add an item to ${list.name}`}
           returnKeyType={chat ? 'send' : 'done'}
