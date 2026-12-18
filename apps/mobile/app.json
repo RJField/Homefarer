@@ -18,7 +18,10 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.homefarer"
+      "package": "app.homefarer",
+      "permissions": [
+        "android.permission.health.WRITE_NUTRITION"
+      ]
     },
     "web": {
       "output": "single",
@@ -38,7 +41,24 @@
         }
       ],
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthUpdateUsageDescription": "Homefarer adds the meals you choose to log, with their estimated calories and nutrients, to Apple Health.",
+          "NSHealthShareUsageDescription": "Homefarer only adds meals to Apple Health. It doesn't read your health data.",
+          "background": false
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -5,12 +5,13 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
 import { MealChoresCard } from '@/components/meal-chores';
+import { NutritionCard } from '@/components/nutrition-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { addDays, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { keys, useIsOnline, useMealPlan, useMealTimes } from '@/lib/queries';
+import { keys, useIsOnline, useMealPlan, useMealTimes, useRecipe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function MealScreen() {
@@ -30,6 +31,7 @@ function MealDetail() {
   const online = useIsOnline();
   const meal = plan.data?.find((m) => m.id === id);
   const times = useMealTimes();
+  const recipe = useRecipe(meal?.recipeId ?? undefined);
 
   // Removing a meal also takes its ingredients off the grocery list.
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]);
@@ -71,6 +73,10 @@ function MealDetail() {
         <Link href={{ pathname: '/recipes/[id]', params: { id: meal.recipeId } }} asChild>
           <Button title="Open recipe" onPress={() => {}} />
         </Link>
+      ) : null}
+
+      {recipe.data ? (
+        <NutritionCard ingredients={recipe.data.ingredients} servings={recipe.data.servings} />
       ) : null}
 
       <MealChoresCard meal={meal} />
