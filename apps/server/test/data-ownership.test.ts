@@ -15,7 +15,7 @@ const SERVER_WIDE: Record<string, string> = {
   server_key: "the server's own Web Push keys",
 };
 
-const tables = Object.values(app).filter((t): t is PgTable => t instanceof PgTable).map((t) => getTableConfig(t));
+const tables = (Object.values(app) as unknown[]).filter((t): t is PgTable => t instanceof PgTable).map((t) => getTableConfig(t));
 
 describe("every table belongs to a household, a person or a parent", () => {
   it("finds the tables", () => {
