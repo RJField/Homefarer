@@ -8,9 +8,9 @@
  * Adding a route the app uses? Add its line here.
  */
 import type {
-  Avatar, CalendarStatus, ChatSummary, ChatThread, Checkin, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
+  Avatar, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
   DietNuggets, FamilyEvent, HouseholdPet, IngredientCategoryEntry, ListItem, Me, Meal, MealChoreSettings,
-  MealProposal, MealTimes, NotificationSettings, OwnEvent, PublicShare, PushDevice, Recipe, RecipeSummary,
+  MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
 } from "@homefarer/shared";
 import type { Hono } from "hono";
@@ -64,13 +64,15 @@ export type Contract = [
   Sends<Reply<Client<typeof words>["index"]["$get"]>, string[]>,
   Sends<Reply<Client<typeof ingredients>["index"]["$get"]>, IngredientCategoryEntry[]>,
   Sends<Reply<Client<typeof ingredients>["index"]["$post"]>, IngredientCategoryEntry[]>,
-  Sends<Reply<Household[":householdId"]["settings"]["$put"]>, { aiEnabled?: boolean; aiRecipes?: boolean; mealTimes?: MealTimes; mealChores?: MealChoreSettings }>,
+  Sends<Reply<Household[":householdId"]["settings"]["$put"]>, { aiEnabled?: boolean; aiRecipes?: boolean; mealTimes?: MealTimes; mealChores?: MealChoreSettings; planCycle?: PlanCycle }>,
   Sends<Reply<Pets["index"]["$post"]>, HouseholdPet>,
   Sends<Reply<Pets[":id"]["avatar"]["$put"]>, { avatar: Avatar }>,
 
   Sends<Reply<Lists["index"]["$get"]>, ShoppingListSummary[]>,
   Sends<Reply<Lists["index"]["$post"]>, Omit<ShoppingListSummary, "openItems" | "checkedItems" | "preview" | "lastAdded">>,
   Sends<Reply<Lists[":id"]["$get"]>, ShoppingList>,
+  Sends<Reply<Lists["past-meals"]["$get"]>, PastMeal[]>,
+  Sends<Reply<Lists["past-meals"]["clear"]["$post"]>, ClearedPastMeals>,
   Sends<Reply<Lists[":id"]["items"]["$post"]>, ListItem>,
   Sends<Reply<Lists[":id"]["items"][":itemId"]["$patch"]>, ListItem>,
   Sends<Reply<Lists[":id"]["assistant"]["$post"]>, { reply: string; changed: boolean; recipes: { id: string; title: string }[] }>,

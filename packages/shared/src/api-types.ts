@@ -12,6 +12,7 @@ import type { Avatar } from "./avatar";
 import type { ChoreRepeat, ChoreStatus, MealChoreRole, MealChoreSettings } from "./chores";
 import type { DietaryConflict, DietaryNeeds } from "./dietary";
 import type { MealTimes } from "./meal-times";
+import type { PlanCycle } from "./plan-cycle";
 import type { MealSlot, RecipeIngredient } from "./schemas";
 import type { Role, Visibility } from "./sharing";
 
@@ -144,6 +145,33 @@ export interface CheckinMessage {
   body: string;
   added: { text: string; quantity: number | null; unit: string | null }[];
   createdAt: string;
+}
+
+/** One planned meal from before today that still has groceries on a list, and what it put there. */
+export interface PastMeal {
+  mealId: string;
+  title: string;
+  day: string;
+  slot: MealSlot;
+  recipeId: string | null;
+  listId: string;
+  listName: string;
+  items: {
+    itemId: string;
+    text: string;
+    /** What this meal added to the line. */
+    quantity: number | null;
+    unit: string | null;
+    /** Whether the whole line goes; false when something else (another meal, someone typing it in) keeps part of it. */
+    goes: boolean;
+  }[];
+}
+
+/** What clearing past meals took off: lines removed, and lines that went down but stay for something else. */
+export interface ClearedPastMeals {
+  meals: number;
+  removed: number;
+  reduced: number;
 }
 
 export interface Checkin {
@@ -289,6 +317,8 @@ export interface Household {
   mealTimes: MealTimes;
   /** Whether planned meals need a cook, and someone to clean up after. */
   mealChores?: MealChoreSettings;
+  /** How often, and from which day, planning starts over: a new check-in, and the grocery list reset. */
+  planCycle: PlanCycle;
 }
 
 export interface Me {

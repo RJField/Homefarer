@@ -1,4 +1,4 @@
-import { ALL_MEAL_TIMES, type MealTimes } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, DEFAULT_PLAN_CYCLE, type MealTimes, type PlanCycle } from "@homefarer/shared";
 import { eq, inArray } from "drizzle-orm";
 
 import type { AppEnv } from "../app";
@@ -44,6 +44,22 @@ export async function mealTimesFor(db: Db, householdIds: string[]): Promise<Map<
     .where(inArray(householdSetting.householdId, householdIds));
   for (const r of rows) if (r.mealTimes) result.set(r.householdId, r.mealTimes);
   return result;
+}
+
+/** Each household's planning cycle. Every Monday, one list, unless the owner changed it. */
+export async function planCyclesFor(db: Db, householdIds: string[]): Promise<Map<string, PlanCycle>> {
+  const result = new Map(householdIds.map((id) => [id, DEFAULT_PLAN_CYCLE]));
+  if (householdIds.length === 0) return result;
+  const rows = await db
+    .select({ householdId: householdSetting.householdId, planCycle: householdSetting.planCycle })
+    .from(householdSetting)
+    .where(inArray(householdSetting.householdId, householdIds));
+  for (const r of rows) if (r.planCycle) result.set(r.householdId, r.planCycle);
+  return result;
+}
+
+export async function planCycleFor(db: Db, householdId: string): Promise<PlanCycle> {
+  return (await planCyclesFor(db, [householdId])).get(householdId)!;
 }
 
 /** Which meals this person plans: their household's choice, or everything without one. */

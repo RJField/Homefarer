@@ -32,6 +32,8 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 - **Shopping lists** that are private, shared with the household, or shared with picked people. Typing "2 l milk" becomes a proper item. The add box catches typos ("Did you mean …?") and items already on the list.
 - **Staples**: things the household always has at home, like salt or rice. They stay off the grocery list when you plan a meal, and the weekly check-in asks whether any are running low.
 - **Weekly check-in**: one chat a week where everyone says what they need, and their requests land on the week's list.
+- **Planning cycle**: the owner picks the day planning starts over, every week or every other week. Each cycle gets a new check-in, and the first person to open the app in it resets the grocery list: either the same list with what was ticked off cleared, or a new list that takes over everything still to buy.
+- **Clear past meals**: a button on the list and the plan that takes groceries for meals planned before today back off the list, after showing what would go, meal by meal. Ticked items and anything typed in by hand stay.
 - **"I'm going shopping"**: start a trip with the lists you're taking. The household gets a trip chat to ask for something extra, and everyone sees when you're done.
 - **Recipe import** from a web link or a PDF. Every recipe is rewritten into one consistent format with a mise en place section, so all chopping, measuring and prep comes first and the cooking steps use prepared ingredients. Servings scale, and amounts convert between units.
 - **Recipe search** by title, tag or ingredient, with tag suggestions on the check screen.

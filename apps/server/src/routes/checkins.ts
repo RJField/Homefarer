@@ -1,31 +1,27 @@
-import { categoryKey, checkStaplesSchema, weekStaples, type WeekStaple } from "@homefarer/shared";
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { categoryKey, checkStaplesSchema, cycleEnd, cycleStart, weekStaples, type WeekStaple } from "@homefarer/shared";
+import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { visibleTo } from "../access";
 import { aiFailure } from "../ai";
-import { aiForHousehold } from "../ai/household";
+import { aiForHousehold, planCycleFor } from "../ai/household";
 import type { AppEnv } from "../app";
 import { alreadyListed, applyReply, leaveOffListed, listNames, otherItems, ownItems, type OwnItem } from "../checkin/apply";
 import { converseWithAi, type Reply, type Turn } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import type { Db } from "../db";
 import { checkin, checkinMessage, listItem, mealPlanEntry, member, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
+import { startCycle, weeklyList } from "../lists/plan-cycle";
 import { householdCategories } from "./ingredients";
 import { notify, type LiveMessage } from "../live";
 
-const weekSchema = z.iso.date().refine((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1, "week must be a Monday");
+const weekSchema = z.iso.date();
+const sinceSchema = z.iso.datetime({ offset: true });
 const messageSchema = z.object({ body: z.string().trim().min(1).max(1000) });
 
 type Checkin = typeof checkin.$inferSelect;
 type Viewer = AppEnv["Variables"]["viewer"];
-
-function addDays(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
 
 /**
  * The staples the household's meals this week use, with the meals that need
@@ -44,7 +40,7 @@ async function stapleCheck(db: Db, viewer: Viewer, c: Checkin): Promise<WeekStap
         eq(mealPlanEntry.householdId, c.householdId),
         eq(mealPlanEntry.visibility, "household"),
         gte(mealPlanEntry.day, c.weekStart),
-        lte(mealPlanEntry.day, addDays(c.weekStart, 6)),
+        lte(mealPlanEntry.day, cycleEnd(await planCycleFor(db, c.householdId), c.weekStart)),
         isNotNull(mealPlanEntry.recipeId),
         visibleTo(db, viewer, "recipe", recipe),
       ),
@@ -71,22 +67,6 @@ async function members(db: Db, householdId: string) {
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
-
-/** The household's list for the week: its most recently used shared list, or a new one. */
-async function weeklyList(db: Db, householdId: string, ownerId: string) {
-  const [existing] = await db
-    .select()
-    .from(shoppingList)
-    .where(and(eq(shoppingList.householdId, householdId), eq(shoppingList.visibility, "household")))
-    .orderBy(desc(shoppingList.updatedAt))
-    .limit(1);
-  if (existing) return existing;
-  const [created] = await db
-    .insert(shoppingList)
-    .values({ name: "Weekly groceries", kind: "household", householdId, visibility: "household", ownerId })
-    .returning();
-  return created!;
-}
 
 async function view(db: Db, viewer: Viewer, c: Checkin) {
   const ai = (await aiForHousehold(db, c.householdId)) !== null;
@@ -158,10 +138,18 @@ export const checkins = new Hono<AppEnv>()
    */
   .get("/current", async (c) => {
     const { db, viewer } = c.var;
-    const week = weekSchema.safeParse(c.req.query("week"));
-    if (!week.success) return c.json({ error: "Give week as the date of a Monday" }, 400);
+    const asked = weekSchema.safeParse(c.req.query("week"));
+    if (!asked.success) return c.json({ error: "Give week as the first day of the planning cycle" }, 400);
     const householdId = [...viewer.memberships.keys()][0];
     if (!householdId) return c.json({ error: "Set up a household first" }, 404);
+    // An app from before cycles could start on other days sends a Monday: use the cycle that day is in.
+    const cycle = await planCycleFor(db, householdId);
+    const week = { data: cycleStart(cycle, asked.data) };
+    // The first person in a new cycle resets the lists for everyone, even just peeking from Home.
+    const since = sinceSchema.safeParse(c.req.query("since"));
+    const cycleList = await startCycle(
+      db, viewer, householdId, week.data, since.success ? new Date(since.data) : new Date(`${week.data}T00:00:00Z`),
+    );
 
     let row = await db.query.checkin.findFirst({
       where: and(eq(checkin.householdId, householdId), eq(checkin.weekStart, week.data)),
@@ -169,7 +157,7 @@ export const checkins = new Hono<AppEnv>()
     // The app peeks (create=0) to show a summary without starting the week's chat.
     if (!row && c.req.query("create") === "0") return c.json(null);
     if (!row) {
-      const list = await weeklyList(db, householdId, viewer.userId);
+      const list = cycleList ?? (await weeklyList(db, householdId, viewer.userId));
       const [created] = await db
         .insert(checkin)
         .values({ householdId, weekStart: week.data, listId: list.id })

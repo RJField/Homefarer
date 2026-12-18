@@ -9,10 +9,11 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ChatSummary, Meal } from '@/lib/api';
-import { addDays, chatTitle, shortDay, today, weekStart } from '@/lib/dates';
+import { addDays, chatTitle, shortDay, today } from '@/lib/dates';
 import {
   useChats,
   useChoreDays,
+  useCycleStart,
   useMe,
   useMealPlan,
   useMealTimes,
@@ -38,7 +39,7 @@ export function useNeeds() {
   const myId = me.data?.user.id;
   const times = useMealTimes();
 
-  const checkin = usePeekCheckin(weekStart(day));
+  const checkin = usePeekCheckin(useCycleStart());
   const proposals = useOpenProposals();
   const chats = useChats();
   const trips = useTrips();
