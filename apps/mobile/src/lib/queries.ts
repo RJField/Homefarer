@@ -1,3 +1,4 @@
+import { ALL_MEAL_TIMES, type MealTimes } from '@homefarer/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import {
@@ -75,6 +76,15 @@ export const keys = {
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
+
+/**
+ * Which meals this person plans: their household's choice, or everything
+ * without a household (or before /api/me has loaded, or from an older server).
+ */
+export function useMealTimes(): MealTimes {
+  const me = useMe();
+  return me.data?.households[0]?.mealTimes ?? ALL_MEAL_TIMES;
+}
 export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn: api.words, staleTime: 5 * 60_000 });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
 /** Shopping trips going on in the household. */

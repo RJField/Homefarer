@@ -1,4 +1,4 @@
-import { MEAL_SLOTS, type MealSlot } from '@homefarer/shared';
+import { MEAL_SLOTS, plansDay, plansMeal, type MealSlot } from '@homefarer/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -28,6 +28,7 @@ import {
   useLists,
   useMe,
   useMealPlan,
+  useMealTimes,
   useOpenProposals,
   usePeekCheckin,
   useRecipes,
@@ -619,20 +620,26 @@ function ListRow({ list }: { list: ShoppingListSummary }) {
 
 const SLOT_SHORT: Record<MealSlot, string> = { breakfast: 'B', lunch: 'L', dinner: 'D' };
 
-/** The week's 21 meal slots at a glance: which are planned and which are still open. */
+/**
+ * The week's meals at a glance: which are planned and which are still open.
+ * Only the days and meals the household plans, plus any meal planned outside
+ * them anyway; only the ones it plans count towards the total.
+ */
 function WeekCard() {
   const theme = useTheme();
   const start = weekStart(today());
   const end = addDays(start, 6);
-  const days = weekDays(start);
   const plan = useMealPlan(start, end);
+  const times = useMealTimes();
   const { width } = useWindowDimensions();
   const named = width >= WIDE;
   const meals = plan.data ?? [];
   const at = (day: string, slot: MealSlot) => meals.filter((m) => m.day === day && m.slot === slot);
-  const filled = days.reduce((n, d) => n + MEAL_SLOTS.filter((s) => at(d, s).length).length, 0);
-  const total = days.length * MEAL_SLOTS.length;
-
+  const days = weekDays(start).filter((d) => plansDay(times, d) || meals.some((m) => m.day === d));
+  const slots = MEAL_SLOTS.filter((s) => times.slots.includes(s) || meals.some((m) => m.slot === s));
+  const planned = days.flatMap((d) => slots.filter((s) => plansMeal(times, d, s)).map((s) => [d, s] as const));
+  const filled = planned.filter(([d, s]) => at(d, s).length).length;
+  const total = planned.length;
 
   return (
     <Card style={styles.cardGap}>
@@ -656,13 +663,15 @@ function WeekCard() {
             </ThemedText>
           ))}
         </View>
-        {MEAL_SLOTS.map((slot) => (
+        {slots.map((slot) => (
           <View key={slot} style={styles.gridRow}>
             <ThemedText type="small" themeColor="textSecondary" style={named ? styles.gridLabelWide : styles.gridLabel}>
               {named ? SLOT_LABEL[slot] : SLOT_SHORT[slot]}
             </ThemedText>
             {days.map((d) => {
               const here = at(d, slot);
+              // A meal the household doesn't plan, shown only because another is planned on that day or meal.
+              if (!here.length && !plansMeal(times, d, slot)) return <View key={d} style={[styles.cell, named && styles.cellWide]} />;
               // Past open slots stay empty: meals are planned from today on.
               const gone = !here.length && d < today();
               return (

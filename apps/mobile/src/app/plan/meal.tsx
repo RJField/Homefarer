@@ -1,4 +1,4 @@
-import { MEAL_SLOTS, type MealSlot } from '@homefarer/shared';
+import { MEAL_SLOTS, plansDay, type MealSlot } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -9,7 +9,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui'
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { addDays, longDay, shortDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { keys, useIsOnline, useMealPlan } from '@/lib/queries';
+import { keys, useIsOnline, useMealPlan, useMealTimes } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function MealScreen() {
@@ -28,6 +28,7 @@ function MealDetail() {
   const qc = useQueryClient();
   const online = useIsOnline();
   const meal = plan.data?.find((m) => m.id === id);
+  const times = useMealTimes();
 
   // Removing a meal also takes its ingredients off the grocery list.
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]);
@@ -74,15 +75,15 @@ function MealDetail() {
       <Card>
         <ThemedText type="smallBold">Move it</ThemedText>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {/* Moves go to today or later; a past meal still shows its own day. */}
+          {/* Moves go to today or later, on days the household plans; the meal's own day always shows. */}
           {weekDays(weekStart(meal.day))
-            .filter((d) => d >= today() || d === meal.day)
+            .filter((d) => (d >= today() && plansDay(times, d)) || d === meal.day)
             .map((d) => (
               <Chip key={d} label={shortDay(d)} selected={d === meal.day} onPress={() => move.mutate({ day: d })} />
             ))}
         </ScrollView>
         <View style={styles.wrap}>
-          {MEAL_SLOTS.map((s) => (
+          {MEAL_SLOTS.filter((s) => times.slots.includes(s) || s === meal.slot).map((s) => (
             <Chip key={s} label={SLOT_LABEL[s]} selected={s === meal.slot} onPress={() => move.mutate({ slot: s })} />
           ))}
         </View>

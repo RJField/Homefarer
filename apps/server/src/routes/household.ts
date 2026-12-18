@@ -1,8 +1,12 @@
+import { ALL_MEAL_TIMES, mealTimesSchema } from "@homefarer/shared";
 import { and, eq, gte, inArray, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
-const settingsSchema = z.object({ aiEnabled: z.boolean() });
+/** Either setting or both; what isn't given stays as it was. */
+const settingsSchema = z
+  .object({ aiEnabled: z.boolean().optional(), mealTimes: mealTimesSchema.optional() })
+  .refine((s) => s.aiEnabled !== undefined || s.mealTimes !== undefined);
 
 import { viewersOf } from "../access";
 import type { AppEnv } from "../app";
@@ -127,15 +131,19 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
     if (!role) return c.json({ error: "Not found" }, 404);
     if (role === "child") return c.json({ error: "Only adults can change household settings" }, 403);
     const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
-    if (!input.success) return c.json({ error: "Say whether AI is on" }, 400);
-    await db
+    if (!input.success) return c.json({ error: "Say whether AI is on, or pick at least one day and one meal to plan" }, 400);
+    const { aiEnabled, mealTimes } = input.data;
+    const changes = {
+      ...(aiEnabled === undefined ? {} : { aiEnabled }),
+      ...(mealTimes === undefined ? {} : { mealTimes }),
+      updatedBy: viewer.userId,
+    };
+    const [saved] = await db
       .insert(householdSetting)
-      .values({ householdId, aiEnabled: input.data.aiEnabled, updatedBy: viewer.userId })
-      .onConflictDoUpdate({
-        target: householdSetting.householdId,
-        set: { aiEnabled: input.data.aiEnabled, updatedBy: viewer.userId, updatedAt: new Date() },
-      });
+      .values({ householdId, ...changes })
+      .onConflictDoUpdate({ target: householdSetting.householdId, set: { ...changes, updatedAt: new Date() } })
+      .returning();
     const people = await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
     notify(people.map((p) => p.userId), { type: "household" });
-    return c.json({ aiEnabled: input.data.aiEnabled });
+    return c.json({ aiEnabled: saved!.aiEnabled, mealTimes: saved!.mealTimes ?? ALL_MEAL_TIMES });
   });

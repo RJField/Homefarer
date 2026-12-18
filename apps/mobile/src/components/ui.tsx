@@ -178,8 +178,8 @@ export function Chip({
   label: string;
   selected: boolean;
   onPress: () => void;
-  /** "button" for a chip that does something, such as adding a suggested tag. */
-  role?: 'radio' | 'button';
+  /** "button" for a chip that does something, such as adding a suggested tag; "checkbox" for one of several that can be on. */
+  role?: 'radio' | 'button' | 'checkbox';
   accessibilityLabel?: string;
 }) {
   const theme = useTheme();
@@ -187,7 +187,7 @@ export function Chip({
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={role === 'radio' ? { selected } : undefined}
+      accessibilityState={role === 'radio' ? { selected } : role === 'checkbox' ? { checked: selected } : undefined}
       onPress={onPress}
       style={[
         styles.chip,

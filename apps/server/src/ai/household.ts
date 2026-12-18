@@ -1,3 +1,4 @@
+import { ALL_MEAL_TIMES, type MealTimes } from "@homefarer/shared";
 import { eq, inArray } from "drizzle-orm";
 
 import type { AppEnv } from "../app";
@@ -18,6 +19,25 @@ export async function aiEnabledFor(db: Db, householdIds: string[]): Promise<Map<
     .where(inArray(householdSetting.householdId, householdIds));
   for (const r of rows) result.set(r.householdId, r.aiEnabled);
   return result;
+}
+
+/** Which meals each household plans. Everything unless an adult chose fewer. */
+export async function mealTimesFor(db: Db, householdIds: string[]): Promise<Map<string, MealTimes>> {
+  const result = new Map(householdIds.map((id) => [id, ALL_MEAL_TIMES]));
+  if (householdIds.length === 0) return result;
+  const rows = await db
+    .select({ householdId: householdSetting.householdId, mealTimes: householdSetting.mealTimes })
+    .from(householdSetting)
+    .where(inArray(householdSetting.householdId, householdIds));
+  for (const r of rows) if (r.mealTimes) result.set(r.householdId, r.mealTimes);
+  return result;
+}
+
+/** Which meals this person plans: their household's choice, or everything without one. */
+export async function mealTimesForViewer(db: Db, viewer: Viewer): Promise<MealTimes> {
+  const householdId = [...viewer.memberships.keys()][0];
+  if (!householdId) return ALL_MEAL_TIMES;
+  return (await mealTimesFor(db, [householdId])).get(householdId)!;
 }
 
 /**

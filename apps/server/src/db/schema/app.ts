@@ -2,7 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, DietaryNeeds } from "@homefarer/shared";
+import type { Avatar, DietaryNeeds, MealTimes } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -533,6 +533,8 @@ export const householdSetting = pgTable("household_setting", {
   householdId: text("household_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
   /** Use the server's AI, when it has one. Off keeps everything on the rules. */
   aiEnabled: boolean("ai_enabled").notNull().default(true),
+  /** Which meals the household plans: days of the week and breakfast, lunch, dinner. Null is everything. */
+  mealTimes: jsonb("meal_times").$type<MealTimes>(),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

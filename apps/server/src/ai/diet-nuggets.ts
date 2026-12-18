@@ -1,4 +1,4 @@
-import { MAX_NUGGET_TEXT, NUGGET_COUNT, type DietNugget, type NuggetMeal } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, MAX_NUGGET_TEXT, NUGGET_COUNT, plansDay, plansMeal, type DietNugget, type MealTimes, type NuggetMeal } from "@homefarer/shared";
 import { z } from "zod";
 
 import type { Ai } from "./provider";
@@ -14,6 +14,7 @@ Return JSON in the given schema with exactly ${NUGGET_COUNT} nuggets. Each has o
 
 - Each nugget notices something different and specific in this plan: an ingredient that keeps turning up, how much fruit and veg there is, beans, lentils and whole grains (fibre), fish, meat-free meals, a favourite kind of dish, variety, a repeat, a gap such as no breakfasts planned.
 - Mix a fun observation with something informative. Examples of the tone: "Oh, you all love your potatoes! 4 meals this week.", "Where is your fibre? A tin of beans would sneak some in.", "Fish on Friday, nice one for omega-3s."
+- The family only plans some meals. A slot marked "nothing planned" is a gap; a meal the family doesn't plan isn't listed at all, so never point out that it's missing.
 - Only the 7 days given exist for you. Never mention a meal from another day.
 - When you name a day, copy the weekday exactly as it's written next to that meal, or say "today" or "tomorrow" where it's marked. Never work out a weekday from a date yourself. When unsure, leave the day out.
 - Count only what's listed. "Two dinners out of four" must match the list exactly.
@@ -47,18 +48,20 @@ function dayLabel(day: string, from?: string): string {
 
 /**
  * What the AI gets: today's date and the 7 days from `from`, each with its
- * weekday spelled out (models get weekdays from dates wrong), every slot, and
- * the meals in it. Days and slots with nothing planned are listed too, so a
- * gap is plain to see.
+ * weekday spelled out (models get weekdays from dates wrong), every slot the
+ * household plans, and the meals in it. Planned slots with nothing in them
+ * are listed too, so a gap is plain to see; meals the household doesn't plan
+ * are left out unless something was planned there anyway.
  */
-export function nuggetsPrompt(from: string, days: number, meals: NuggetMeal[], avoid: string[] = []): string {
+export function nuggetsPrompt(from: string, days: number, meals: NuggetMeal[], avoid: string[] = [], times: MealTimes = ALL_MEAL_TIMES): string {
   const lines = [`Today is ${dayLabel(from)}. The notes are about ${dayLabel(from)} to ${dayLabel(addDays(from, days - 1))}.`, "", "<days>"];
   for (let i = 0; i < days; i++) {
     const day = addDays(from, i);
     lines.push(`${dayLabel(day, from)}:`);
+    if (!plansDay(times, day) && !meals.some((m) => m.day === day)) lines.push("  (the family doesn't plan meals on this day)");
     for (const slot of SLOTS) {
       const here = meals.filter((m) => m.day === day && m.slot === slot);
-      if (!here.length) lines.push(`  - ${slot}: nothing planned`);
+      if (!here.length && plansMeal(times, day, slot)) lines.push(`  - ${slot}: nothing planned`);
       for (const m of here) {
         lines.push(`  - ${slot}: ${m.title}${m.ingredients.length ? "" : " (no recipe)"}`);
         if (m.tags.length) lines.push(`    tags: ${m.tags.join(", ")}`);
@@ -73,8 +76,10 @@ export function nuggetsPrompt(from: string, days: number, meals: NuggetMeal[], a
 }
 
 /** Asks the AI for the nuggets. Only the meals are sent: days, slots, titles, tags and ingredient names. */
-export async function aiDietNuggets(ai: Ai, from: string, days: number, meals: NuggetMeal[], avoid: string[] = []): Promise<DietNugget[]> {
-  const text = nuggetsPrompt(from, days, meals, avoid);
+export async function aiDietNuggets(
+  ai: Ai, from: string, days: number, meals: NuggetMeal[], avoid: string[] = [], times: MealTimes = ALL_MEAL_TIMES,
+): Promise<DietNugget[]> {
+  const text = nuggetsPrompt(from, days, meals, avoid, times);
   const answer = await ai.structured({ system: NUGGETS_SYSTEM_PROMPT, text, schema: aiNuggetsSchema });
   return answer.nuggets
     .map((n) => ({ emoji: tidyEmoji(n.emoji), text: tidyText(n.text) }))

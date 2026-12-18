@@ -1,5 +1,6 @@
 import type {
   Avatar,
+  MealTimes,
   CreateListItem,
   CreateChat,
   CreateMeal,
@@ -317,6 +318,8 @@ export interface Household {
   pets: HouseholdPet[];
   /** The household lets the app use AI (adults can turn it off). */
   aiEnabled: boolean;
+  /** Which meals the household plans: days of the week and breakfast, lunch, dinner. */
+  mealTimes: MealTimes;
 }
 
 export interface Me {
@@ -428,6 +431,8 @@ export const api = {
     request<{ reply: string; changed: boolean }>(`/api/lists/${listId}/assistant`, { method: 'POST', body: { message, history } }),
   setHouseholdAi: (householdId: string, aiEnabled: boolean) =>
     request<{ aiEnabled: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiEnabled } }),
+  setMealTimes: (householdId: string, mealTimes: MealTimes) =>
+    request<{ mealTimes: MealTimes }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealTimes } }),
   addPet: (householdId: string, name: string) =>
     request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
   removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),

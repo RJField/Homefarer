@@ -1,6 +1,7 @@
 import { aisleOf } from "./aisles";
 import { findDietaryConflicts } from "./dietary";
 import { ingredientKey } from "./ingredients";
+import { ALL_MEAL_TIMES, mealsToPlan, plansDay, plansMeal, type MealTimes } from "./meal-times";
 import { normalizeTag } from "./tag-suggestions";
 
 /**
@@ -86,7 +87,7 @@ function plural(n: number, one: string, many = `${one}s`): string {
  * Up to three facts from the rules, picked by `seed` from the ones that fit.
  * Friendly and light: they notice things, they don't score anyone.
  */
-export function factNuggets(meals: NuggetMeal[], seed = 0): DietNugget[] {
+export function factNuggets(meals: NuggetMeal[], seed = 0, plan?: { from: string; times: MealTimes }): DietNugget[] {
   if (!meals.length) return [];
   const withRecipe = meals.filter((m) => m.ingredients.length > 0);
   const out: DietNugget[] = [];
@@ -149,13 +150,24 @@ export function factNuggets(meals: NuggetMeal[], seed = 0): DietNugget[] {
   const repeat = [...titles].sort((a, b) => b[1] - a[1])[0];
   if (repeat && repeat[1] >= 2) out.push({ emoji: "🔁", text: `${repeat[0]} is on ${times(repeat[1])}. A firm favourite!` });
 
-  // Fillers, so even a thin plan gets three.
-  const dinners = new Set(meals.filter((m) => m.slot === "dinner").map((m) => m.day)).size;
-  if (dinners) out.push({ emoji: "🍽️", text: `Dinner is sorted for ${dinners} of the next ${NUGGET_DAYS} nights.` });
-  if (!meals.some((m) => m.slot === "breakfast")) out.push({ emoji: "🌅", text: "No breakfasts planned yet. Mornings are a mystery!" });
-  else out.push({ emoji: "🥣", text: `${plural(meals.filter((m) => m.slot === "breakfast").length, "breakfast")} planned. Good morning!` });
-  const slots = new Set(meals.map((m) => `${m.day} ${m.slot}`)).size;
-  out.push({ emoji: "🗓️", text: `${slots} of ${NUGGET_DAYS * 3} meals planned for the next ${NUGGET_DAYS} days.` });
+  // Fillers, so even a thin plan gets three. They only count the meals the
+  // household plans, so a family that skips breakfast isn't nagged about it.
+  const planned = plan?.times ?? ALL_MEAL_TIMES;
+  const from = plan?.from ?? [...meals.map((m) => m.day)].sort()[0]!;
+  const days = Array.from({ length: NUGGET_DAYS }, (_, i) => nextDay(from, i));
+  const nights = days.filter((d) => plansDay(planned, d)).length;
+  const dinners = new Set(meals.filter((m) => m.slot === "dinner" && plansDay(planned, m.day)).map((m) => m.day)).size;
+  if (dinners && planned.slots.includes("dinner")) {
+    const of = nights === NUGGET_DAYS ? `the next ${NUGGET_DAYS} nights` : `the next ${nights} nights you plan`;
+    out.push({ emoji: "🍽️", text: `Dinner is sorted for ${dinners} of ${of}.` });
+  }
+  if (planned.slots.includes("breakfast")) {
+    const breakfasts = meals.filter((m) => m.slot === "breakfast").length;
+    if (!breakfasts) out.push({ emoji: "🌅", text: "No breakfasts planned yet. Mornings are a mystery!" });
+    else out.push({ emoji: "🥣", text: `${plural(breakfasts, "breakfast")} planned. Good morning!` });
+  }
+  const slots = new Set(meals.filter((m) => plansMeal(planned, m.day, m.slot)).map((m) => `${m.day} ${m.slot}`)).size;
+  out.push({ emoji: "🗓️", text: `${slots} of ${mealsToPlan(planned, days)} meals planned for the next ${NUGGET_DAYS} days.` });
 
   return pick(out, NUGGET_COUNT, seed);
 }
@@ -166,4 +178,11 @@ function pick<T>(items: T[], n: number, seed: number): T[] {
   const ranked = items.map((item, i) => ({ item, i, r: nuggetHash(`${seed}:${i}`) }));
   const chosen = new Set(ranked.sort((a, b) => a.r - b.r).slice(0, n).map((x) => x.i));
   return items.filter((_, i) => chosen.has(i));
+}
+
+/** The day `n` days after `day`, both YYYY-MM-DD. */
+function nextDay(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }
