@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { RecipeCardStencil } from '@/components/recipe-card-stencil';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -161,6 +162,7 @@ function RecipeRow({
   const facts = [time, `serves ${recipe.servings}`, mine ? null : 'shared with you'].filter(Boolean).join(' · ');
   return (
     <Card style={[styles.row, picked ? { borderColor: theme.tint, borderWidth: 2 } : null]}>
+      <RecipeCardStencil recipeId={recipe.id} ingredients={recipe.ingredients} />
       {picked !== undefined ? (
         <View style={[styles.check, { borderColor: picked ? theme.tint : theme.textSecondary }, picked && { backgroundColor: theme.tint }]}>
           {picked ? <ThemedText style={{ color: theme.onTint, fontWeight: 700 }}>✓</ThemedText> : null}
@@ -189,6 +191,6 @@ function RecipeRow({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   actions: { flexDirection: 'row', gap: Spacing.two },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, overflow: 'hidden' },
   check: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });
