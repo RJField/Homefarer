@@ -20,8 +20,6 @@ import { turnOffPush } from '@/lib/push';
 import { StaplesCard } from '@/components/staples-card';
 import { WordsCard } from '@/components/words-card';
 import { AiCard } from '@/components/ai-card';
-import { MealTimesCard } from '@/components/meal-times-card';
-import { MealChoresSettingCard } from '@/components/meal-chores';
 import { serverUrl } from '@/lib/server';
 import { forgetSignedIn, RequireSession } from '@/lib/session';
 
@@ -51,8 +49,6 @@ function HouseholdDetail() {
       <ErrorText error={me.error} />
       {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
       {household && household.role === 'owner' ? <Invite household={household} /> : null}
-      {household ? <MealTimesCard household={household} /> : null}
-      {household ? <MealChoresSettingCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} /> : null}
       {household ? <StaplesCard canChange={household.role === 'owner'} /> : null}
       {household ? <WordsCard canChange={household.role === 'owner'} /> : null}

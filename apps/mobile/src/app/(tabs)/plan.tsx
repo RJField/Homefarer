@@ -50,8 +50,8 @@ function Plan() {
       {fewer ? (
         <ThemedText type="small" themeColor="textSecondary">
           Planning {mealTimesLabel(times).toLowerCase()}. Change it in{' '}
-          <ThemedText type="small" style={{ color: theme.tint }} onPress={() => router.push('/household')} accessibilityRole="link">
-            Household
+          <ThemedText type="small" style={{ color: theme.tint }} onPress={() => router.push('/meal-settings')} accessibilityRole="link">
+            Meal settings
           </ThemedText>
           .
         </ThemedText>
