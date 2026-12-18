@@ -72,14 +72,15 @@ describe("people's avatars", () => {
 });
 
 describe("pets' avatars", () => {
-  it("lets an adult pick a pet's look, and everyone sees it", async () => {
-    const res = await sam.request(`/api/pets/${petId}/avatar`, { method: "PUT", body: dobermann });
+  it("lets the owner pick a pet's look, and everyone sees it", async () => {
+    expect((await sam.request(`/api/pets/${petId}/avatar`, { method: "PUT", body: dobermann })).status).toBe(403);
+    const res = await robin.request(`/api/pets/${petId}/avatar`, { method: "PUT", body: dobermann });
     expect(res.status).toBe(200);
     const me = await json<Me>(kid.request("/api/me"));
     expect(me.households[0]!.pets[0]!.avatar).toMatchObject({ kind: "dog", dogShape: "doberman", colors: dobermann.colors });
   });
 
-  it("keeps children and outsiders out, and pets as dogs or cats", async () => {
+  it("keeps adults, children and outsiders out, and pets as dogs or cats", async () => {
     expect((await kid.request(`/api/pets/${petId}/avatar`, { method: "PUT", body: dobermann })).status).toBe(403);
     expect((await outsider.request(`/api/pets/${petId}/avatar`, { method: "PUT", body: dobermann })).status).toBe(404);
     expect((await robin.request(`/api/pets/${petId}/avatar`, { method: "PUT", body: robinLook })).status).toBe(400);
@@ -87,11 +88,13 @@ describe("pets' avatars", () => {
   });
 
   it("is enforced by the database too", async () => {
-    const changed = await asUser(kid.id, (tx) =>
-      tx.update(householdPet).set({ avatar: null }).where(eq(householdPet.id, petId)).returning({ id: householdPet.id }),
-    );
-    expect(changed).toEqual([]);
+    for (const who of [kid, sam]) {
+      const changed = await asUser(who.id, (tx) =>
+        tx.update(householdPet).set({ avatar: null }).where(eq(householdPet.id, petId)).returning({ id: householdPet.id }),
+      );
+      expect(changed).toEqual([]);
+    }
     // A pet's name can't be changed this way, only its avatar.
-    await expect(asUser(sam.id, (tx) => tx.update(householdPet).set({ name: "Rex" }).where(eq(householdPet.id, petId)))).rejects.toThrow();
+    await expect(asUser(robin.id, (tx) => tx.update(householdPet).set({ name: "Rex" }).where(eq(householdPet.id, petId)))).rejects.toThrow();
   });
 });

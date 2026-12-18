@@ -13,7 +13,8 @@ function householdOf(viewer: AppEnv["Variables"]["viewer"]): string | undefined 
 
 /**
  * The household's own words for things it buys, which the spelling check on
- * lists accepts as they are. Anyone in the household can add or remove one.
+ * lists accepts as they are. Anyone in the household adds one by keeping a
+ * spelling on a list; only the owner removes one.
  */
 export const words = new Hono<AppEnv>()
   .get("/", async (c) => {
@@ -45,6 +46,7 @@ export const words = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const householdId = householdOf(viewer);
     if (!householdId) return c.json({ error: "Not found" }, 404);
+    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the household owner can remove words" }, 403);
     const word = decodeURIComponent(c.req.param("word")).toLowerCase();
     await db.delete(householdWord).where(and(eq(householdWord.householdId, householdId), eq(householdWord.word, word)));
     return c.body(null, 204);

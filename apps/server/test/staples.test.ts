@@ -47,13 +47,16 @@ async function makeRecipe(title: string, ingredients: string[], visibility: "hou
 }
 
 describe("staples", () => {
-  it("are shared by the household, children included, and nobody else", async () => {
-    expect((await addStaples(["olive oil", "Garlic"], kid)).status).toBe(201);
-    expect((await categories()).map((c) => [c.name, c.key, c.category])).toEqual([
+  it("are seen by the whole household, changed only by the owner, and nobody else's", async () => {
+    expect((await addStaples(["olive oil", "Garlic"], kid)).status).toBe(403);
+    expect((await addStaples(["olive oil", "Garlic"])).status).toBe(201);
+    expect((await categories(kid)).map((c) => [c.name, c.key, c.category])).toEqual([
       ["Garlic", "garlic", "staple"],
       ["Olive oil", "olive oil", "staple"],
     ]);
     expect(await categories(outsider)).toEqual([]);
+    expect((await kid.request("/api/ingredients/garlic", { method: "DELETE" })).status).toBe(403);
+    // An outsider removing "garlic" only touches their own household.
     expect((await outsider.request("/api/ingredients/garlic", { method: "DELETE" })).status).toBe(204);
     expect(await categories()).toHaveLength(2);
     // The same thing twice stays one entry.

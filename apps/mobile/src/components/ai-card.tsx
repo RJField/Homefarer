@@ -9,7 +9,7 @@ import { api, type Household } from '@/lib/api';
 import { keys } from '@/lib/queries';
 
 /**
- * Whether the household uses AI. Adults switch it; kids see what's set. With
+ * Whether the household uses AI. The owner switches it; everyone else sees what's set. With
  * it off, recipe import, tag ideas, the check-in and the Home add box all use
  * the app's own rules, and nothing is sent to the AI.
  */
@@ -17,7 +17,7 @@ export function AiCard({ household, available }: { household: Household; availab
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const canChange = household.role !== 'child';
+  const canChange = household.role === 'owner';
 
   if (!available) {
     if (!canChange) return null;
@@ -61,7 +61,7 @@ export function AiCard({ household, available }: { household: Household; availab
         </View>
       ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          An adult in the household can change this.
+          The household owner can change this.
         </ThemedText>
       )}
       <ErrorText error={error} />

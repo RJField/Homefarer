@@ -19,8 +19,8 @@ beforeAll(async () => {
 });
 
 describe("pets", () => {
-  it("lets an adult add a pet with just a name, and everyone in the household sees it", async () => {
-    const res = await bob.request("/api/pets", { method: "POST", body: { householdId: home, name: "  Biscuit " } });
+  it("lets the owner add a pet with just a name, and everyone in the household sees it", async () => {
+    const res = await alice.request("/api/pets", { method: "POST", body: { householdId: home, name: "  Biscuit " } });
     expect(res.status).toBe(201);
     const pet = (await res.json()) as { id: string; name: string };
     expect(pet.name).toBe("Biscuit");
@@ -39,11 +39,13 @@ describe("pets", () => {
     expect((await alice.request("/api/pets", { method: "POST", body: { householdId: home, name: "  " } })).status).toBe(400);
   });
 
-  it("doesn't let children or outsiders add or remove pets", async () => {
+  it("doesn't let adults, children or outsiders add or remove pets", async () => {
+    expect((await bob.request("/api/pets", { method: "POST", body: { householdId: home, name: "Rex" } })).status).toBe(403);
     expect((await kid.request("/api/pets", { method: "POST", body: { householdId: home, name: "Rex" } })).status).toBe(403);
     expect((await outsider.request("/api/pets", { method: "POST", body: { householdId: home, name: "Rex" } })).status).toBe(404);
 
     const { id } = await json<{ id: string }>(alice.request("/api/pets", { method: "POST", body: { householdId: home, name: "Mittens" } }));
+    expect((await bob.request(`/api/pets/${id}`, { method: "DELETE" })).status).toBe(403);
     expect((await kid.request(`/api/pets/${id}`, { method: "DELETE" })).status).toBe(403);
     expect((await outsider.request(`/api/pets/${id}`, { method: "DELETE" })).status).toBe(404);
 
@@ -55,6 +57,9 @@ describe("pets", () => {
   it("is enforced by the database too", async () => {
     await expect(
       asUser(kid.id, (tx) => tx.insert(householdPet).values({ householdId: home, name: "Sneaky", addedBy: kid.id })),
+    ).rejects.toThrow();
+    await expect(
+      asUser(bob.id, (tx) => tx.insert(householdPet).values({ householdId: home, name: "Sneaky", addedBy: bob.id })),
     ).rejects.toThrow();
     await expect(
       asUser(outsider.id, (tx) => tx.insert(householdPet).values({ householdId: home, name: "Sneaky", addedBy: outsider.id })),

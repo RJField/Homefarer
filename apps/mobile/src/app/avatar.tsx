@@ -52,8 +52,8 @@ function AvatarEditorLoader() {
   if (petId) {
     const pet = household?.pets.find((p) => p.id === petId);
     if (!pet || !household) return <Screen><ErrorText error="That pet isn't in your household" /></Screen>;
-    if (household.role === 'child') {
-      return <Screen><ErrorText error="Ask a grown-up to change how your pets look" /></Screen>;
+    if (household.role !== 'owner') {
+      return <Screen><ErrorText error="The household owner can change how your pets look" /></Screen>;
     }
     return (
       <AvatarEditor

@@ -10,9 +10,10 @@ import { keys, useHouseholdWords } from '@/lib/queries';
 
 /**
  * The household's own words, which the spelling check on lists accepts as
- * they are. Words also land here when someone taps "Keep" on a suggestion.
+ * they are. Words also land here when anyone taps "Keep" on a suggestion.
+ * Only the owner adds or removes them here; everyone else sees them.
  */
-export function WordsCard() {
+export function WordsCard({ canChange }: { canChange: boolean }) {
   const words = useHouseholdWords();
   const qc = useQueryClient();
   const [text, setText] = useState('');
@@ -44,24 +45,35 @@ export function WordsCard() {
       </ThemedText>
       {words.data && words.data.length > 0 ? (
         <View style={styles.chips}>
-          {words.data.map((w) => (
-            <Chip
-              key={w}
-              role="button"
-              selected={false}
-              label={`${w} ✕`}
-              accessibilityLabel={`Remove ${w}`}
-              onPress={() => change(() => api.removeWord(w))}
-            />
-          ))}
+          {words.data.map((w) =>
+            canChange ? (
+              <Chip
+                key={w}
+                role="button"
+                selected={false}
+                label={`${w} ✕`}
+                accessibilityLabel={`Remove ${w}`}
+                onPress={() => change(() => api.removeWord(w))}
+              />
+            ) : (
+              <Chip key={w} role="text" selected={false} label={w} />
+            ),
+          )}
         </View>
       ) : null}
-      <View style={styles.row}>
-        <View style={styles.field}>
-          <TextField placeholder="e.g. pomelo, kombucha" value={text} onChangeText={setText} onSubmitEditing={add} />
+      {canChange ? (
+        <View style={styles.row}>
+          <View style={styles.field}>
+            <TextField placeholder="e.g. pomelo, kombucha" value={text} onChangeText={setText} onSubmitEditing={add} />
+          </View>
+          <Button title="Add" kind="secondary" onPress={add} disabled={!text.trim()} />
         </View>
-        <Button title="Add" kind="secondary" onPress={add} disabled={!text.trim()} />
-      </View>
+      ) : (
+        <ThemedText type="small" themeColor="textSecondary">
+          When the spelling check questions a word on a list, tap Keep and it lands here. The household owner can remove
+          words.
+        </ThemedText>
+      )}
       <ErrorText error={error} />
     </Card>
   );

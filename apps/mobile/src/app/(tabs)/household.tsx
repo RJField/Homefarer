@@ -50,12 +50,12 @@ function HouseholdDetail() {
     <Screen>
       <ErrorText error={me.error} />
       {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
-      {household && household.role !== 'child' ? <Invite household={household} /> : null}
+      {household && household.role === 'owner' ? <Invite household={household} /> : null}
       {household ? <MealTimesCard household={household} /> : null}
       {household ? <MealChoresSettingCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} /> : null}
-      {household ? <StaplesCard /> : null}
-      {household ? <WordsCard /> : null}
+      {household ? <StaplesCard canChange={household.role === 'owner'} /> : null}
+      {household ? <WordsCard canChange={household.role === 'owner'} /> : null}
       {/* Below here is about you and this device, not the household. */}
       <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
         You
@@ -101,7 +101,7 @@ function CreateHousehold() {
 
 function Members({ household, selfId }: { household: Household; selfId: string }) {
   const qc = useQueryClient();
-  const canManage = household.role !== 'child';
+  // The owner runs the household: people, pets and settings. Everyone else sees them.
   const isOwner = household.role === 'owner';
   const [error, setError] = useState<unknown>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -193,11 +193,11 @@ function Members({ household, selfId }: { household: Household; selfId: string }
             avatar={p.avatar}
             kind="dog"
             seed={p.id}
-            editLabel={canManage ? `Change how ${p.name} looks` : undefined}
-            onEdit={canManage ? () => router.push({ pathname: '/avatar', params: { pet: p.id } }) : undefined}
+            editLabel={isOwner ? `Change how ${p.name} looks` : undefined}
+            onEdit={isOwner ? () => router.push({ pathname: '/avatar', params: { pet: p.id } }) : undefined}
           />
           <ThemedText style={styles.flex}>{p.name}</ThemedText>
-          {canManage ? (
+          {isOwner ? (
             <ThemedText
               type="small"
               themeColor="textSecondary"
@@ -251,7 +251,7 @@ function MemberAvatar({
 type MemberKind = 'adult' | 'child' | 'pet';
 
 const KIND_HINT: Record<MemberKind, string> = {
-  adult: 'Adults can invite others and manage shared lists. Only the owner can remove people.',
+  adult: 'Adults can manage shared lists and chores. Only you, the owner, invite people, remove them and change household settings.',
   child: 'Children can see shared lists and add to them, but not delete them.',
   pet: "Pets don't get an account or an invite. They're just part of the family.",
 };

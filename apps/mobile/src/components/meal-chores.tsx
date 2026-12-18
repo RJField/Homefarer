@@ -101,11 +101,11 @@ function SlotPicker({ label, slot, household, myId }: { label: string; slot: Mea
   );
 }
 
-/** Household setting: whether meals need a cook, and someone to clean up after. Adults change it. */
+/** Household setting: whether meals need a cook, and someone to clean up after. The owner changes it. */
 export function MealChoresSettingCard({ household }: { household: Household }) {
   const qc = useQueryClient();
   const [error, setError] = useState<unknown>(null);
-  const canChange = household.role !== 'child';
+  const canChange = household.role === 'owner';
   const settings = household.mealChores ?? DEFAULT_MEAL_CHORES;
 
   async function save(next: MealChoreSettings) {
@@ -143,7 +143,7 @@ export function MealChoresSettingCard({ household }: { household: Household }) {
         </View>
       ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          An adult in the household can change this.
+          The household owner can change this.
         </ThemedText>
       )}
       <ErrorText error={error} />

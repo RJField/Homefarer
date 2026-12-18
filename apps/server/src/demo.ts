@@ -86,8 +86,8 @@ async function main() {
     dogShape: "doberman",
     colors: { base: "#26211F", hair: "#B5652A", top: "#E2524A", bottom: "#2E3A59" },
   });
-  const pepper = await call<{ id: string }>("sam", "POST", "/api/pets", { householdId, name: "Pepper" });
-  await call("sam", "PUT", `/api/pets/${pepper.id}/avatar`, {
+  const pepper = await call<{ id: string }>("robin", "POST", "/api/pets", { householdId, name: "Pepper" });
+  await call("robin", "PUT", `/api/pets/${pepper.id}/avatar`, {
     kind: "cat",
     colors: { base: "#E9A15B", hair: "#FFFFFF", top: "#6DAA6B", bottom: "#2E3A59" },
   });

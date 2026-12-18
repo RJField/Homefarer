@@ -260,6 +260,13 @@
       "when": 1797558417045,
       "tag": "0036_meal_chores_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797575413796,
+      "tag": "0037_owner_settings_rls",
+      "breakpoints": true
     }
   ]
 }
