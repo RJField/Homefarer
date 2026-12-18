@@ -43,3 +43,24 @@ How it could work:
 - The same checks as today apply per group. With `AI_PROVIDER=anthropic`, a non-Claude model name is ignored with a warning and the group falls back. With `AI_PROVIDER=openai-compatible`, each group can name a different local model, such as a small one for "Food for thought" and a larger one for recipe import.
 - The server log and the "why the AI didn't answer" messages name the group and the model that was used.
 - Later, a group could also use its own provider (for example recipes on Claude, light tasks on a local model), but one provider for all groups is enough to start.
+
+## Smart home
+
+### Home controls through Home Assistant
+
+Optional controls for lights, scenes and other devices, without Google Home, Apple Home or any vendor cloud. Many privacy-minded households already run [Home Assistant](https://www.home-assistant.io/) on their own network, and it already talks to most devices locally, so Homefarer can connect to it instead of to each manufacturer.
+
+How it could work:
+
+- The household owner turns it on in Household settings by entering the Home Assistant address (such as `http://homeassistant.local:8123`) and a long-lived access token made in Home Assistant for Homefarer.
+- The Homefarer server talks to Home Assistant's local REST and WebSocket APIs. Nothing goes through a vendor cloud, and the token is stored on the server only, never sent to the apps.
+- Lights, scenes and chosen devices show in the Living room: switch on and off, dim, and run a scene. The owner picks which entities are shown, so nothing appears by surprise.
+- Later the controls could follow the rooms, such as the kitchen lights in the Kitchen.
+- When it isn't set up, the panel is hidden and nothing changes for anyone.
+
+Alternatives for later, for households without Home Assistant:
+
+- Direct local APIs for a few common brands, such as Philips Hue, Shelly, LIFX and TP-Link Kasa.
+- A built-in Matter controller, so devices can be paired with Homefarer itself.
+
+Not planned for now.
