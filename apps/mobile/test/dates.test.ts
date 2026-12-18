@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, toDay, weekDays, weekStart } from '../src/lib/dates';
+import { addDays, chatTime, clockOf, toDay, weekDays, weekStart } from '../src/lib/dates';
 
 // The meal plan, chores and calendar all page by these days, so an off-by-one
 // around a month end or a clock change would show the wrong week.
@@ -32,5 +32,16 @@ describe('calendar days', () => {
   it('names the local day, not the UTC one', () => {
     process.env.TZ = 'America/Los_Angeles';
     expect(toDay(new Date('2026-12-18T07:30:00Z'))).toBe('2026-12-17');
+  });
+});
+
+// The Chats list says when each chat last moved, briefly, like a messenger.
+describe('chat times', () => {
+  const now = new Date(2026, 11, 18, 20, 0);
+  it('gives the time today, then Yesterday, the weekday this week, and the date before that', () => {
+    expect(chatTime(new Date(2026, 11, 18, 9, 5).toISOString(), now)).toBe(clockOf(new Date(2026, 11, 18, 9, 5)));
+    expect(chatTime(new Date(2026, 11, 17, 23, 59).toISOString(), now)).toBe('Yesterday');
+    expect(chatTime(new Date(2026, 11, 13, 12, 0).toISOString(), now)).toBe(new Date(2026, 11, 13).toLocaleDateString(undefined, { weekday: 'short' }));
+    expect(chatTime(new Date(2026, 11, 11, 12, 0).toISOString(), now)).toBe(new Date(2026, 11, 11).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
   });
 });

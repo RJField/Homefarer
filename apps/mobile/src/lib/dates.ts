@@ -75,3 +75,19 @@ export function dateOf(iso: string): string {
 export function chatTitle(c: { kind: string; title: string; createdAt: string }): string {
   return c.kind === 'trip' ? `${c.title} · ${dateOf(c.createdAt)}` : c.title;
 }
+
+/** "18:42" for a moment today, "Yesterday", "Tue" within the last week, else "17 Dec": when a chat last moved. */
+export function chatTime(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const day = toDay(at);
+  const todayIs = toDay(now);
+  if (day === todayIs) return clockOf(at);
+  if (day === addDays(todayIs, -1)) return 'Yesterday';
+  if (day > addDays(todayIs, -7)) return at.toLocaleDateString(undefined, { weekday: 'short' });
+  return at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/** "18:42": the time of day, in the phone's own style. */
+export function clockOf(at: Date | string): string {
+  return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}

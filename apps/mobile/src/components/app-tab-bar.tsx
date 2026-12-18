@@ -35,6 +35,11 @@ const DOCK: Dock[] = [
 /** Screens for people outside the app, or not signed in yet: no menu there. */
 export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/welcome', '/s'];
 
+/** An open chat runs full screen, its message box at the bottom where the menu would be, like any messenger. */
+export function inChat(path: string): boolean {
+  return /^\/chats\/(?!new$|archived$)[^/]+$/.test(path);
+}
+
 /**
  * The dock: the way between Home and the rooms. A glass capsule floating over the bottom of every screen, not only the
  * rooms' own, so it stays in place when a list, recipe or chat is open. Pages scroll on under it (see useDockSpace).
@@ -55,7 +60,7 @@ export function AppTabBar() {
 
   useEffect(() => rememberTab(path), [path]);
 
-  if (keyboard || under(path, ...WITHOUT_TAB_BAR)) return null;
+  if (keyboard || under(path, ...WITHOUT_TAB_BAR) || inChat(path)) return null;
 
   // Beside the icon on wide screens, under it on phones. On wide screens the bar only takes the width it needs.
   const wide = width >= 768;
