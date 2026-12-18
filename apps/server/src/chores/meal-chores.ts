@@ -77,12 +77,17 @@ async function syncMeals(db: Db, householdId: string, meals: Meal[], settings: M
       const had = existing.find((c) => c.mealId === meal.id && c.mealRole === role);
       const fields = { title: mealChoreTitle(role, meal.slot, meal.title), startDay: meal.day, time: mealChoreTime(role, meal.slot) };
       if (wanted && !had) {
+        // Whoever planned the meal cooks it, unless they hand it on. Cleaning up starts with nobody.
+        const cook = role === "cook" && (await inHousehold(db, householdId, meal.ownerId)) ? meal.ownerId : null;
         const [row] = await db
           .insert(chore)
-          .values({ householdId, ...fields, repeat: null, mealId: meal.id, mealRole: role })
+          .values({ householdId, ...fields, repeat: null, mealId: meal.id, mealRole: role, assigneeId: cook })
           .onConflictDoNothing()
           .returning();
-        if (row) changed = true;
+        if (row) {
+          changed = true;
+          if (row.assigneeId) choreChanged(row);
+        }
       } else if (wanted && had && (had.title !== fields.title || had.startDay !== fields.startDay || had.time !== fields.time)) {
         const [row] = await db.update(chore).set(fields).where(eq(chore.id, had.id)).returning();
         choreChanged(row!, { before: had });
@@ -94,6 +99,14 @@ async function syncMeals(db: Db, householdId: string, meals: Meal[], settings: M
     }
   }
   return changed;
+}
+
+async function inHousehold(db: Db, householdId: string, userId: string): Promise<boolean> {
+  const [m] = await db
+    .select({ userId: member.userId })
+    .from(member)
+    .where(and(eq(member.organizationId, householdId), eq(member.userId, userId)));
+  return Boolean(m);
 }
 
 async function removeChores(db: Db, rows: Chore[]) {
