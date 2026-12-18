@@ -235,7 +235,7 @@ export const checkins = new Hono<AppEnv>()
       const extracted = extractWithRules(body);
       const kept = await leaveOffListed(db, list.id, extracted.items);
       listed = kept.listed;
-      reply = { say: "", add: kept.add, change: [], remove: [], nothingNeeded: extracted.nothingNeeded };
+      reply = { say: "", add: kept.add, change: [], remove: [], nothingNeeded: extracted.nothingNeeded, recipes: [] };
     }
 
     const people = await members(db, row.householdId);
