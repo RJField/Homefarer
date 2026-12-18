@@ -8,7 +8,7 @@
 // The file keeps its old name so browsers that already have it for
 // notifications pick up this version as an update.
 
-const SHELL = 'homefarer-shell-v1';
+const SHELL = 'homefarer-shell-v2';
 const CODE = 'homefarer-code-v1';
 const KEEP = [SHELL, CODE];
 
@@ -141,7 +141,8 @@ async function networkFirst(request) {
   try {
     return await fetch(request);
   } catch (e) {
-    const cached = await caches.match(request, { cacheName: SHELL });
+    // Pages link the icons with a version (`?v=2`) so phones fetch them again after a change; offline, any copy will do.
+    const cached = await caches.match(request, { cacheName: SHELL, ignoreSearch: true });
     if (cached) return cached;
     throw e;
   }
@@ -168,8 +169,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title || 'Homefarer', {
       body: data.body || '',
       tag: data.tag,
-      icon: '/icon-192.png',
-      badge: '/badge-96.png',
+      icon: '/icon-192.png?v=2',
+      badge: '/badge-96.png?v=2',
       data: { url: typeof data.url === 'string' ? data.url : '/' },
     }),
   );
