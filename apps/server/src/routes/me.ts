@@ -1,8 +1,8 @@
-import { ALL_MEAL_TIMES, avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, avatarSchema, DEFAULT_PLAN_CYCLE, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentAi } from "../ai/current";
-import { aiEnabledFor, aiRecipesFor, mealTimesFor } from "../ai/household";
+import { aiEnabledFor, aiRecipesFor, mealTimesFor, planCyclesFor } from "../ai/household";
 import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
@@ -35,7 +35,7 @@ export const me = new Hono<AppEnv>()
     const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
     if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable });
 
-    const [households, members, pets, mealTimes, aiRecipes] = await Promise.all([
+    const [households, members, pets, mealTimes, aiRecipes, planCycles] = await Promise.all([
       db
         .select({ id: organization.id, name: organization.name })
         .from(organization)
@@ -57,6 +57,7 @@ export const me = new Hono<AppEnv>()
         .orderBy(householdPet.createdAt),
       mealTimesFor(db, householdIds),
       aiRecipesFor(db, householdIds),
+      planCyclesFor(db, householdIds),
     ]);
 
     return c.json({
@@ -73,6 +74,8 @@ export const me = new Hono<AppEnv>()
         mealTimes: mealTimes.get(h.id) ?? ALL_MEAL_TIMES,
         // Whether planned meals need a cook, and someone to clean up after.
         mealChores: await mealChoresFor(db, h.id),
+        // How often, and from which day, planning starts over.
+        planCycle: planCycles.get(h.id) ?? DEFAULT_PLAN_CYCLE,
         members: members
           .filter((m) => m.householdId === h.id)
           .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role: asRole(role), avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),

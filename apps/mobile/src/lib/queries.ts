@@ -1,4 +1,4 @@
-import { ALL_MEAL_TIMES, type MealTimes, type Unit } from '@homefarer/shared';
+import { ALL_MEAL_TIMES, cycleStart, DEFAULT_PLAN_CYCLE, type MealTimes, type PlanCycle, type Unit } from '@homefarer/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import {
@@ -16,6 +16,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { api, type ListItem, type ShoppingList, type ShoppingListSummary, type Sharing } from './api';
+import { today } from './dates';
 
 /**
  * Data layer. Lists are cached on the device, so they open without a
@@ -88,6 +89,33 @@ export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export function useMealTimes(): MealTimes {
   const me = useMe();
   return me.data?.households[0]?.mealTimes ?? ALL_MEAL_TIMES;
+}
+
+/** How often, and from which day, the household's planning starts over. Every Monday until the owner changes it. */
+export function usePlanCycle(): PlanCycle {
+  const me = useMe();
+  return me.data?.households[0]?.planCycle ?? DEFAULT_PLAN_CYCLE;
+}
+
+/** The first day of the planning cycle today is in: the week the check-in is for. */
+export function useCycleStart(): string {
+  return cycleStart(usePlanCycle(), today());
+}
+
+/** Groceries still on lists for meals planned before today, grouped by meal. With `listId`, only that list. */
+export const usePastMeals = (listId?: string) =>
+  useQuery({ queryKey: ['pastMeals', listId ?? 'all', today()], queryFn: () => api.pastMeals(today(), listId) });
+
+export function useClearPastMeals(listId?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.clearPastMeals(today(), listId),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.lists }),
+        qc.invalidateQueries({ queryKey: ['pastMeals'] }),
+      ]),
+  });
 }
 export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn: api.words, staleTime: 5 * 60_000 });
 /** The household's staples and other ingredient categories. Kept on the device, so recipes know them offline. */

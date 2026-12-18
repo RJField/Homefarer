@@ -288,6 +288,20 @@
       "when": 1797581877715,
       "tag": "0040_chore_assignments_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797586821101,
+      "tag": "0041_plan_cycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797586828027,
+      "tag": "0042_plan_cycle_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
+import { ClearPastMeals } from '@/components/clear-past-meals';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
@@ -67,6 +68,9 @@ function ListDetail() {
           open.map((item) => <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />)
         )}
       </Card>
+
+      {/* Shows only when meals from before today still have groceries here. */}
+      <ClearPastMeals listId={id} />
 
       {done.length > 0 ? (
         <>

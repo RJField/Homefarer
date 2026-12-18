@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 
 import { MealChoresSettingCard } from '@/components/meal-chores';
 import { MealTimesCard } from '@/components/meal-times-card';
+import { PlanCycleCard } from '@/components/plan-cycle-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Loading, Screen } from '@/components/ui';
 import { useMe } from '@/lib/queries';
@@ -17,7 +18,7 @@ export default function MealSettingsScreen() {
 
 /**
  * The Kitchen's settings tab: how the household plans its meals, all in one place.
- * Which meals and days it plans, and whether cooking and cleaning up are chores.
+ * Which meals and days it plans, when planning starts over, and whether cooking and cleaning up are chores.
  * The owner changes them; everyone sees them.
  */
 function MealSettings() {
@@ -34,6 +35,7 @@ function MealSettings() {
       {household ? (
         <>
           <MealTimesCard household={household} />
+          <PlanCycleCard household={household} />
           <MealChoresSettingCard household={household} />
         </>
       ) : (

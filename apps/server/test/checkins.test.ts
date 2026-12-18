@@ -38,7 +38,9 @@ describe("weekly check-in", () => {
     expect(a.messages[0]!.body).toMatch(/What do we need this week\?.*alice, bob and kid/);
     expect((await outsider.request("/api/checkins/current?week=2027-01-04")).status).toBe(404);
     expect((await outsider.request(`/api/checkins/${a.id}/messages`, { method: "POST", body: { body: "milk" } })).status).toBe(404);
-    expect((await alice.request("/api/checkins/current?week=2027-01-05")).status).toBe(400);
+    // Any day reads as the cycle it's in: a Tuesday is that week's check-in.
+    expect((await json<View>(alice.request("/api/checkins/current?week=2027-01-05"))).id).toBe(a.id);
+    expect((await alice.request("/api/checkins/current?week=soon")).status).toBe(400);
   });
 
   it("puts what people mention on the list and tracks who has answered", async () => {

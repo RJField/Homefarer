@@ -14,6 +14,7 @@ import { notify } from "../live";
 import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
+import { clearPastMeals, pastMeals } from "../lists/past-meals";
 import { tripItemTicked } from "./trips";
 
 const ITEM_TYPE = "shopping_list";
@@ -25,6 +26,8 @@ const assistantSchema = z.object({
   /** The conversation so far, kept by the app; only this person's own words and the replies. */
   history: z.array(z.object({ from: z.enum(["person", "homefarer"]), text: z.string().max(1000) })).max(20).default([]),
 });
+
+const pastMealsQuery = z.object({ today: z.iso.date(), listId: z.uuid().optional() });
 
 /** How many open items a list's card names on the Lists tab. */
 const LIST_PREVIEW = 3;
@@ -190,6 +193,26 @@ export const lists = new Hono<AppEnv>()
     const [row] = await db.insert(shoppingList).values({ ...input, ownerId: viewer.userId }).returning();
     await announce(db, row!);
     return c.json(row, 201);
+  })
+
+  /**
+   * Groceries still on the lists for meals planned before `today` (the
+   * person's own date), grouped by meal, so the app can show what clearing
+   * them would take off. `list` narrows it to one list.
+   */
+  .get("/past-meals", async (c) => {
+    const { db, viewer } = c.var;
+    const query = pastMealsQuery.safeParse({ today: c.req.query("today"), listId: c.req.query("list") });
+    if (!query.success) return c.json({ error: "Give today as a date" }, 400);
+    return c.json(await pastMeals(db, viewer, query.data.today, query.data.listId));
+  })
+
+  /** Takes those groceries off: lines only past meals needed go, shared lines go down by what they added. */
+  .post("/past-meals/clear", async (c) => {
+    const { db, viewer } = c.var;
+    const input = await parse(pastMealsQuery, c.req.raw);
+    if (input instanceof z.ZodError) return c.json({ error: "Give today as a date" }, 400);
+    return c.json(await clearPastMeals(db, viewer, input.today, input.listId));
   })
 
   .get("/:id", async (c) => {

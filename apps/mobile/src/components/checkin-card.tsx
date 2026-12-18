@@ -5,8 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { today, weekStart } from '@/lib/dates';
-import { useMe, usePeekCheckin } from '@/lib/queries';
+import { useCycleStart, useMe, usePeekCheckin } from '@/lib/queries';
 
 /**
  * The weekly check-in, where everyone says what they need. Pinned at the top
@@ -15,7 +14,7 @@ import { useMe, usePeekCheckin } from '@/lib/queries';
 export function CheckinCard() {
   const theme = useTheme();
   const me = useMe();
-  const checkin = usePeekCheckin(weekStart(today()));
+  const checkin = usePeekCheckin(useCycleStart());
   const c = checkin.data;
   const answered = c?.members.filter((m) => m.answered).length ?? 0;
   const iAnswered = c?.members.some((m) => m.userId === me.data?.user.id && m.answered);

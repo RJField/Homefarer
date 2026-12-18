@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_PLAN_CYCLE } from "@homefarer/shared";
 
 import { setAi } from "../src/ai/current";
 import { clearNuggetCache } from "../src/diet-nuggets";
@@ -36,7 +37,8 @@ describe("which meals a household plans", () => {
     // Out of order and with repeats, it's tidied.
     const res = await put(owner, { mealTimes: { days: [5, 4, 3, 2, 1, 1], slots: ["dinner"] } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ aiEnabled: true, aiRecipes: true, mealTimes: workdayDinners, mealChores: { cook: true, cleanUp: false } });
+    expect(await res.json()).toEqual({ aiEnabled: true, aiRecipes: true, mealTimes: workdayDinners, mealChores: { cook: true, cleanUp: false }, planCycle: DEFAULT_PLAN_CYCLE,
+    });
 
     // Everyone in the household sees it; other households keep everything.
     expect((await me(kid)).households[0]!.mealTimes).toEqual(workdayDinners);

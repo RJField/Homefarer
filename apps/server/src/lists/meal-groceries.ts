@@ -7,6 +7,7 @@ import type { Db } from "../db";
 import { listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
 import { notify } from "../live";
 import { addIngredientsToList, recomputeItems } from "./add-ingredients";
+import { currentCycleList } from "./plan-cycle";
 
 type Viewer = AppEnv["Variables"]["viewer"];
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -14,7 +15,8 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
  * The grocery list a planned meal's ingredients go on. A meal shared with the
- * household goes on the household's grocery list (the oldest one, so it's the
+ * household goes on the household's grocery list (this planning cycle's when
+ * the household starts a new one each cycle, else the oldest one, so it's the
  * same list every time); a meal someone keeps to themselves goes on their own
  * list, so its ingredients don't show to the rest of the family. If there's no
  * such list yet, one is made.
@@ -29,7 +31,9 @@ async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
   const fits = shared
     ? lists.filter((l) => l.householdId === entry.householdId && l.visibility === "household" && l.kind !== "store")
     : lists.filter((l) => l.ownerId === viewer.userId && l.visibility === "private" && l.kind !== "store");
-  const best = fits.find((l) => l.kind === (shared ? "household" : "personal")) ?? fits[0];
+  // A household that starts a new list each planning cycle uses this cycle's.
+  const current = shared ? await currentCycleList(db, entry.householdId!) : null;
+  const best = fits.find((l) => l.id === current) ?? fits.find((l) => l.kind === (shared ? "household" : "personal")) ?? fits[0];
   if (best) return (await loadAccess(db, viewer, "shopping_list", best)).edit ? best : null;
   const [made] = await db
     .insert(shoppingList)

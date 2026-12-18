@@ -2,7 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, ChoreRepeat, DietaryNeeds, MealChoreRole, MealChoreSettings, MealTimes, Unit } from "@homefarer/shared";
+import type { Avatar, ChoreRepeat, DietaryNeeds, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, Unit } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -183,7 +183,7 @@ export const checkin = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
-    /** Monday of the week. */
+    /** First day of the planning cycle: a Monday unless the household changed when cycles start. */
     weekStart: date("week_start", { mode: "string" }).notNull(),
     listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
     /** Who last answered "are the staples stocked?" this week, and when. */
@@ -192,6 +192,25 @@ export const checkin = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("checkin_household_week_idx").on(t.householdId, t.weekStart)],
+);
+
+/**
+ * A planning cycle the household's grocery lists were reset for. The first
+ * person to open the app in a new cycle resets them, once: this row is how
+ * everyone after them knows it's done.
+ */
+export const planCycleReset = pgTable(
+  "plan_cycle_reset",
+  {
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** First day of the cycle. */
+    cycleStart: date("cycle_start", { mode: "string" }).notNull(),
+    /** The list the cycle's check-in uses, when the reset made or picked one. */
+    listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    resetBy: text("reset_by").references(() => user.id, { onDelete: "set null" }),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.cycleStart] })],
 );
 
 export const checkinMessage = pgTable(
@@ -543,6 +562,8 @@ export const householdSetting = pgTable("household_setting", {
   mealTimes: jsonb("meal_times").$type<MealTimes>(),
   /** Whether planned meals need a cook, and someone to clean up after. Null is the default. */
   mealChores: jsonb("meal_chores").$type<MealChoreSettings>(),
+  /** How often, and from which day, planning starts over. Null is every Monday, one list. */
+  planCycle: jsonb("plan_cycle").$type<PlanCycle>(),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

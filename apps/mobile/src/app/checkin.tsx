@@ -9,8 +9,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type Checkin as CheckinData, type CheckinMessage } from '@/lib/api';
-import { today, weekStart } from '@/lib/dates';
-import { keys, useCheckin, useIsOnline, useMe } from '@/lib/queries';
+import { keys, useCheckin, useCycleStart, useIsOnline, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function CheckinScreen() {
@@ -22,7 +21,7 @@ export default function CheckinScreen() {
 }
 
 function Checkin() {
-  const week = weekStart(today());
+  const week = useCycleStart();
   const me = useMe();
   const checkin = useCheckin(week);
   const qc = useQueryClient();

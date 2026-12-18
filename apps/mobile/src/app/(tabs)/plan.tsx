@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ClearPastMeals } from '@/components/clear-past-meals';
 import { DietNuggetsCard } from '@/components/diet-nuggets-card';
 import { ConflictNotes } from '@/components/dietary';
 import { mealChoresLabel } from '@/components/meal-chores';
@@ -47,6 +48,8 @@ function Plan() {
 
       {/* Notes on the coming week's food, beside the plan they're about. Only from today on, so this week only. */}
       {start === weekStart(now) ? <DietNuggetsCard household={household} wide={false} /> : null}
+      {/* Groceries still on the list for meals already gone: shows only when there are some. */}
+      {start <= weekStart(now) ? <ClearPastMeals /> : null}
       {fewer ? (
         <ThemedText type="small" themeColor="textSecondary">
           Planning {mealTimesLabel(times).toLowerCase()}. Change it in{' '}

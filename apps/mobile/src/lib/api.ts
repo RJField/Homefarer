@@ -5,6 +5,9 @@ import type {
   MealChoreSettings,
   UpdateChore,
   MealTimes,
+  PastMeal,
+  PlanCycle,
+  ClearedPastMeals,
   CreateListItem,
   CreateChat,
   CreateMeal,
@@ -54,6 +57,7 @@ import type {
 import { Platform } from 'react-native';
 
 import { sessionCookie } from './auth';
+import { fromDay } from './dates';
 import type { ImportedDraft } from './draft';
 import { serverUrl } from './server';
 
@@ -91,6 +95,7 @@ export type {
   MealVote,
   NotificationSettings,
   OwnEvent,
+  PastMeal,
   PersonConflict,
   PublicShare,
   PushDevice,
@@ -104,6 +109,11 @@ export type {
   ShoppingTrip,
   TripRequest,
 } from '@homefarer/shared';
+
+/** When the day began on this device, as an instant. */
+function since(day: string): string {
+  return fromDay(day).toISOString();
+}
 
 export class ApiError extends Error {
   constructor(
@@ -164,6 +174,8 @@ export const api = {
   /** Whether the Home assistant may look through recipes. */
   setHouseholdAiRecipes: (householdId: string, aiRecipes: boolean) =>
     request<{ aiRecipes: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiRecipes } }),
+  setPlanCycle: (householdId: string, planCycle: PlanCycle) =>
+    request<{ planCycle: PlanCycle }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { planCycle } }),
   setMealTimes: (householdId: string, mealTimes: MealTimes) =>
     request<{ mealTimes: MealTimes }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealTimes } }),
   addPet: (householdId: string, name: string) =>
@@ -185,6 +197,11 @@ export const api = {
   createList: (body: Partial<CreateShoppingList> & { name: string }) =>
     request<ShoppingListSummary>('/api/lists', { method: 'POST', body }),
   deleteList: (id: string) => request<void>(`/api/lists/${id}`, { method: 'DELETE' }),
+  /** Groceries still on lists for meals planned before today, by meal; with `listId`, only that list. */
+  pastMeals: (today: string, listId?: string) =>
+    request<PastMeal[]>(`/api/lists/past-meals?today=${today}${listId ? `&list=${listId}` : ''}`),
+  clearPastMeals: (today: string, listId?: string) =>
+    request<ClearedPastMeals>('/api/lists/past-meals/clear', { method: 'POST', body: { today, listId } }),
   setSharing: (id: string, body: Sharing) => request<ShoppingListSummary>(`/api/lists/${id}/sharing`, { method: 'PUT', body }),
   addItem: (listId: string, body: Partial<CreateListItem> & { text: string }) =>
     request<ListItem>(`/api/lists/${listId}/items`, { method: 'POST', body }),
@@ -262,9 +279,14 @@ export const api = {
   enableCalendar: (timeZone: string, today: string) =>
     request<{ connected: boolean; meals?: number }>('/api/calendar/enable', { method: 'POST', body: { timeZone, today } }),
   disableCalendar: () => request<{ connected: boolean }>('/api/calendar/disable', { method: 'POST' }),
-  checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}`),
-  /** This week's check-in if it has started, without starting it. */
-  peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),
+  /**
+   * The planning cycle's check-in, started on first open. `week` is the cycle's first day; `since` tells the server
+   * when that day began here, so the first person in a new cycle clears what was ticked off before it.
+   */
+  checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}&since=${encodeURIComponent(since(week))}`),
+  /** This cycle's check-in if it has started, without starting it. Opening the app in a new cycle still resets the lists. */
+  peekCheckin: (week: string) =>
+    request<Checkin | null>(`/api/checkins/current?week=${week}&since=${encodeURIComponent(since(week))}&create=0`),
   /** Answers "are this week's staples stocked?": keys of the ones running low, or none. */
   checkStaples: (id: string, low: string[]) => request<Checkin>(`/api/checkins/${id}/staples`, { method: 'POST', body: { low } }),
   sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
