@@ -35,13 +35,14 @@ describe("ingredient stencil", () => {
     expect(motifFor("baby spinach")).toBe("leaf");
     expect(motifFor("zest of 1 lemon")).toBe("lemon");
     expect(motifFor("salmon fillets")).toBe("fish");
-    expect(motifFor("olive oil")).toBe("spice");
-    expect(motifFor("water")).toBeNull();
+    expect(motifFor("olive oil")).toBe("oil");
+    expect(motifFor("water")).toBe("water");
+    expect(motifFor("xanthan gum")).toBeNull();
   });
 
   it("keeps each motif once, in recipe order, with a fallback for recipes it can't read", () => {
-    expect(recipeMotifs(["spaghetti", "garlic", "linguine", "olive oil", "parmesan"])).toEqual(["pasta", "garlic", "spice", "cheese"]);
-    expect(recipeMotifs(["water", "ice"])).toEqual(["leaf", "citrus"]);
+    expect(recipeMotifs(["spaghetti", "garlic", "linguine", "olive oil", "parmesan"])).toEqual(["pasta", "garlic", "oil", "cheese"]);
+    expect(recipeMotifs(["xanthan gum", "agar"])).toEqual(["leaf", "citrus"]);
     expect(recipeMotifs(["eggs"])).toEqual(["egg", "leaf"]);
   });
 
