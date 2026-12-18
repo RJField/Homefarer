@@ -2,7 +2,6 @@ import { dietGroup, type DietaryNeeds } from '@homefarer/shared';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
 import type { PersonConflict } from '@/lib/api';
 import { useMe } from '@/lib/queries';
 

@@ -162,12 +162,12 @@ function Stepper({ value, onChange }: { value: number; onChange: (n: number) => 
 function Ingredients({
   recipe, factor, have, staples, onToggle,
 }: { recipe: Recipe; factor: number; have: number[]; staples: number[]; onToggle: (i: number) => void }) {
-  let group: string | null = null;
   return (
     <View>
       {recipe.ingredients.map((ing, i) => {
-        const heading = ing.group && ing.group !== group ? ing.group : null;
-        group = ing.group;
+        // A group's heading goes above its first ingredient.
+        const previous = i > 0 ? recipe.ingredients[i - 1]!.group : null;
+        const heading = ing.group && ing.group !== previous ? ing.group : null;
         const scaled = ing.quantity === null ? null : Math.round(ing.quantity * factor * 100) / 100;
         const struck = have.includes(i);
         return (

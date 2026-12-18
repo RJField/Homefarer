@@ -5,11 +5,10 @@
 
 import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react';
 
-import { roomPalette, Themes, type Palette, type Room } from '@/constants/theme';
+import { roomPalette, Themes, type Palette, type Room, type RoomId } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useAppearance } from '@/lib/appearance';
 import { roomFor, roomTabAt, type RoomTab } from '@/lib/rooms';
-import type { RoomId } from '@/constants/theme';
 
 /** Light or dark, after the person's choice in Appearance: their device's setting unless they picked one. */
 export function useScheme(): 'light' | 'dark' {

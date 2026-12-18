@@ -53,6 +53,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - name: Lint the app
+        run: pnpm --filter @homefarer/mobile lint
       # Parallel branches renumber migrations when they merge. A slip there
       # makes existing databases skip a change silently, so check the order,
       # and on a pull request check that no migration already on main changed.

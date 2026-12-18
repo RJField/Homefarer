@@ -234,6 +234,7 @@ Tests:
 
 ```bash
 pnpm typecheck
+pnpm lint                                                                         # the app's ESLint rules
 TEST_DATABASE_URL=postgres://user:pass@localhost:5432/homefarer_test pnpm test   # this database is wiped
 ```
 
