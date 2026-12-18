@@ -19,7 +19,7 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * list, so its ingredients don't show to the rest of the family. If there's no
  * such list yet, one is made.
  */
-async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
+export async function groceryListFor(db: Db, viewer: Viewer, entry: Pick<Entry, "householdId" | "visibility">) {
   const shared = entry.householdId !== null && entry.visibility !== "private";
   const lists = await db
     .select()

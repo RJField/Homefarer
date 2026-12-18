@@ -50,7 +50,7 @@ function AddMeal() {
   const slots = MEAL_SLOTS.filter((s) => times.slots.includes(s) || s === slot);
   const thisWeek = weekStart(day) <= today();
   const meal: CreateMeal = picked
-    ? { day, slot, recipeId: picked.id, servings, shared: true }
+    ? { day, slot, recipeId: picked.id, servings, shared: true, fromPantry: true }
     : { day, slot, title: name.trim(), servings, shared: true };
   const ready = Boolean(picked || name.trim());
 
@@ -144,7 +144,7 @@ function AddMeal() {
       ) : null}
       {household ? (
         <ThemedText type="small" themeColor="textSecondary">
-          Adding puts it on {household.name}&apos;s plan{picked ? ' and its ingredients on the grocery list' : ''}. Suggesting lets everyone vote first.
+          Adding puts it on {household.name}&apos;s plan{picked ? ' and its ingredients on the grocery list, minus what the pantry has' : ''}. Suggesting lets everyone vote first.
         </ThemedText>
       ) : null}
       <ErrorText error={add.error ?? suggest.error} />

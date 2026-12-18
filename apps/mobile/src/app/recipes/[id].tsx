@@ -1,4 +1,4 @@
-import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, type MealSlot, type Visibility } from '@homefarer/shared';
+import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, pantryFit, plansDay, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
@@ -16,7 +16,7 @@ import { api, type Recipe } from '@/lib/api';
 import { downloadCookbook } from '@/lib/cookbook';
 import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
-import { keys, useIsOnline, useMe, useMealTimes, useRecipe } from '@/lib/queries';
+import { keys, useIsOnline, useMe, useMealTimes, usePantry, useRecipe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function RecipeScreen() {
@@ -32,7 +32,9 @@ function RecipeDetail() {
   const recipe = useRecipe(id);
   const me = useMe();
   const [servings, setServings] = useState<number | null>(null);
-  const [have, setHave] = useState<number[]>([]);
+  // Null until the person taps an ingredient: until then, what the pantry has enough of.
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const pantry = usePantry(Boolean(me.data?.households.length));
 
   if (recipe.isPending) return <Loading />;
   if (!recipe.data) {
@@ -48,6 +50,12 @@ function RecipeDetail() {
   const isOwner = r.ownerId === me.data?.user.id;
   const household = me.data?.households.find((h) => h.id === r.householdId) ?? me.data?.households[0];
   const canManage = isOwner || (r.visibility === 'household' && household?.role !== 'child');
+  const fit = pantryFit(
+    pantry.data ?? [],
+    r.ingredients.map((i) => ({ ...i, quantity: i.quantity === null ? null : i.quantity * factor })),
+  );
+  const have = picked ?? fit.have;
+  const setHave = setPicked;
   const ingredientNames = r.ingredients.map((i) => i.name);
   const cast = household
     ? householdCast(household.members, household.pets)
@@ -82,9 +90,11 @@ function RecipeDetail() {
           <Stepper value={serves} onChange={setServings} />
         </View>
         <ThemedText type="small" themeColor="textSecondary">
-          Tap anything you already have, so it stays off the grocery list.
+          {fit.have.length || fit.some.length
+            ? 'Struck through is at home, from the pantry, and stays off the grocery list. Tap to change.'
+            : 'Tap anything you already have, so it stays off the grocery list.'}
         </ThemedText>
-        <Ingredients recipe={r} factor={factor} have={have} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
+        <Ingredients recipe={r} factor={factor} have={have} pantry={fit} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
       </Card>
 
       {r.conflicts?.length ? (
@@ -152,8 +162,8 @@ function Stepper({ value, onChange }: { value: number; onChange: (n: number) => 
 }
 
 function Ingredients({
-  recipe, factor, have, onToggle,
-}: { recipe: Recipe; factor: number; have: number[]; onToggle: (i: number) => void }) {
+  recipe, factor, have, pantry, onToggle,
+}: { recipe: Recipe; factor: number; have: number[]; pantry: { have: number[]; some: number[] }; onToggle: (i: number) => void }) {
   let group: string | null = null;
   return (
     <View>
@@ -169,11 +179,20 @@ function Ingredients({
                 {heading}
               </ThemedText>
             ) : null}
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: struck }} onPress={() => onToggle(i)}>
-              <ThemedText style={[styles.ingredient, struck && styles.struck]} themeColor={struck ? 'textSecondary' : 'text'}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: struck }}
+              onPress={() => onToggle(i)}
+              style={styles.ingredientRow}>
+              <ThemedText style={[styles.ingredient, styles.flex, struck && styles.struck]} themeColor={struck ? 'textSecondary' : 'text'}>
                 {formatIngredient({ ...ing, quantity: scaled })}
                 {ing.note ? <ThemedText themeColor="textSecondary">, {ing.note}</ThemedText> : null}
               </ThemedText>
+              {pantry.have.includes(i) || pantry.some.includes(i) ? (
+                <ThemedText type="small" themeColor="tint">
+                  {pantry.have.includes(i) ? 'at home' : 'some at home'}
+                </ThemedText>
+              ) : null}
             </Pressable>
           </View>
         );
@@ -325,6 +344,7 @@ function DeleteRecipe({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
+  ingredientRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: Spacing.two },
   image: { width: '100%', aspectRatio: 16 / 9, borderRadius: Spacing.three },

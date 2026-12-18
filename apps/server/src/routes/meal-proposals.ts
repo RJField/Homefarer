@@ -131,7 +131,7 @@ export const mealProposals = new Hono<AppEnv>()
     if (!p) return c.json({ error: "Not found" }, 404);
     if (p.proposedBy !== viewer.userId) return c.json({ error: "Only the person who suggested it can decide" }, 403);
     if (p.status !== "open") return c.json({ error: "This suggestion was already decided" }, 409);
-    const meal = await addMeal(db, viewer, { ...p.meal, shared: true });
+    const meal = await addMeal(db, viewer, { ...p.meal, shared: true, fromPantry: false });
     if (!meal) return c.json({ error: "That recipe isn't there any more" }, 404);
     await db.update(mealProposal).set({ status: "accepted", mealId: meal.id, decidedAt: new Date() }).where(eq(mealProposal.id, p.id));
     await refreshHouseholdChat(db, p.householdId);

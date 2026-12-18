@@ -96,6 +96,8 @@ export const createMealSchema = z
     servings: z.number().int().positive().max(100).default(4),
     /** Indexes of the recipe's ingredients already at home. */
     skip: z.array(z.number().int().nonnegative()).max(200).default([]),
+    /** Also leave off whatever the household pantry has enough of, for these servings. */
+    fromPantry: z.boolean().default(false),
     /** Put it on the household's shared plan (the default when there is one), or keep it to yourself. */
     shared: z.boolean().default(true),
   })

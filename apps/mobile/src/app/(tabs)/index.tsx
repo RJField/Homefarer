@@ -11,6 +11,7 @@ import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
 import { DietNuggetsCard } from '@/components/diet-nuggets-card';
 import { MealProposalCard } from '@/components/meal-proposal-card';
 import { ShoppingCard } from '@/components/shopping-card';
+import { UseSoonCard } from '@/components/use-soon-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, ErrorText, Loading } from '@/components/ui';
@@ -66,6 +67,7 @@ function Home() {
   const quickAdd = target ? <QuickAdd list={target} /> : null;
   const needs = household ? <NeedsYou /> : null;
   const next = <NextMeal />;
+  const useSoon = household ? <UseSoonCard /> : null;
   const chats = household ? <ChatsCard /> : null;
   const listsCard = <ListsCard lists={lists.data} error={lists.error} householdName={household?.name} />;
   const nuggets = <DietNuggetsCard household={household} wide={wide} />;
@@ -99,6 +101,7 @@ function Home() {
                   <View style={styles.column}>
                     {needs}
                     {next}
+                    {useSoon}
                     {coming}
                   </View>
                   <View style={styles.column}>
@@ -111,6 +114,7 @@ function Home() {
               <>
                 {needs}
                 {next}
+                {useSoon}
                 {chats}
                 {listsCard}
                 {nuggets}

@@ -169,6 +169,22 @@ async function main() {
     steps: ["Robin's private recipe: only Robin can see it."],
   });
 
+  // What's at home. Planned meals leave it off the grocery list.
+  const fromToday = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const pantry: object[] = [
+    { name: "Spaghetti", quantity: 500, unit: "g" },
+    { name: "Olive oil", staple: true },
+    { name: "Garlic", staple: true },
+    { name: "Salt", staple: true },
+    { name: "Rice", quantity: 1, unit: "kg", staple: true },
+    { name: "Spinach", quantity: 200, unit: "g", useBy: fromToday(1) },
+    { name: "Eggs", quantity: 6, useBy: fromToday(9) },
+    { name: "Flour", quantity: 1, unit: "kg" },
+    { name: "Greek yoghurt", quantity: 500, unit: "g", useBy: fromToday(0) },
+  ];
+  for (const item of pantry) await call("robin", "POST", "/api/pantry", item);
+  const milk = await call<{ id: string }>("sam", "POST", "/api/pantry", { name: "Milk", staple: true });
+
   // A week of meals, and the groceries for it.
   const meals: [number, "breakfast" | "dinner", { recipeId?: string; title?: string }][] = [
     [0, "dinner", { recipeId: pasta.id }],
@@ -178,7 +194,9 @@ async function main() {
   ];
   // Planned meals put their ingredients on the household's grocery list by themselves.
   const groceries = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Weekly groceries", kind: "household", householdId, visibility: "household" });
-  for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, ...what });
+  for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, fromPantry: true, ...what });
+  // The milk ran out: it's a staple, so it goes on the list by itself.
+  await call("sam", "POST", `/api/pantry/${milk.id}/used-up`);
   for (const text of ["Coffee", "Dish soap"]) await call("sam", "POST", `/api/lists/${groceries.id}/items`, { text });
   await call("alex", "POST", `/api/lists/${groceries.id}/items`, { text: "Strawberries" });
   const hardware = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Hardware store", kind: "store" });
