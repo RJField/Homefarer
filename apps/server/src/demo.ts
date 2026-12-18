@@ -145,7 +145,7 @@ async function main() {
       "Stir in the spinach until it wilts.",
     ],
   });
-  const pancakes = await call<{ id: string }>("alex", "POST", "/api/recipes", {
+  await call("alex", "POST", "/api/recipes", {
     ...shared,
     title: "Saturday pancakes",
     servings: 4,
@@ -169,16 +169,88 @@ async function main() {
     steps: ["Robin's private recipe: only Robin can see it."],
   });
 
+  const lasagne = await call<{ id: string }>("robin", "POST", "/api/recipes", {
+    ...shared,
+    title: "Family lasagne",
+    description: "Friday night favourite. Make it in the afternoon and bake it when everyone's home.",
+    servings: 4,
+    prepMinutes: 30,
+    cookMinutes: 45,
+    tags: ["comfort food", "oven"],
+    ingredients: [
+      { quantity: 1, unit: "piece", name: "onion", note: "finely chopped" },
+      { quantity: 2, unit: "piece", name: "carrots", note: "finely chopped" },
+      { quantity: 2, unit: "piece", name: "garlic cloves", note: "crushed" },
+      { quantity: 500, unit: "g", name: "beef mince" },
+      { quantity: 800, unit: "g", name: "canned tomatoes" },
+      { quantity: 250, unit: "g", name: "lasagne sheets" },
+      { quantity: 50, unit: "g", name: "butter" },
+      { quantity: 50, unit: "g", name: "flour" },
+      { quantity: 600, unit: "ml", name: "milk" },
+      { quantity: 125, unit: "g", name: "mozzarella", note: "torn" },
+      { quantity: 50, unit: "g", name: "parmesan", note: "grated" },
+    ],
+    prepSteps: ["Chop the onion and carrots.", "Crush the garlic.", "Tear the mozzarella and grate the parmesan.", "Heat the oven to 190°C."],
+    steps: [
+      "Brown the mince, then add the onion, carrots and garlic and soften for 5 minutes.",
+      "Add the tomatoes and simmer for 20 minutes.",
+      "Melt the butter, stir in the flour, then whisk in the milk until the sauce thickens.",
+      "Layer meat sauce, lasagne sheets and white sauce, three times over.",
+      "Top with mozzarella and parmesan and bake for 45 minutes.",
+    ],
+  });
+  const tacos = await call<{ id: string }>("alex", "POST", "/api/recipes", {
+    ...shared,
+    title: "Crispy fish tacos",
+    servings: 4,
+    prepMinutes: 15,
+    cookMinutes: 15,
+    tags: ["quick", "kids cook"],
+    ingredients: [
+      { quantity: 400, unit: "g", name: "white fish fillets", note: "cut into strips" },
+      { quantity: 8, unit: "piece", name: "corn tortillas" },
+      { quantity: 0.25, unit: "piece", name: "red cabbage", note: "shredded" },
+      { quantity: 2, unit: "piece", name: "limes" },
+      { quantity: 1, unit: "piece", name: "avocado" },
+      { quantity: 150, unit: "g", name: "sour cream" },
+    ],
+    prepSteps: ["Cut the fish into strips.", "Shred the cabbage.", "Slice the avocado and cut the limes into wedges."],
+    steps: ["Fry the fish in a hot pan until crisp, 3 minutes a side.", "Warm the tortillas.", "Fill with cabbage, fish and avocado, and finish with sour cream and lime."],
+  });
+  const traybake = await call<{ id: string }>("sam", "POST", "/api/recipes", {
+    ...shared,
+    title: "Lemon chicken traybake",
+    servings: 4,
+    prepMinutes: 15,
+    cookMinutes: 40,
+    tags: ["one pan", "gluten-free"],
+    ingredients: [
+      { quantity: 8, unit: "piece", name: "chicken thighs" },
+      { quantity: 750, unit: "g", name: "new potatoes", note: "halved" },
+      { quantity: 2, unit: "piece", name: "red onions", note: "cut into wedges" },
+      { quantity: 1, unit: "piece", name: "lemon", note: "quartered" },
+      { quantity: 3, unit: "tbsp", name: "olive oil" },
+      { quantity: 200, unit: "g", name: "green beans" },
+    ],
+    prepSteps: ["Halve the potatoes.", "Cut the onions into wedges and quarter the lemon.", "Heat the oven to 200°C."],
+    steps: ["Toss everything but the beans with the oil and season.", "Roast for 30 minutes.", "Add the beans and roast for 10 more."],
+  });
+
   // Staples the family always keeps: planned meals leave them off the list, and the check-in asks about them.
   await call("robin", "POST", "/api/ingredients", { names: ["Salt", "Olive oil", "Garlic", "Rice", "Flour", "Sugar", "Baking powder"] });
 
-  // A week of meals, and the groceries for it.
-  const meals: [number, "breakfast" | "dinner", { recipeId?: string; title?: string }][] = [
-    [0, "dinner", { recipeId: pasta.id }],
-    [1, "dinner", { recipeId: curry.id }],
-    [2, "dinner", { title: "Leftovers" }],
-    [4, "dinner", { title: "Pizza night" }],
-  ];
+  // The family plans dinners only, every day.
+  await call("robin", "PUT", `/api/household/${householdId}/settings`, { mealTimes: { days: [1, 2, 3, 4, 5, 6, 7], slots: ["dinner"] } });
+
+  // A well-planned week: dinner on six nights, lasagne tonight, and one night left for a suggestion.
+  const today = (new Date().getUTCDay() + 6) % 7;
+  const open = today === 6 ? 5 : 6;
+  const rotation = [{ recipeId: pasta.id }, { recipeId: curry.id }, { recipeId: traybake.id }, { recipeId: tacos.id }, { title: "Pizza night" }];
+  const meals: [number, "dinner", { recipeId?: string; title?: string }][] = [];
+  for (let d = 0; d < 7; d++) {
+    if (d === open) continue;
+    meals.push([d, "dinner", d === today ? { recipeId: lasagne.id } : rotation.shift()!]);
+  }
   // Planned meals put their ingredients on the household's grocery list by themselves.
   const groceries = await call<{ id: string }>("robin", "POST", "/api/lists", { name: "Weekly groceries", kind: "household", householdId, visibility: "household" });
   for (const [offset, slot, what] of meals) await call("robin", "POST", "/api/meal-plan", { day: day(offset), slot, servings: 4, ...what });
@@ -217,22 +289,31 @@ async function main() {
   const say = (who: Key, chatId: string, body: string, attachment?: { type: "recipe" | "list"; id: string }) =>
     call(who, "POST", `/api/chats/${chatId}/messages`, { id: randomUUID(), body, ...(attachment ? { attachment } : {}) });
   await say("robin", householdChat!.id, "Meal plan for the week is up. Groceries are on the shared list.", { type: "list", id: groceries.id });
-  // Meal suggestions: everyone votes, the person who suggested it decides.
-  const pancakeIdea = await call<{ id: string }>("alex", "POST", "/api/meal-proposals", { recipeId: pancakes.id, day: day(5), slot: "breakfast", servings: 4 });
-  await call("sam", "POST", `/api/meal-proposals/${pancakeIdea.id}/vote`, { choice: "yes" });
-  await call("robin", "POST", `/api/meal-proposals/${pancakeIdea.id}/vote`, { choice: "yes" });
-  await call("alex", "POST", `/api/meal-proposals/${pancakeIdea.id}/accept`);
-  const curryAgain = await call<{ id: string }>("robin", "POST", "/api/meal-proposals", { recipeId: curry.id, day: day(7), slot: "dinner", servings: 4 });
+  // A meal suggestion for the open night: everyone votes, the person who suggested it decides.
+  const curryAgain = await call<{ id: string }>("robin", "POST", "/api/meal-proposals", { recipeId: curry.id, day: day(open), slot: "dinner", servings: 4 });
   await call("sam", "POST", `/api/meal-proposals/${curryAgain.id}/vote`, { choice: "yes" });
   await call("alex", "POST", `/api/meal-proposals/${curryAgain.id}/vote`, { choice: "meh" });
   const direct = await call<{ id: string }>("robin", "POST", "/api/chats", { memberIds: [ids.get("sam")!] });
   await say("robin", direct.id, "Shall we start planning Alex's party? I put a reminder in the calendar, just for us.");
+  await say("sam", direct.id, "Yes! I'll ask about the climbing wall for Saturday.");
+  await say("alex", householdChat!.id, "Can I make the tacos? I'll do the cabbage 🌮");
+  await say("sam", householdChat!.id, "I'll grab lasagne sheets on the way home tonight.", { type: "recipe", id: lasagne.id });
 
-  // Who cooks: whoever planned a meal cooks it, so Robin has most of them; Robin hands Friday's dinner to Sam.
+
+  // Who cooks: whoever planned a meal cooks it, so Robin has most of them; Robin hands tonight's lasagne to Sam.
   const planned = await call<{ id: string; day: string; slot: string; cook: { choreId: string } | null }[]>("robin", "GET", `/api/meal-plan?from=${day(0)}&to=${day(6)}`);
-  const cookOf = (d: number, slot: string) => planned.find((m) => m.day === day(d) && m.slot === slot)?.cook?.choreId;
-  const friday = cookOf(4, "dinner");
-  if (friday) await call("robin", "PATCH", `/api/chores/${friday}`, { assigneeId: id("sam") });
+  const tonight = planned.find((m) => m.day === day(today) && m.slot === "dinner")?.cook?.choreId;
+  if (tonight) await call("robin", "PATCH", `/api/chores/${tonight}`, { assigneeId: id("sam") });
+
+  // Earlier this week went well: everyone ticked off their chores.
+  for (const p of people) {
+    if (today === 0) break;
+    const days = await call<{ choreId: string; day: string; assigneeId: string | null; status: string }[]>(p.key, "GET", `/api/chores/days?from=${day(Math.max(0, today - 6))}&to=${day(today - 1)}`);
+    for (const d of days) {
+      if (d.assigneeId !== id(p.key) || d.status === "done") continue;
+      await call(p.key, "PUT", `/api/chores/${d.choreId}/days/${d.day}`, { status: "done" });
+    }
+  }
 
   console.log("Demo household ready.");
   printAccounts();
