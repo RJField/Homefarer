@@ -1,10 +1,9 @@
 import type { MealSlot } from '@homefarer/shared';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { ROOM_SCENES } from '@/constants/room-scenes';
+import { RoomScene } from '@/components/room-scene';
 import { roomPalette, Spacing, type RoomId } from '@/constants/theme';
 import { useScheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
@@ -50,16 +49,7 @@ function Door({ room, status, width }: { room: RoomId; status: Status; width: `$
         { width, backgroundColor: lit.backgroundElement, borderColor: lit.border },
         pressed && styles.pressed,
       ]}>
-      <Image
-        source={ROOM_SCENES[theme][scheme][room]}
-        contentFit="cover"
-        // The figures stand in the middle of each scene, on the floor: crop the sides and the sky.
-        contentPosition="bottom"
-        transition={0}
-        cachePolicy="memory-disk"
-        accessible={false}
-        style={[styles.scene, { backgroundColor: lit.backgroundSelected }]}
-      />
+      <RoomScene room={room} style={[styles.scene, { backgroundColor: lit.backgroundSelected }]} />
       <View style={styles.text}>
         <ThemedText type="smallBold" style={{ color: lit.tint }}>
           {info.name}
