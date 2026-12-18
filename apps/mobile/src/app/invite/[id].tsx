@@ -40,13 +40,14 @@ function AcceptInvite() {
     const result = await authClient.organization.acceptInvitation({ invitationId: id });
     setBusy(false);
     if (result.error) return setError(result.error.message ?? 'Could not join');
-    const firstHousehold = (me.data?.households.length ?? 0) === 0;
     // Everything the household shares is now theirs to see.
     await qc.invalidateQueries();
-    // Someone new carries on setting themselves up; someone joining another household goes home.
-    if (firstHousehold) router.replace({ pathname: '/welcome', params: { step: 'you' } });
-    else router.replace('/');
+    // Someone new carries on setting themselves up.
+    router.replace({ pathname: '/welcome', params: { step: 'you' } });
   }
+
+  // One person belongs to one household, so someone already in one can't join another.
+  const current = me.data?.households[0];
 
   if (invitation.isPending) return <Loading />;
 
@@ -60,8 +61,20 @@ function AcceptInvite() {
               {invitation.data.inviterEmail} invited you, as {ROLE_NAME[invitation.data.role as Role] ?? 'a member'}. You&apos;ll
               see what the household shares: lists, meals, chores and chats. What&apos;s yours stays private until you share it.
             </ThemedText>
-            <ErrorText error={error} />
-            <Button title="Join household" onPress={accept} busy={busy} />
+            {current ? (
+              <>
+                <ThemedText type="small">
+                  You&apos;re already in {current.name}, and you can only be in one household. To join this one,
+                  ask the owner of {current.name} to remove you first.
+                </ThemedText>
+                <Button kind="secondary" title="Go home" onPress={() => router.replace('/')} />
+              </>
+            ) : (
+              <>
+                <ErrorText error={error} />
+                <Button title="Join household" onPress={accept} busy={busy} />
+              </>
+            )}
           </>
         ) : (
           <>
