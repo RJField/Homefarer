@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultAvatar, type AvatarNode } from "../src/avatar";
 import { STENCIL_MOTIFS } from "../src/stencil-motifs";
+import { SCENE_PLACES } from "../src/scene-styles";
 import {
   familySceneArt,
   householdCast,
@@ -222,8 +223,8 @@ describe("the household in the app's rooms", () => {
     }
   });
 
-  it("fits two grown-ups, a child and a pet in every room", () => {
-    for (const room of ROOM_SCENE_ROOMS) {
+  it("fits two grown-ups, a child and a pet in every room and place", () => {
+    for (const room of [...ROOM_SCENE_ROOMS, ...SCENE_PLACES]) {
       expect(roomSceneArt({ room, cast: family, seed: "h" }).names.sort()).toEqual(["alex", "powder", "robin", "sam"]);
     }
   });
@@ -238,7 +239,7 @@ describe("the household in the app's rooms", () => {
   });
 
   it("keeps everyone between x = 100 and 500, so a 2:1 crop shows them whole", () => {
-    for (const room of ROOM_SCENE_ROOMS) {
+    for (const room of [...ROOM_SCENE_ROOMS, ...SCENE_PLACES]) {
       for (const node of roomSceneArt({ room, cast: family, seed: "h" }).nodes) {
         const [, x, scale] = /translate\(([-\d.]+) [-\d.]+\) scale\(([\d.]+)\)/.exec((node as { transform: string }).transform)!;
         // A figure's body reaches about 36 either side of the middle of its 120-wide box.

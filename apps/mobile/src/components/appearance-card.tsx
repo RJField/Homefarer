@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ROOM_STYLE_LABELS, type RoomStyleChoice } from '@homefarer/shared';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Card, Chip } from '@/components/ui';
@@ -71,6 +72,34 @@ export function AppearanceCard() {
           <Chip key={mode} label={label} selected={appearance.mode === mode} onPress={() => appearance.setMode(mode)} />
         ))}
       </View>
+      <ThemedText type="smallBold">Rooms</ThemedText>
+      <View accessibilityRole="radiogroup" accessibilityLabel="How the rooms are furnished" style={styles.modes}>
+        {(Object.keys(ROOM_STYLE_LABELS) as RoomStyleChoice[]).map((style) => (
+          <Chip
+            key={style}
+            label={ROOM_STYLE_LABELS[style].name}
+            selected={appearance.roomStyle === style}
+            onPress={() => appearance.setRoomStyle(style)}
+          />
+        ))}
+      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {ROOM_STYLE_LABELS[appearance.roomStyle].description}
+      </ThemedText>
+      <View style={styles.row}>
+        <View style={styles.flex}>
+          <ThemedText type="small">Seasonal touches</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Lights in December, blossom in spring, leaves in autumn
+          </ThemedText>
+        </View>
+        <Switch
+          accessibilityLabel="Seasonal touches"
+          value={appearance.seasonal}
+          onValueChange={appearance.setSeasonal}
+          trackColor={{ true: theme.tint }}
+        />
+      </View>
       <ThemedText type="small" themeColor="textSecondary">
         Saved on this device only, so everyone in the household can pick their own.
       </ThemedText>
@@ -99,4 +128,5 @@ const styles = StyleSheet.create({
   },
   swatch: { width: 16, height: 16, borderRadius: 8 },
   modes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
 });

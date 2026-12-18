@@ -8,6 +8,7 @@ export * from "./tag-suggestions";
 export * from "./avatar";
 export * from "./aisles";
 export * from "./recipe-art";
+export * from "./scene-styles";
 export * from "./stencil-motifs";
 export * from "./dietary";
 export * from "./entry-check";

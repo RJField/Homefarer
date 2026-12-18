@@ -1,4 +1,4 @@
-import { householdCast, ROOM_SCENE, roomSceneArt } from '@homefarer/shared';
+import { householdCast, ROOM_SCENE, roomSceneArt, roomStyleFor, sceneMomentFor } from '@homefarer/shared';
 import { Image } from 'expo-image';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
@@ -6,7 +6,7 @@ import Svg, { Defs, LinearGradient, Mask, Rect, Stop } from 'react-native-svg';
 
 import { Shape } from '@/components/avatar';
 import { localDay } from '@/components/family-scene';
-import { ROOM_SCENES } from '@/constants/room-scenes';
+import { ROOM_SCENE_STYLES, SCENE_MOMENT_LAYERS } from '@/constants/room-scenes';
 import type { RoomId } from '@/constants/theme';
 import { useWall } from '@/components/room-backdrop';
 import { useScheme } from '@/hooks/use-theme';
@@ -17,10 +17,11 @@ import { useMe } from '@/lib/queries';
  * A room's scene: the painted room in the person's theme and mode, with their own household drawn into it from
  * everyone's avatars. A big household takes turns, day by day, like Home's scene. Cropped from the sides and the
  * top to fit its frame, with the floor always showing: the image and the people crop the same way, so they stay
- * together at any size.
+ * together at any size. It's furnished in the person's chosen style (or the day's, when they mix it up), with the
+ * season's touch laid over it when they've turned that on.
  */
 export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<ViewStyle> }) {
-  const { theme } = useAppearance();
+  const { theme, roomStyle, seasonal } = useAppearance();
   const scheme = useScheme();
   const me = useMe();
   const household = me.data?.households[0];
@@ -44,10 +45,13 @@ export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<Vie
     });
   }, [room, household, user, day, scheme]);
 
+  const furnishing = roomStyleFor(roomStyle, room, day, household?.id ?? user?.id ?? 'house');
+  const moment = seasonal ? sceneMomentFor(day) : null;
+
   const painting = (
     <>
       <Image
-        source={ROOM_SCENES[theme][scheme][room]}
+        source={ROOM_SCENE_STYLES[furnishing][theme][scheme][room]}
         contentFit="cover"
         contentPosition="bottom"
         transition={0}
@@ -66,6 +70,16 @@ export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<Vie
             <Shape key={i} node={node} />
           ))}
         </Svg>
+      ) : null}
+      {moment ? (
+        <Image
+          source={SCENE_MOMENT_LAYERS[moment][scheme]}
+          contentFit="cover"
+          contentPosition="bottom"
+          transition={0}
+          cachePolicy="memory-disk"
+          style={StyleSheet.absoluteFill}
+        />
       ) : null}
     </>
   );

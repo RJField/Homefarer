@@ -1,4 +1,5 @@
 import { avatarShapes, defaultAvatar, type Avatar, type AvatarMood, type AvatarNode, type AvatarPose } from "./avatar";
+import type { ScenePlace } from "./scene-styles";
 import { matchMotif, STENCIL_LIBRARY, type MotifRole, type MotifShape, type StencilMotif } from "./stencil-motifs";
 
 /**
@@ -538,7 +539,8 @@ export const ROOM_SCENE_LIMITS = { adults: 2, kids: 1, pets: 1 } as const;
  * Everyone stands between x = 100 and 500 of the 600-wide scene, so a frame cropped to 2:1 still shows them whole.
  */
 export function roomSceneArt(input: {
-  room: RoomSceneRoom;
+  /** One of the four rooms, or one of the extra places, which lay the household out like the pantry. */
+  room: RoomSceneRoom | ScenePlace;
   cast: CastMember[];
   /** Usually the household id. */
   seed: string;
@@ -576,13 +578,13 @@ export function roomSceneArt(input: {
     });
   }
 
-  // The pantry and the utility room: the furniture stands right of centre, and the household in a row on the left,
+  // The pantry, the utility room and the extra places: the furniture stands right of centre, and the household in a row on the left,
   // the child between the grown-ups and the pet at the end, nearest the fridge or the washer.
   const [first, second] = adults;
   const row: { member: CastMember; mood: AvatarMood; pose: AvatarPose; flip: boolean }[] = [];
   if (first) row.push({ member: first, mood: "happy", pose: "wave", flip: false });
   if (kid) row.push({ member: kid, mood: "joy", pose: "up", flip: false });
-  if (second) row.push({ member: second, mood: "wink", pose: room === "pantry" ? "point" : "hold", flip: false });
+  if (second) row.push({ member: second, mood: "wink", pose: room === "utility" ? "hold" : "point", flip: false });
   if (pet) row.push({ member: pet, mood: "wow", pose: "down", flip: false });
   if (!row.length) return { nodes: [], names: [] };
   // The one nearest the furniture points at it, when there's no one else to.
