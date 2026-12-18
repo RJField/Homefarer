@@ -1,4 +1,6 @@
 import type {
+  ChapterPlan,
+  CookbookRequest,
   Avatar,
   ChoreStatus,
   CreateChore,
@@ -307,6 +309,11 @@ export const api = {
   /** Address of the cookbook zip: all recipes, or the ones picked. */
   cookbookPath: (ids?: string[]) => `/api/recipes/export${ids?.length ? `?ids=${ids.join(',')}` : ''}`,
   cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
+  /** The cookbook as one PDF, with its cover, chapters and contents. */
+  cookbookPdf: async (body: CookbookRequest) => (await raw('/api/recipes/cookbook', { method: 'POST', body })).arrayBuffer(),
+  /** Chapter ideas for the cookbook: from the household's AI when it's on, otherwise by kind of dish. */
+  cookbookChapters: (ids?: string[]) =>
+    request<{ chapters: ChapterPlan[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/cookbook/chapters', { method: 'POST', body: { ids } }),
   events: (from: string, to: string) => request<FamilyEvent[]>(`/api/events?from=${from}&to=${to}`),
   event: (id: string) => request<FamilyEvent>(`/api/events/${id}`),
   createEvent: (body: CreateEvent) => request<FamilyEvent>('/api/events', { method: 'POST', body }),

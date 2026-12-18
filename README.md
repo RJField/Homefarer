@@ -37,7 +37,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 - **"I'm going shopping"**: start a trip with the lists you're taking. The household gets a trip chat to ask for something extra, and everyone sees when you're done.
 - **Recipe import** from a web link or a PDF. Every recipe is rewritten into one consistent format with a mise en place section, so all chopping, measuring and prep comes first and the cooking steps use prepared ingredients. Servings scale, and amounts convert between units.
 - **Recipe search** by title, tag or ingredient, with tag suggestions on the check screen.
-- **Cookbook export**: the whole collection, or picked recipes, as a zip with one PDF per recipe. Recipe pages and PDFs draw the ingredients as a stencil pattern.
+- **Cookbook**: the whole collection, or picked recipes, bound into one printable PDF. Pick a cover drawn like the app's rooms (the household at the stove, everyone round the table, a framed family portrait, or a wreath of the book's own ingredients) in one of five colourways, and who stands on it. Chapters come by kind of dish, by your tags, from the AI, or laid out by hand. The book has a "By" page with everyone in the household as they are on the day it's made, linked contents, a page opening each chapter, page numbers, bookmarks and a back cover. A zip with one PDF per recipe is still there too. Recipe pages and PDFs draw the ingredients as a stencil pattern.
 - **Read-only share links** for a recipe or a list, for someone outside the household, with an expiry you choose.
 
 ### Utility room: chores
