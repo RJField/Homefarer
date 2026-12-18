@@ -144,7 +144,7 @@ function AddMeal() {
       ) : null}
       {household ? (
         <ThemedText type="small" themeColor="textSecondary">
-          Adding puts it on {household.name}&apos;s plan{picked ? ' and its ingredients on the grocery list' : ''}. Suggesting lets everyone vote first.
+          Adding puts it on {household.name}&apos;s plan{picked ? ' and its ingredients on the grocery list, apart from staples' : ''}. Suggesting lets everyone vote first.
         </ThemedText>
       ) : null}
       <ErrorText error={add.error ?? suggest.error} />

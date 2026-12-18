@@ -96,6 +96,8 @@ export const createMealSchema = z
     servings: z.number().int().positive().max(100).default(4),
     /** Indexes of the recipe's ingredients already at home. */
     skip: z.array(z.number().int().nonnegative()).max(200).default([]),
+    /** Indexes of staple ingredients to buy anyway; other staples stay off the grocery list. */
+    buyStaples: z.array(z.number().int().nonnegative()).max(200).default([]),
     /** Put it on the household's shared plan (the default when there is one), or keep it to yourself. */
     shared: z.boolean().default(true),
   })
