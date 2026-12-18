@@ -2,7 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, ChoreRepeat, DietaryNeeds, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, Unit } from "@homefarer/shared";
+import type { Avatar, ChoreRepeat, DietaryNeeds, DietGoals, MealMark, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, Unit } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -677,4 +677,33 @@ export const choreAssignment = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.choreId, t.day] }), index("chore_assignment_assignee_idx").on(t.assigneeId)],
+);
+
+/**
+ * A person's diet and health goals for the Kitchen's Health tab: daily
+ * targets, weekly aims, limits and cheat days (see diet-goals.ts in
+ * @homefarer/shared). Private to them unless they share them with their
+ * household, which then sees the goals, never the numbers behind them.
+ */
+export const dietGoal = pgTable("diet_goal", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  goals: jsonb("goals").$type<DietGoals>().notNull(),
+  /** Copied from goals.share, so row-level security can read it. */
+  shared: boolean("shared").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * A person's own mark on a planned meal: a treat (it doesn't count towards
+ * their limits) or skipped (they're not eating it). Only they see it.
+ */
+export const dietMealMark = pgTable(
+  "diet_meal_mark",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    mealId: uuid("meal_id").notNull().references(() => mealPlanEntry.id, { onDelete: "cascade" }),
+    mark: text("mark").$type<MealMark>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.mealId] })],
 );

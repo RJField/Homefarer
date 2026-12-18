@@ -25,6 +25,7 @@ export const ROOMS: Record<RoomId, RoomInfo> = {
     pillar: "Tonight and the week's meals",
     tabs: [
       { href: '/plan', label: 'Week plan' },
+      { href: '/health', label: 'Health' },
       { href: '/meal-settings', label: 'Meal settings' },
     ],
   },
@@ -62,6 +63,7 @@ export const ROOM_ORDER: readonly RoomId[] = ['kitchen', 'pantry', 'utility', 'l
 const ROOM_OF: Record<string, RoomId> = {
   plan: 'kitchen',
   'meal-settings': 'kitchen',
+  health: 'kitchen',
   lists: 'pantry',
   recipes: 'pantry',
   shop: 'pantry',

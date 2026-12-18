@@ -1,4 +1,4 @@
-import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, type MealSlot, type Visibility } from '@homefarer/shared';
+import { defaultSlot, formatIngredient, recipeNutrition, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
+import { RecipeNutritionCard } from '@/components/health';
 import { RecipeHeader } from '@/components/recipe-header';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
@@ -94,6 +95,9 @@ function RecipeDetail() {
         </ThemedText>
         <Ingredients recipe={r} factor={factor} have={have} staples={staples} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
       </Card>
+
+      {/* What's in a serving, estimated from the ingredients on the device. */}
+      <RecipeNutritionCard nutrition={recipeNutrition(r.ingredients, r.servings)} serves={r.servings} />
 
       {r.conflicts?.length ? (
         <Card>
