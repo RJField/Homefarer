@@ -7,7 +7,7 @@ import { Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { type Household } from '@/lib/api';
-import { today } from '@/lib/dates';
+import { addDays, shortDay, today } from '@/lib/dates';
 import { useDietNuggets } from '@/lib/queries';
 
 /**
@@ -22,6 +22,8 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
   const from = today();
   const nuggets = useDietNuggets(from);
   const host = pickHost(household, from);
+  // The last day named, so it's plain the notes start today and can run into next week.
+  const span = `the next 7 days, to ${shortDay(addDays(from, 6))}`;
   const data = nuggets.data;
   if (!data && !nuggets.isPending) return null;
 
@@ -54,10 +56,10 @@ export function DietNuggetsCard({ household, wide }: { household?: Household; wi
             {host.pet
               ? busy
                 ? 'Sniffing through the menu…'
-                : `${host.name ? `${host.name} sniffed` : 'Sniffed'} through the next 7 days`
+                : `${host.name ? `${host.name} sniffed` : 'Sniffed'} through ${span}`
               : busy
                 ? 'Lifting the lids…'
-                : `${host.name} peeked into the pots for the next 7 days`}
+                : `${host.name} peeked into the pots for ${span}`}
           </ThemedText>
         </View>
       </View>

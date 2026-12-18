@@ -17,6 +17,7 @@ Return JSON in the given schema with exactly ${NUGGET_COUNT} nuggets. Each has o
 - The family only plans some meals. A slot marked "nothing planned" is a gap; a meal the family doesn't plan isn't listed at all, so never point out that it's missing.
 - Only the 7 days given exist for you. Never mention a meal from another day.
 - When you name a day, copy the weekday exactly as it's written next to that meal, or say "today" or "tomorrow" where it's marked. Never work out a weekday from a date yourself. When unsure, leave the day out.
+- A day marked "(next week)" falls after this Sunday, so its weekday alone would read as the one already gone this week. Always write it with its date, such as "Monday 21".
 - Count only what's listed. "Two dinners out of four" must match the list exactly.
 - Be warm and light. Children read this too. Never shame, scold or rank foods as good or bad, and don't mention calories, weight, bodies or dieting.
 - No medical or allergy advice and no health claims beyond everyday common knowledge. Never tell anyone to eat or avoid something for their health.
@@ -39,11 +40,46 @@ function weekday(day: string): (typeof WEEKDAYS)[number] {
   return WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()]!;
 }
 
-/** "Monday 1 March", with "(today)" or "(tomorrow)" when `from` is given. */
+/**
+ * True when `day` is past the Sunday of the week `from` is in. The app's weeks
+ * start on Monday, and Home shows this Monday to Sunday, so "Monday" on its
+ * own reads as this week's, even when it's already gone.
+ */
+export function inNextWeek(day: string, from: string): boolean {
+  const sunday = addDays(from, (7 - new Date(`${from}T12:00:00Z`).getUTCDay()) % 7);
+  return day > sunday;
+}
+
+/** "Monday 1 March", with "(today)", "(tomorrow)" or "(next week)" when `from` is given. */
 function dayLabel(day: string, from?: string): string {
   const d = new Date(`${day}T12:00:00Z`);
-  const when = !from ? "" : day === from ? " (today)" : day === addDays(from, 1) ? " (tomorrow)" : "";
+  const when = !from
+    ? ""
+    : day === from
+      ? " (today)"
+      : day === addDays(from, 1)
+        ? " (tomorrow)"
+        : inNextWeek(day, from)
+          ? " (next week)"
+          : "";
   return `${weekday(day)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${when}`;
+}
+
+/**
+ * Adds the date to a weekday that falls next week ("Monday" becomes
+ * "Monday 21"), so it can't be read as this week's Monday, which Home shows
+ * just below. Days that already have a number after them are left alone.
+ */
+export function clarifyDays(text: string, from: string, days: number): string {
+  let out = text;
+  for (let i = 0; i < days; i++) {
+    const day = addDays(from, i);
+    if (!inNextWeek(day, from)) continue;
+    const name = weekday(day);
+    const date = new Date(`${day}T12:00:00Z`).getUTCDate();
+    out = out.replace(new RegExp(`\\b(${name}|${name.slice(0, 3)})\\b(?!\\s*\\d)`, "g"), `$1 ${date}`);
+  }
+  return out;
 }
 
 /**
@@ -84,7 +120,8 @@ export async function aiDietNuggets(
   return answer.nuggets
     .map((n) => ({ emoji: tidyEmoji(n.emoji), text: tidyText(n.text) }))
     .filter((n) => n.text && fitsPlan(n.text, from, days, meals))
-    .slice(0, NUGGET_COUNT);
+    .slice(0, NUGGET_COUNT)
+    .map((n) => ({ ...n, text: tidyText(clarifyDays(n.text, from, days)) }));
 }
 
 const DAY_WORDS: [RegExp, number][] = [

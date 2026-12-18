@@ -20,7 +20,7 @@ describe("diet nuggets from the rules", () => {
     expect(texts).toContain("3 meals with potatoes in them. Someone's a fan!");
     expect(texts.some((t) => t.startsWith("Salt"))).toBe(false);
     expect(texts).toContain("Fish is on the menu once.");
-    expect(texts).toContain("1 meal is meat-free this week.");
+    expect(texts).toContain("1 meal is meat-free in the next 7 days.");
     expect(texts).toContain("2 meals are tagged “comfort”. A theme is emerging!");
   });
 
