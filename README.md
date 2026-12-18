@@ -256,6 +256,8 @@ What the server sends back is typed once, in `packages/shared/src/api-types.ts`.
 
 After changing `apps/server/src/db/schema`, run `pnpm db:generate` to create a migration.
 
+Every table belongs somewhere: it has a `household_id`, or a required link to a person or to a parent row that is deleted with it (a list item belongs to its list). That keeps deleting a person, exporting a household and, one day, splitting the data across servers by household a matter of following those links. `apps/server/test/data-ownership.test.ts` fails for a table that belongs nowhere; a truly server-wide table goes on its list with the reason.
+
 If another branch added a migration first, renumber yours after it and give it a later `when` in `drizzle/meta/_journal.json`; never edit a migration that's already on main. `pnpm db:check origin/main` checks all of that, and CI runs it on every pull request.
 
 Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. There are 80 of them so far, all drawn for this app: [the full set](docs/images/stencil-motifs.png). To see which ingredients in your recipes have no motif yet, most common first:
