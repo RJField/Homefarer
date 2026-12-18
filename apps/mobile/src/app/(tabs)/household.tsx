@@ -248,7 +248,7 @@ function Account({ name, email }: { name: string; email: string }) {
             // even when the server couldn't be reached to end the session.
             forgetSignedIn();
             qc.clear();
-            await persister.removeClient().catch(() => undefined);
+            await Promise.resolve(persister.removeClient()).catch(() => undefined);
             router.replace('/sign-in');
           }
         }}
