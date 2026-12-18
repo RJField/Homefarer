@@ -9,6 +9,7 @@ import { mealChoresLabel } from '@/components/meal-chores';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { type FamilyEvent, type Meal, type OwnEvent } from '@/lib/api';
 import { addDays, eventTimeLabel, fromDay, longDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
@@ -28,6 +29,7 @@ let lastView: PlanView = DEFAULT_PLAN_VIEW;
 
 function Plan() {
   const theme = useTheme();
+  useNow(); // keeps "Today" on the right day while the tab stays open
   const [view, setViewState] = useState<PlanView>(lastView);
   const setView = (v: PlanView) => {
     lastView = v;

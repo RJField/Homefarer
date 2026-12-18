@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import type { ChoreDay, Household } from '@/lib/api';
+import { useNow } from '@/hooks/use-now';
 import { addDays, longDay, shortDay, today } from '@/lib/dates';
 import { useChoreDays, useChores, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
@@ -91,6 +92,7 @@ function missed(days: ChoreDay[], first: string): { item: ChoreDay; before: numb
 }
 
 function Agenda({ household, myId, mine }: { household: Household; myId: string; mine: boolean }) {
+  useNow(); // moves the days on at midnight while the tab stays open
   const now = today();
   const days = useChoreDays(addDays(now, -LOOK_BACK), addDays(now, LOOK_AHEAD));
   if (days.isPending) return <Loading />;
@@ -156,6 +158,7 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
 }
 
 function AllChores({ household }: { household: Household }) {
+  useNow();
   const chores = useChores(today());
   const canManage = household.role !== 'child';
   if (chores.isPending) return <Loading />;

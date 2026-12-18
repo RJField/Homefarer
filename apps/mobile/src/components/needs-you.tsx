@@ -27,8 +27,7 @@ const MAX_CHATS = 3;
 
 /**
  * What's waiting on this person, gathered from every room: the week's check-in, meal votes, new messages,
- * someone out shopping, their chores, meals that still need a cook, meals nobody has planned and meals that
- * don't suit someone's diet. Each one only shows when there's something in it.
+ * someone out shopping, their chores, meals that still need a cook, and meals nobody has planned. Each one only shows when there's something in it.
  */
 export function useNeeds() {
   const me = useMe();
@@ -94,9 +93,6 @@ export function useNeeds() {
   const noCleanUp = meals.filter((m) => m.cleanUp?.assigneeId === null);
   const needsHands = meals.filter((m) => m.cook?.assigneeId === null || m.cleanUp?.assigneeId === null);
 
-  // Meals that clash with someone's dietary needs.
-  const clashes = meals.filter((m) => m.conflicts.length > 0);
-
   const any =
     showCheckin ||
     waiting.length > 0 ||
@@ -104,12 +100,10 @@ export function useNeeds() {
     shopping.length > 0 ||
     myChores.length > 0 ||
     needsHands.length > 0 ||
-    unplanned.length > 0 ||
-    clashes.length > 0;
+    unplanned.length > 0;
 
   return {
     any,
-    myId,
     showCheckin,
     answered,
     waiting,
@@ -122,7 +116,6 @@ export function useNeeds() {
     cleanUpToo: noCleanUp.length > 0,
     cookToo: noCook.length > 0,
     unplanned,
-    clashes,
   };
 }
 
@@ -132,7 +125,7 @@ export type Needs = ReturnType<typeof useNeeds>;
 export function NeedsYou({ needs }: { needs: Needs }) {
   const theme = useTheme();
   if (!needs.any) return null;
-  const { answered, unread, shopping, choresToday, choresEarlier, needsHands, unplanned, clashes } = needs;
+  const { answered, unread, shopping, choresToday, choresEarlier, needsHands, unplanned } = needs;
   const extraChats = unread.slice(MAX_CHATS);
 
   return (
@@ -226,22 +219,6 @@ export function NeedsYou({ needs }: { needs: Needs }) {
         />
       ) : null}
 
-      {clashes.length ? (
-        <NeedRow
-          href={clashes.length === 1 ? mealHref(clashes[0]!) : '/plan'}
-          title={
-            clashes.length === 1
-              ? `${mealWhen(clashes[0]!.day, clashes[0]!.slot)} doesn't suit ${joinNames(whoClashes(clashes[0]!, needs.myId))}`
-              : `${clashes.length} meals don't suit everyone`
-          }
-          detail={
-            clashes.length === 1
-              ? clashes[0]!.title
-              : joinSome(clashes.map((m) => `${mealWhen(m.day, m.slot)} (${joinNames(whoClashes(m, needs.myId))})`))
-          }
-          action="Look"
-        />
-      ) : null}
     </View>
   );
 }
@@ -319,10 +296,6 @@ export function mealWhen(day: string, slot: MealSlot): string {
 
 function mealHref(m: Meal): Href {
   return { pathname: '/plan/meal', params: { id: m.id, day: m.day } };
-}
-
-function whoClashes(m: Meal, myId: string | undefined): string[] {
-  return [...new Set(m.conflicts.map((c) => (c.userId === myId ? 'you' : firstName(c.name))))];
 }
 
 function preview(c: ChatSummary): string {

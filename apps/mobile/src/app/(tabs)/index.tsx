@@ -13,9 +13,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type AssistantTurn, type Household, type ShoppingListSummary } from '@/lib/api';
-import { longDay, today } from '@/lib/dates';
+import { longDay, toDay } from '@/lib/dates';
 import { keys, useIsOnline, useList, useLists, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -36,6 +37,8 @@ export default function HomeScreen() {
  * works offline from the cache too.
  */
 function Home() {
+  // Home stays open in its tab: this moves the day, the greeting and everything below on at midnight.
+  const now = useNow();
   const me = useMe();
   const lists = useLists();
   const { width } = useWindowDimensions();
@@ -48,7 +51,7 @@ function Home() {
 
   if (me.isPending) return <Loading />;
 
-  const header = <Greeting name={me.data?.user.name ?? ''} myId={me.data?.user.id} household={household} wide={wide} />;
+  const header = <Greeting now={now} name={me.data?.user.name ?? ''} myId={me.data?.user.id} household={household} wide={wide} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
   const setup = household ? null : (
     <Card>
@@ -106,15 +109,15 @@ function greetingFor(hour: number) {
   return 'Good evening';
 }
 
-function Greeting({ name, myId, household, wide }: { name: string; myId?: string; household?: Household; wide: boolean }) {
+function Greeting({ now, name, myId, household, wide }: { now: Date; name: string; myId?: string; household?: Household; wide: boolean }) {
   const first = name.split(' ')[0];
   const hello = (
     <View style={styles.greeting}>
       <ThemedText type="small" themeColor="textSecondary">
-        {longDay(today())}
+        {longDay(toDay(now))}
       </ThemedText>
       <ThemedText style={styles.hello} accessibilityRole="header">
-        {greetingFor(new Date().getHours())}
+        {greetingFor(now.getHours())}
         {first ? `, ${first}` : ''}
       </ThemedText>
     </View>
