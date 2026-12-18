@@ -3,7 +3,7 @@ import { useId } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { ROOM_STENCILS, ROOM_WALLS } from '@/constants/room-scenes';
+import { isPlace, PLACE_WALLS, ROOM_STENCILS, ROOM_WALLS, type SceneSpot } from '@/constants/room-scenes';
 import type { RoomId } from '@/constants/theme';
 import { useScheme, useTheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
@@ -21,15 +21,17 @@ const useSvgId = (name: string) => name + useId().replace(/[^a-zA-Z0-9]/g, '');
  * bottom of its scene (`from`) and fading softly into the page. Purely decoration, so it's hidden from screen readers
  * and never takes a touch.
  */
-export function RoomBackdrop({ room, from }: { room: RoomId; from: number }) {
+export function RoomBackdrop({ room, from }: { room: SceneSpot; from: number }) {
   const { theme: themeName } = useAppearance();
   const scheme = useScheme();
   const theme = useTheme();
   const { width } = useWindowDimensions();
-  const wall = ROOM_WALLS[themeName][scheme][room];
+  const wall = useWall(room);
+  // The extra places have no stencil of their own: their wall carries on plain.
+  const stencil = isPlace(room) ? null : ROOM_STENCILS[themeName][scheme][room];
   const height = from + BLEED;
   const tile = width / TILE_ASPECT;
-  const tiles = Math.max(1, Math.ceil(height / tile));
+  const tiles = stencil ? Math.max(1, Math.ceil(height / tile)) : 0;
   const fade = useSvgId('fade');
   const glow = useSvgId('glow');
   const start = from / height;
@@ -43,7 +45,7 @@ export function RoomBackdrop({ room, from }: { room: RoomId; from: number }) {
       {Array.from({ length: tiles }, (_, i) => (
         <Image
           key={i}
-          source={ROOM_STENCILS[themeName][scheme][room]}
+          source={stencil}
           contentFit="fill"
           transition={0}
           cachePolicy="memory-disk"
@@ -70,10 +72,8 @@ export function RoomBackdrop({ room, from }: { room: RoomId; from: number }) {
 }
 
 /** The bottom of a room's scene, fading into the wall below it, so the scene has no edge. */
-export function SceneFade({ room }: { room: RoomId }) {
-  const { theme: themeName } = useAppearance();
-  const scheme = useScheme();
-  const wall = ROOM_WALLS[themeName][scheme][room];
+export function SceneFade({ room }: { room: SceneSpot }) {
+  const wall = useWall(room);
   const id = useSvgId('scenefade');
   return (
     <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
@@ -98,10 +98,11 @@ export function useSceneHeight(aspect: number): number {
   return Math.round(Math.min(Math.max(width / aspect, 190), 300));
 }
 
-/** The colours a room's scene is painted with, in the person's theme and mode. */
-export function useWall(room: RoomId): { top: string; bottom: string; glow: string } {
+/** The colours a room's (or a place's) scene is painted with, in the person's theme and mode. */
+export function useWall(room: SceneSpot): { top: string; bottom: string; glow: string } {
   const { theme: themeName } = useAppearance();
-  return ROOM_WALLS[themeName][useScheme()][room];
+  const scheme = useScheme();
+  return isPlace(room) ? PLACE_WALLS[themeName][scheme][room] : ROOM_WALLS[themeName][scheme][room as RoomId];
 }
 
 const styles = StyleSheet.create({

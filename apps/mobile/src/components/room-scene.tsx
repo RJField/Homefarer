@@ -6,7 +6,7 @@ import Svg, { Defs, LinearGradient, Mask, Rect, Stop } from 'react-native-svg';
 
 import { Shape } from '@/components/avatar';
 import { localDay } from '@/components/family-scene';
-import { ROOM_SCENE_STYLES, SCENE_MOMENT_LAYERS } from '@/constants/room-scenes';
+import { isPlace, PLACE_SCENES, ROOM_SCENE_STYLES, SCENE_MOMENT_LAYERS, type SceneSpot } from '@/constants/room-scenes';
 import type { RoomId } from '@/constants/theme';
 import { useWall } from '@/components/room-backdrop';
 import { useScheme } from '@/hooks/use-theme';
@@ -20,7 +20,7 @@ import { useMe } from '@/lib/queries';
  * together at any size. It's furnished in the person's chosen style (or the day's, when they mix it up), with the
  * season's touch laid over it when they've turned that on.
  */
-export function RoomScene({ room, style }: { room: RoomId; style?: StyleProp<ViewStyle> }) {
+export function RoomScene({ room, style }: { room: SceneSpot; style?: StyleProp<ViewStyle> }) {
   const me = useMe();
   const household = me.data?.households[0];
   const user = me.data?.user;
@@ -47,7 +47,7 @@ export function PaintedRoom({
   seed,
   style,
 }: {
-  room: RoomId;
+  room: SceneSpot;
   cast: CastMember[];
   seed: string;
   style?: StyleProp<ViewStyle>;
@@ -62,13 +62,14 @@ export function PaintedRoom({
     [room, cast, seed, day, scheme],
   );
 
-  const furnishing = roomStyleFor(roomStyle, room, day, seed);
+  // The extra places come in one furnishing; the rooms in the person's style, or the day's.
+  const source = isPlace(room) ? PLACE_SCENES[theme][scheme][room] : ROOM_SCENE_STYLES[roomStyleFor(roomStyle, room, day, seed)][theme][scheme][room as RoomId];
   const moment = seasonal ? sceneMomentFor(day) : null;
 
   const painting = (
     <>
       <Image
-        source={ROOM_SCENE_STYLES[furnishing][theme][scheme][room]}
+        source={source}
         contentFit="cover"
         contentPosition="bottom"
         transition={0}
@@ -129,7 +130,7 @@ const PAINTED_ASPECT = ROOM_SCENE.width / ROOM_SCENE.height;
  * cropped, and the room's wall carries on either side of it: the same colours from top to floor, with the
  * painting's edges fading into them.
  */
-function WideScene({ room, width, height, children }: { room: RoomId; width: number; height: number; children: ReactNode }) {
+function WideScene({ room, width, height, children }: { room: SceneSpot; width: number; height: number; children: ReactNode }) {
   const wall = useWall(room);
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const inner = height * PAINTED_ASPECT;

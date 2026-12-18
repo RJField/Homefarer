@@ -1,5 +1,5 @@
 import { avatarShapes, defaultAvatar, type Avatar, type AvatarMood, type AvatarNode, type AvatarPose } from "./avatar";
-import type { ScenePlace } from "./scene-styles";
+import { mix, type ScenePlace } from "./scene-styles";
 import { matchMotif, STENCIL_LIBRARY, type MotifRole, type MotifShape, type StencilMotif } from "./stencil-motifs";
 
 /**
@@ -181,6 +181,35 @@ const WIDTH = { adult: 0.44, kid: 0.34, pet: 0.44, stove: 0.62, table: 0.78, bal
 /** Pets are drawn smaller than people. */
 const PET_SCALE = 0.6;
 
+/**
+ * The poses and moods each part in a scene can take. Which one someone gets comes from the scene's seed (the
+ * household and the day for the rooms, the recipe for a recipe's header), so the same scene looks the same all day
+ * and on everyone's phones, but the rooms and recipes don't all look alike.
+ */
+const POSES = {
+  /** The first one in: says hello, or stands ready. */
+  greet: ["wave", "hips", "wave", "cross", "clap"],
+  /** Anyone in the middle, helping or watching. */
+  help: ["hold", "clap", "hips", "think", "shrug", "cross"],
+  /** The one nearest the thing everyone's looking at. */
+  show: ["point", "point", "wave", "clap", "hips"],
+  /** The one nearest the washer or the fridge, getting on with it. */
+  chore: ["hold", "push", "point", "shrug"],
+  kid: ["up", "clap", "up", "wave", "shrug"],
+} as const satisfies Record<string, readonly AvatarPose[]>;
+const MOODS = {
+  grown: ["happy", "joy", "wink"],
+  kid: ["joy", "wow", "happy", "wink"],
+  pet: ["wow", "happy", "joy"],
+  /** In the bedroom, someone is always a bit sleepy. */
+  sleepy: ["sleepy", "happy", "sleepy", "wink"],
+} as const satisfies Record<string, readonly AvatarMood[]>;
+
+/** One of `from`, picked by the seed and the part's own `salt`. */
+function choose<T>(from: readonly T[], seed: number | string, salt: string): T {
+  return from[mix(hash(`${salt}:${seed}`)) % from.length]!;
+}
+
 function propShapes(prop: Prop, tint: RecipeTint): AvatarNode[] {
   // Drawn on a 0..120 × 0..94 grid with the floor at y = 94.
   if (prop === "ball") {
@@ -260,7 +289,6 @@ function arrange(cast: CastMember[], scene: SceneKind, cookId: string | null, se
     actor: { member, mood, pose, flip },
     width: width(member),
   });
-  const cheer: AvatarMood[] = ["joy", "happy", "wink"];
   const slots: Slot[] = [];
 
   if (scene === "hangout") return hangout(pickCast(people, limits.people, hash(`people:${seed}`)), pets, actor, seed);
@@ -274,28 +302,35 @@ function arrange(cast: CastMember[], scene: SceneKind, cookId: string | null, se
 
   if (scene === "stove") {
     // Helpers to the left, the cook at the pot, pets on the other side looking up at it.
-    others.forEach((m, i) =>
-      slots.push(actor(m, cheer[(seed + i) % cheer.length]!, m.avatar.kind === "kid" ? "up" : i % 2 ? "point" : "wave")),
-    );
-    if (cook) slots.push(actor(cook, "happy", "hold"));
+    others.forEach((m, i) => {
+      const kid = m.avatar.kind === "kid";
+      slots.push(actor(m, choose(kid ? MOODS.kid : MOODS.grown, seed, `stove-mood${i}`), choose(kid ? POSES.kid : i % 2 ? POSES.show : POSES.greet, seed, `stove${i}`)));
+    });
+    if (cook) slots.push(actor(cook, choose(MOODS.grown, seed, "cook-mood"), "hold"));
     slots.push({ kind: "prop", prop: "stove", width: WIDTH.stove });
-    pets.forEach((m, i) => slots.push(actor(m, i === 0 ? "wow" : "happy", "down", true)));
+    pets.forEach((m, i) => slots.push(actor(m, choose(MOODS.pet, seed, `stove-pet${i}`), "down", true)));
   } else {
     // Round the table: the cook and one other on the left, the rest and the pets on the right.
     const left = [cook, others[0]].filter((m): m is CastMember => !!m);
     const right = others.slice(1);
-    left.forEach((m, i) => slots.push(actor(m, i === 0 ? "joy" : "happy", i === 0 ? "point" : "wave")));
+    left.forEach((m, i) => {
+      const kid = m.avatar.kind === "kid";
+      slots.push(actor(m, choose(kid ? MOODS.kid : MOODS.grown, seed, `table-mood${i}`), choose(kid ? POSES.kid : i === 0 ? POSES.show : POSES.greet, seed, `table${i}`)));
+    });
     slots.push({ kind: "prop", prop: "table", width: WIDTH.table });
-    right.forEach((m) => slots.push(actor(m, cheer[seed % cheer.length]!, "wave")));
-    pets.forEach((m, i) => slots.push(actor(m, i === 0 ? "wow" : "joy", "down", true)));
+    right.forEach((m, i) => {
+      const kid = m.avatar.kind === "kid";
+      slots.push(actor(m, choose(kid ? MOODS.kid : MOODS.grown, seed, `table-right-mood${i}`), choose(kid ? POSES.kid : POSES.greet, seed, `table-right${i}`), true));
+    });
+    pets.forEach((m, i) => slots.push(actor(m, choose(MOODS.pet, seed, `table-pet${i}`), "down", true)));
   }
   // A scene with only a prop says nothing.
   return slots.some((s) => s.kind === "actor") ? slots : [];
 }
 
 /**
- * The whole household together: grown-ups at the ends waving and pointing,
- * the kids in the middle cheering, and the pets on the right, turned to face
+ * The whole household together: grown-ups at the ends saying hello and
+ * showing off the pets, the kids in the middle cheering, and the pets on the right, turned to face
  * everyone, playing with a ball. Up to five people and three pets, already
  * picked by the caller when there are more.
  */
@@ -311,14 +346,14 @@ function hangout(
   const order = [first, ...kids, ...restAdults].filter((m): m is CastMember => !!m);
   const last = order.length - 1;
   const slots = order.map((m, i) => {
-    if (m.avatar.kind === "kid") return actor(m, i % 2 ? "joy" : "wow", "up");
-    if (i === 0) return actor(m, "happy", "wave");
-    // The one nearest the pets points at them; anyone between holds on, claps or stands hands on hips.
-    if (i === last) return actor(m, pets.length ? "joy" : "wink", pets.length ? "point" : "wave");
-    return actor(m, (["wink", "happy"] as const)[(seed + i) % 2]!, (["hold", "clap", "hips"] as const)[(seed + i) % 3]!);
+    if (m.avatar.kind === "kid") return actor(m, choose(MOODS.kid, seed, `kid-mood${i}`), choose(POSES.kid, seed, `kid${i}`));
+    if (i === 0) return actor(m, choose(MOODS.grown, seed, "first-mood"), choose(POSES.greet, seed, "first"));
+    // The one nearest the pets shows them off; anyone between holds on, claps, has a think or shrugs.
+    if (i === last) return actor(m, choose(MOODS.grown, seed, "last-mood"), choose(pets.length ? POSES.show : POSES.greet, seed, "last"));
+    return actor(m, choose(MOODS.grown, seed, `mid-mood${i}`), choose(POSES.help, seed, `mid${i}`));
   });
   if (pets.length) slots.push({ kind: "prop", prop: "ball", width: WIDTH.ball });
-  pets.forEach((m, i) => slots.push(actor(m, (["joy", "wow", "happy"] as const)[i % 3]!, "down", true)));
+  pets.forEach((m, i) => slots.push(actor(m, choose(MOODS.pet, seed, `pet-mood${i}`), "down", true)));
   return slots.some((s) => s.kind === "actor") ? slots : [];
 }
 
@@ -582,10 +617,11 @@ export function roomSceneArt(input: {
   // the child between the grown-ups and the pet at the end, nearest the fridge or the washer.
   const [first, second] = adults;
   const row: { member: CastMember; mood: AvatarMood; pose: AvatarPose; flip: boolean }[] = [];
-  if (first) row.push({ member: first, mood: "happy", pose: "wave", flip: false });
-  if (kid) row.push({ member: kid, mood: "joy", pose: "up", flip: false });
-  if (second) row.push({ member: second, mood: "wink", pose: room === "utility" ? "hold" : "point", flip: false });
-  if (pet) row.push({ member: pet, mood: "wow", pose: "down", flip: false });
+  const sleepy = room === "bedroom";
+  if (first) row.push({ member: first, mood: choose(sleepy ? MOODS.sleepy : MOODS.grown, seed, "first-mood"), pose: choose(POSES.greet, seed, "first"), flip: false });
+  if (kid) row.push({ member: kid, mood: choose(sleepy ? MOODS.sleepy : MOODS.kid, seed, "kid-mood"), pose: choose(POSES.kid, seed, "kid"), flip: false });
+  if (second) row.push({ member: second, mood: choose(MOODS.grown, seed, "second-mood"), pose: choose(room === "utility" ? POSES.chore : POSES.show, seed, "second"), flip: false });
+  if (pet) row.push({ member: pet, mood: choose(sleepy ? MOODS.sleepy : MOODS.pet, seed, "pet-mood"), pose: "down", flip: choose([false, false, true], seed, "pet-flip") });
   if (!row.length) return { nodes: [], names: [] };
   // The one nearest the furniture points at it, when there's no one else to.
   const lastPerson = [...row].reverse().find((r) => !isPet(r.member));

@@ -29,7 +29,14 @@ type Value = Appearance & {
 
 // A choice for this device, like a phone's own settings: it isn't account data, so it stays after signing out.
 const KEY = 'homefarer-appearance';
-const DEFAULT: Appearance = { theme: DefaultThemeName, mode: 'system', roomStyle: 'classic', seasonal: false };
+// The scenes mix it up and follow the seasons unless the person picks otherwise.
+const DEFAULT: Appearance = { theme: DefaultThemeName, mode: 'system', roomStyle: 'daily', seasonal: true };
+/**
+ * Bumped when the defaults for the scenes changed, from one style and no seasons to mixing it up with the seasons.
+ * Every save holds every choice, so a save from before can't tell a choice from the old default: one that still
+ * holds both old defaults takes the new ones, and anything else someone picked stays.
+ */
+const SCENES_VERSION = 2;
 
 const Context = createContext<Value>({
   ...DEFAULT,
@@ -42,12 +49,13 @@ const Context = createContext<Value>({
 
 function parse(raw: string | null): Appearance {
   try {
-    const saved = raw ? (JSON.parse(raw) as Partial<Appearance>) : {};
+    const saved = raw ? (JSON.parse(raw) as Partial<Appearance> & { scenes?: number }) : {};
+    const oldDefaults = (saved.scenes ?? 1) < SCENES_VERSION && (saved.roomStyle ?? 'classic') === 'classic' && saved.seasonal !== true;
     return {
       theme: saved.theme && saved.theme in Themes ? saved.theme : DEFAULT.theme,
       mode: saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system',
-      roomStyle: saved.roomStyle && saved.roomStyle in ROOM_STYLE_LABELS ? saved.roomStyle : DEFAULT.roomStyle,
-      seasonal: saved.seasonal === true,
+      roomStyle: !oldDefaults && saved.roomStyle && saved.roomStyle in ROOM_STYLE_LABELS ? saved.roomStyle : DEFAULT.roomStyle,
+      seasonal: oldDefaults ? DEFAULT.seasonal : typeof saved.seasonal === 'boolean' ? saved.seasonal : DEFAULT.seasonal,
     };
   } catch {
     return DEFAULT;
@@ -68,7 +76,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const update = useCallback((change: Partial<Appearance>) => {
     setAppearance((current) => {
       const next = { ...current, ...change };
-      AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => undefined);
+      AsyncStorage.setItem(KEY, JSON.stringify({ ...next, scenes: SCENES_VERSION })).catch(() => undefined);
       return next;
     });
   }, []);

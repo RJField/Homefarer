@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { defaultAvatar, type CastMember } from '@homefarer/shared';
+import { defaultAvatar, homeSceneFor, type CastMember } from '@homefarer/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { Button, Card, Chip, ErrorText, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { useAppearance } from '@/lib/appearance';
 import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
 import { inviteIdInPath, passwordStrength, ROLE_NAME } from '@/lib/onboarding';
 import { serverUrl } from '@/lib/server';
@@ -306,15 +307,17 @@ export default function SignInScreen() {
 }
 
 /**
- * Signing in opens on the living room, like Home: its scene runs edge to edge from the top and its wall carries on
+ * Signing in opens on the living room (or the day's place), like Home: its scene runs edge to edge from the top and its wall carries on
  * behind the welcome and the form before fading into the page. Nobody has a household yet, so the sofa holds a
  * stand-in family (two grown-ups, a child and a pet) in the app's default looks, a different one each day.
  */
 function Welcoming({ children }: { children: ReactNode }) {
   const theme = useTheme();
-  const wall = useWall('living');
-  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const day = localDay(new Date());
+  const { roomStyle } = useAppearance();
+  const spot = homeSceneFor(roomStyle, day, 'sign-in');
+  const wall = useWall(spot);
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const cast = useMemo(() => standInFamily(day), [day]);
   return (
     <ThemedView style={[styles.fill, { backgroundColor: wall.top }]}>
@@ -323,10 +326,10 @@ function Welcoming({ children }: { children: ReactNode }) {
           style={{ backgroundColor: theme.background }}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled">
-          <RoomBackdrop room="living" from={sceneHeight} />
+          <RoomBackdrop room={spot} from={sceneHeight} />
           <View style={[styles.scene, { height: sceneHeight }]}>
-            <PaintedRoom room="living" cast={cast} seed="sign-in" style={StyleSheet.absoluteFill} />
-            <SceneFade room="living" />
+            <PaintedRoom room={spot} cast={cast} seed="sign-in" style={StyleSheet.absoluteFill} />
+            <SceneFade room={spot} />
           </View>
           <View style={styles.page}>{children}</View>
         </ScrollView>

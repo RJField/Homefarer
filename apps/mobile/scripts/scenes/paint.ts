@@ -93,7 +93,7 @@ const PLACE_COLOURS: Record<Place, { soft: [string, string]; lantern: [K, K] }> 
 };
 /** Each soft theme leans the extra places a little towards its own colour. */
 const THEME_LEAN: Record<Exclude<Theme, "lantern">, string> = { field: "#8A6A3A", inkClay: "#6E4567", workshop: "#4D5F78" };
-function placeWall(theme: Theme, place: Place, dark: boolean): K {
+export function placeWall(theme: Theme, place: Place, dark: boolean): K {
   const p = PLACE_COLOURS[place];
   if (theme === "lantern") return p.lantern[dark ? 1 : 0];
   const lean = THEME_LEAN[theme];
