@@ -7,6 +7,8 @@ import {
   type AvatarMood,
   type DogShape,
   type HairStyle,
+  TOP_PATTERNS,
+  type TopPattern,
 } from '@homefarer/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -19,12 +21,21 @@ import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui'
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
+import { settingsKeeper } from '@/lib/onboarding';
 import { keys, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 const KIND_LABEL: Record<AvatarKind, string> = { adult: 'Grown-up', kid: 'Kid', dog: 'Dog', cat: 'Cat' };
 const HAIR_LABEL: Record<HairStyle, string> = { short: 'Short', long: 'Long', bun: 'Bun', none: 'None' };
 const DOG_LABEL: Record<DogShape, string> = { classic: 'Classic', doberman: 'Doberman' };
+const PATTERN_LABEL: Record<TopPattern, string> = {
+  plain: 'Plain',
+  stripes: 'Stripes',
+  waves: 'Waves',
+  flowers: 'Flowers',
+  confetti: 'Confetti',
+  pocket: 'Pocket',
+};
 const MOOD_LABEL: Record<AvatarMood, string> = {
   happy: 'Happy',
   joy: 'Joy',
@@ -52,8 +63,8 @@ function AvatarEditorLoader() {
   if (petId) {
     const pet = household?.pets.find((p) => p.id === petId);
     if (!pet || !household) return <Screen><ErrorText error="That pet isn't in your household" /></Screen>;
-    if (household.role === 'child') {
-      return <Screen><ErrorText error="Ask a grown-up to change how your pets look" /></Screen>;
+    if (household.role !== 'owner') {
+      return <Screen><ErrorText error={`${settingsKeeper(household)} can change how your pets look`} /></Screen>;
     }
     return (
       <AvatarEditor
@@ -160,6 +171,22 @@ function AvatarEditor({
                   onPress={() => setAvatar({ ...avatar, hairStyle: h })}
                 />
               ))}
+            </View>
+            <ThemedText type="smallBold">Top</ThemedText>
+            <View style={styles.row}>
+              {TOP_PATTERNS.map((p) => (
+                <Chip
+                  key={p}
+                  label={PATTERN_LABEL[p]}
+                  selected={(avatar.pattern ?? 'plain') === p}
+                  onPress={() => setAvatar({ ...avatar, pattern: p })}
+                />
+              ))}
+            </View>
+            <ThemedText type="smallBold">Glasses</ThemedText>
+            <View style={styles.row}>
+              <Chip label="None" selected={!avatar.glasses} onPress={() => setAvatar({ ...avatar, glasses: false })} />
+              <Chip label="Round" selected={!!avatar.glasses} onPress={() => setAvatar({ ...avatar, glasses: true })} />
             </View>
           </>
         ) : null}

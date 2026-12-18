@@ -2,7 +2,9 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, DietaryNeeds } from "@homefarer/shared";
+import type {
+  Avatar, ChoreRepeat, DietaryNeeds, HouseholdAiMode, ManagedModel, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, SelfProvider, Unit,
+} from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -106,7 +108,8 @@ export const recipeIngredient = pgTable(
     recipeId: uuid("recipe_id").notNull().references(() => recipe.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
     quantity: numeric("quantity", { mode: "number" }),
-    unit: text("unit"),
+    /** One of the shared units; the routes check it before saving. */
+    unit: text("unit").$type<Unit>(),
     name: text("name").notNull(),
     note: text("note"),
     group: text("group"),
@@ -182,12 +185,34 @@ export const checkin = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
-    /** Monday of the week. */
+    /** First day of the planning cycle: a Monday unless the household changed when cycles start. */
     weekStart: date("week_start", { mode: "string" }).notNull(),
     listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    /** Who last answered "are the staples stocked?" this week, and when. */
+    staplesCheckedBy: text("staples_checked_by").references(() => user.id, { onDelete: "set null" }),
+    staplesCheckedAt: timestamp("staples_checked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("checkin_household_week_idx").on(t.householdId, t.weekStart)],
+);
+
+/**
+ * A planning cycle the household's grocery lists were reset for. The first
+ * person to open the app in a new cycle resets them, once: this row is how
+ * everyone after them knows it's done.
+ */
+export const planCycleReset = pgTable(
+  "plan_cycle_reset",
+  {
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** First day of the cycle. */
+    cycleStart: date("cycle_start", { mode: "string" }).notNull(),
+    /** The list the cycle's check-in uses, when the reset made or picked one. */
+    listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    resetBy: text("reset_by").references(() => user.id, { onDelete: "set null" }),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.cycleStart] })],
 );
 
 export const checkinMessage = pgTable(
@@ -226,12 +251,13 @@ export const calendarLink = pgTable("calendar_link", {
   ...timestamps,
 });
 
-export const chatKind = pgEnum("chat_kind", ["household", "group", "direct"]);
+export const chatKind = pgEnum("chat_kind", ["household", "group", "direct", "trip"]);
 
 /**
  * Conversations between members of one household. Every household has one
  * "household" chat with everyone in it; people can also start direct and
- * group chats. Only the chat's members can read it.
+ * group chats. Each shopping trip gets a "trip" chat that, like the household
+ * chat, everyone in the household reads. Only the chat's members can read it.
  */
 export const chat = pgTable(
   "chat",
@@ -243,6 +269,8 @@ export const chat = pgTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     /** Time of the latest message, for sorting. */
     lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when a trip's chat is done with: it leaves the chat list and is read-only, but can still be looked up. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -292,7 +320,7 @@ export const chatMessage = pgTable(
   (t) => [index("chat_message_chat_idx").on(t.chatId, t.createdAt)],
 );
 
-export type ChatAttachment = { type: "recipe" | "list" | "meal_proposal" | "shopping_trip" | "shopping_tick"; id: string };
+export type ChatAttachment = { type: "recipe" | "list" | "meal_proposal" | "shopping_trip" | "shopping_tick" | "trip_request"; id: string };
 
 export const shareLinkType = pgEnum("share_link_type", ["recipe", "list"]);
 
@@ -381,7 +409,7 @@ export const mealProposal = pgTable(
     householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
     proposedBy: text("proposed_by").notNull().references(() => user.id, { onDelete: "cascade" }),
     /** The meal as it will be added: day, slot, recipe or title, servings, ingredients left out. */
-    meal: jsonb("meal").$type<{ day: string; slot: "breakfast" | "lunch" | "dinner"; recipeId: string | null; title: string | null; servings: number; skip: number[] }>().notNull(),
+    meal: jsonb("meal").$type<{ day: string; slot: "breakfast" | "lunch" | "dinner"; recipeId: string | null; title: string | null; servings: number; skip: number[]; buyStaples?: number[] }>().notNull(),
     /** The meal's name when suggested, shown to everyone in the household. */
     title: text("title").notNull(),
     status: mealProposalStatus("status").notNull().default("open"),
@@ -433,9 +461,10 @@ export const userAvatar = pgTable("user_avatar", {
 });
 
 /**
- * Someone going shopping. Starting a trip makes a chat with the whole
- * household, where the app says who is shopping, for which lists, and each
- * item as it's ticked off. A person has at most one trip going at a time.
+ * Someone going shopping. Each trip gets its own chat with the whole
+ * household, where a card shows who is shopping, for which lists and how far
+ * along they are. Finishing the trip archives that chat. A person has at most
+ * one trip going at a time.
  */
 export const shoppingTrip = pgTable(
   "shopping_trip",
@@ -457,6 +486,33 @@ export const shoppingTrip = pgTable(
   ],
 );
 
+export const tripRequestStatus = pgEnum("trip_request_status", ["open", "added", "declined", "withdrawn"]);
+
+/**
+ * "Can you also get...?": something the family asks the shopper for once the
+ * trip has started. It's a card in the trip's chat and a notification to the
+ * shopper, who adds it to the list or says no. Like a meal suggestion, nothing
+ * goes on the list until the shopper says so.
+ */
+export const tripRequest = pgTable(
+  "trip_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id").notNull().references(() => shoppingTrip.id, { onDelete: "cascade" }),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    requestedBy: text("requested_by").notNull().references(() => user.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    quantity: numeric("quantity", { mode: "number" }),
+    unit: text("unit"),
+    status: tripRequestStatus("status").notNull().default("open"),
+    /** The line on the list, once the shopper added it. */
+    itemId: uuid("item_id").references(() => listItem.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("trip_request_trip_idx").on(t.tripId)],
+);
+
 /** Which notifications a person wants, on every device they turned notifications on for. */
 export const notificationSetting = pgTable("notification_setting", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
@@ -475,4 +531,240 @@ export const dietaryNeed = pgTable("dietary_need", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   needs: jsonb("needs").$type<DietaryNeeds>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * A household's own words for things it buys, such as "pomelo" or "Oma's
+ * cake", so the spelling check on lists doesn't question them. Everyone in
+ * the household can add and remove them.
+ */
+export const householdWord = pgTable(
+  "household_word",
+  {
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** Lowercase. */
+    word: text("word").notNull(),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.word] })],
+);
+
+/**
+ * Household-wide settings, changed by the owner and adults. A household with
+ * no row has the defaults.
+ */
+export const householdSetting = pgTable("household_setting", {
+  householdId: text("household_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  /** Use the server's AI, when it has one. Off keeps everything on the rules. */
+  aiEnabled: boolean("ai_enabled").notNull().default(true),
+  /** With AI on, the Home assistant may look through the recipes each person can see. */
+  aiRecipes: boolean("ai_recipes").notNull().default(true),
+  /** Which meals the household plans: days of the week and breakfast, lunch, dinner. Null is everything. */
+  mealTimes: jsonb("meal_times").$type<MealTimes>(),
+  /** Whether planned meals need a cook, and someone to clean up after. Null is the default. */
+  mealChores: jsonb("meal_chores").$type<MealChoreSettings>(),
+  /** How often, and from which day, planning starts over. Null is every Monday, one list. */
+  planCycle: jsonb("plan_cycle").$type<PlanCycle>(),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Where a household's AI comes from (see @homefarer/shared household-ai.ts).
+ * A household with no row uses Homefarer's AI with the default model. Only
+ * the owner sees or changes it. The API key is encrypted with a key made from
+ * BETTER_AUTH_SECRET (src/ai/secret.ts) and never sent back to anyone.
+ */
+export const householdAi = pgTable("household_ai", {
+  householdId: text("household_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  /** "managed" or "self". */
+  mode: text("mode").$type<HouseholdAiMode>().notNull().default("managed"),
+  /** The Claude model picked on Homefarer's AI. Null is the default. */
+  managedModel: text("managed_model").$type<ManagedModel>(),
+  /** The household's own AI, kept while it's on Homefarer's so switching back is one tap. */
+  provider: text("provider").$type<SelfProvider>(),
+  model: text("model"),
+  baseUrl: text("base_url"),
+  apiKey: text("api_key"),
+  keyHint: text("key_hint"),
+  linked: boolean("linked").notNull().default(false),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const choreStatus = pgEnum("chore_status", ["open", "started", "done", "skipped"]);
+
+/**
+ * A job around the home that comes back: bins out every Tuesday, the gutters
+ * every 6 months, a pet's flea treatment every month. It belongs to the
+ * household: everyone in it sees every chore, and the owner and adults set
+ * them up. The schedule is a first day plus a repeat (see chores.ts in
+ * @homefarer/shared); the days it falls on are worked out, not stored.
+ */
+export const chore = pgTable(
+  "chore",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    notes: text("notes"),
+    startDay: date("start_day", { mode: "string" }).notNull(),
+    /** "HH:MM" in the household's time; null for any time that day. */
+    time: text("time"),
+    /** Null: it happens once. */
+    repeat: jsonb("repeat").$type<ChoreRepeat | null>(),
+    /** Who does it, picked by hand. Null: nobody yet. */
+    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    /** A pet the chore is for. */
+    petId: uuid("pet_id").references(() => householdPet.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    /**
+     * For a meal's chore slot (cooking it, cleaning up after): the meal on the
+     * plan. The app makes and removes these with the meal, so there's no
+     * foreign key: when a meal goes, its chores are taken out of calendars first.
+     */
+    mealId: uuid("meal_id"),
+    mealRole: text("meal_role").$type<MealChoreRole>(),
+    ...timestamps,
+  },
+  (t) => [
+    index("chore_household_idx").on(t.householdId),
+    index("chore_assignee_idx").on(t.assigneeId),
+    uniqueIndex("chore_meal_role_idx").on(t.mealId, t.mealRole),
+  ],
+);
+
+/**
+ * One time a chore comes up, once someone has done something with it: its
+ * status and who set it. Days nobody touched have no row and are "open".
+ */
+export const choreDay = pgTable(
+  "chore_day",
+  {
+    choreId: uuid("chore_id").notNull().references(() => chore.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    status: choreStatus("status").notNull().default("open"),
+    statusBy: text("status_by").references(() => user.id, { onDelete: "set null" }),
+    statusAt: timestamp("status_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.choreId, t.day] })],
+);
+
+/** A note on one time a chore comes up: "Did the front only, ran out of bags". */
+export const choreComment = pgTable(
+  "chore_comment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    choreId: uuid("chore_id").notNull().references(() => chore.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chore_comment_chore_day_idx").on(t.choreId, t.day, t.createdAt)],
+);
+
+export const ingredientCategory = pgEnum("ingredient_category", ["staple"]);
+
+/**
+ * What a household says about an ingredient once, for every recipe: for now,
+ * that it's a staple the household always keeps. Matched by key
+ * (categoryKey in @homefarer/shared), so "garlic cloves" and "Garlic" are one.
+ * Everyone in the household sees and changes them.
+ */
+export const householdIngredient = pgTable(
+  "household_ingredient",
+  {
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    /** As the person typed it, for showing. */
+    name: text("name").notNull(),
+    category: ingredientCategory("category").notNull().default("staple"),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.key] })],
+);
+
+/**
+ * Who does one time a repeating chore comes up, when it isn't the chore's
+ * usual person: "Sam does the bins this Tuesday". No row: the usual person.
+ * A row with no assignee: nobody that time, so anyone can take it.
+ */
+export const choreAssignment = pgTable(
+  "chore_assignment",
+  {
+    choreId: uuid("chore_id").notNull().references(() => chore.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    assignedBy: text("assigned_by").references(() => user.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.choreId, t.day] }), index("chore_assignment_assignee_idx").on(t.assigneeId)],
+);
+
+/**
+ * Usage analytics (see src/analytics/visitors.ts): one row per screen view,
+ * action, client error, screen timing or API call, only when ANALYTICS is on.
+ *
+ * ANALYTICS=on keeps it anonymous: `visitor` is a hash that changes every
+ * day, `person` a keyed hash of a signed-in account, and session, user,
+ * user agent and the detailed columns stay empty. ANALYTICS=detailed fills
+ * them: `visitor` is a lasting id the device keeps, `session` one sitting in
+ * the app, and `user_id` the account, along with the IP address and user agent. The
+ * anonymous mode stores no IP address.
+ * Only the server reads and writes these: the homefarer_app role gets no access.
+ */
+export const analyticsEvent = pgTable(
+  "analytics_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    /** page: a screen shown. event: an action. error: a client error. timing: time spent on a screen. api: an API call. */
+    kind: text("kind").$type<"page" | "event" | "error" | "timing" | "api">().notNull(),
+    /** The screen's route pattern, or the API route as "METHOD /api/lists/:id". */
+    path: text("path").notNull(),
+    /** An action's or error's name, such as "theme_changed" or the error message. */
+    name: text("name"),
+    /** An action's details, or an error's stack. Small and flat; never anything a person typed. */
+    props: jsonb("props").$type<Record<string, string | number | boolean>>(),
+    status: integer("status"),
+    durationMs: integer("duration_ms"),
+    visitor: text("visitor").notNull(),
+    person: text("person"),
+    /** Detailed mode only: the sitting in the app, and the signed-in account. */
+    session: text("session"),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    referrer: text("referrer"),
+    browser: text("browser"),
+    os: text("os"),
+    device: text("device"),
+    /** web, ios or android, and the app's version. */
+    platform: text("platform"),
+    appVersion: text("app_version"),
+    /** Detailed mode only: the full user agent, and the IP address the request came from. */
+    userAgent: text("user_agent"),
+    ip: text("ip"),
+    /** The country code a proxy in front of the server reports (Cloudflare's CF-IPCountry), if any. */
+    country: text("country"),
+  },
+  (t) => [
+    index("analytics_event_at_idx").on(t.at),
+    index("analytics_event_kind_at_idx").on(t.kind, t.at),
+    index("analytics_event_user_at_idx").on(t.userId, t.at),
+    index("analytics_event_session_idx").on(t.session),
+  ],
+);
+
+/** The day's random salt for anonymous visitor hashes. Past days' salts are deleted, so old hashes can't be recomputed. */
+export const analyticsSalt = pgTable("analytics_salt", {
+  day: date("day", { mode: "string" }).primaryKey(),
+  salt: text("salt").notNull(),
+});
+
+/** People who turned off detailed analytics for themselves on their Household page. */
+export const analyticsOptOut = pgTable("analytics_opt_out", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

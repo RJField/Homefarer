@@ -1,3 +1,4 @@
+import { ALL_MEAL_TIMES, cycleStart, DEFAULT_PLAN_CYCLE, type MealTimes, type PlanCycle, type Unit } from '@homefarer/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import {
@@ -14,9 +15,8 @@ import * as Network from 'expo-network';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import type { Unit } from '@homefarer/shared';
-
 import { api, type ListItem, type ShoppingList, type ShoppingListSummary, type Sharing } from './api';
+import { today } from './dates';
 
 /**
  * Data layer. Lists are cached on the device, so they open without a
@@ -52,6 +52,8 @@ export const keys = {
   recipes: ['recipes'] as const,
   recipe: (id: string) => ['recipes', id] as const,
   lists: ['lists'] as const,
+  words: ['words'] as const,
+  ingredientCategories: ['ingredientCategories'] as const,
   list: (id: string) => ['lists', id] as const,
   plan: ['plan'] as const,
   events: ['events'] as const,
@@ -65,23 +67,74 @@ export const keys = {
   trips: ['trips'] as const,
   trip: (id: string) => ['trips', id] as const,
   chat: (id: string) => ['chats', id] as const,
+  archivedChats: (q: string) => ['archivedChats', q] as const,
   checkin: (week: string) => ['checkin', week] as const,
   planRange: (from: string, to: string) => ['plan', from, to] as const,
+  // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
+  nuggets: (from: string) => ['plan', 'nuggets', from] as const,
   proposals: ['mealProposals'] as const,
+  chores: ['chores'] as const,
+  choreList: (today: string) => ['chores', 'all', today] as const,
+  chore: (id: string) => ['chores', 'one', id] as const,
+  choreDays: (from: string, to: string) => ['chores', 'days', from, to] as const,
+  choreDay: (id: string, day: string) => ['chores', 'day', id, day] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
+
+/**
+ * Which meals this person plans: their household's choice, or everything
+ * without a household (or before /api/me has loaded, or from an older server).
+ */
+export function useMealTimes(): MealTimes {
+  const me = useMe();
+  return me.data?.households[0]?.mealTimes ?? ALL_MEAL_TIMES;
+}
+
+/** How often, and from which day, the household's planning starts over. Every Monday until the owner changes it. */
+export function usePlanCycle(): PlanCycle {
+  const me = useMe();
+  return me.data?.households[0]?.planCycle ?? DEFAULT_PLAN_CYCLE;
+}
+
+/** The first day of the planning cycle today is in: the week the check-in is for. */
+export function useCycleStart(): string {
+  return cycleStart(usePlanCycle(), today());
+}
+
+/** Groceries still on lists for meals planned before today, grouped by meal. With `listId`, only that list. */
+export const usePastMeals = (listId?: string) =>
+  useQuery({ queryKey: ['pastMeals', listId ?? 'all', today()], queryFn: () => api.pastMeals(today(), listId) });
+
+export function useClearPastMeals(listId?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.clearPastMeals(today(), listId),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.lists }),
+        qc.invalidateQueries({ queryKey: ['pastMeals'] }),
+      ]),
+  });
+}
+export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn: api.words, staleTime: 5 * 60_000 });
+/** The household's staples and other ingredient categories. Kept on the device, so recipes know them offline. */
+export const useIngredientCategories = (enabled = true) =>
+  useQuery({ queryKey: keys.ingredientCategories, queryFn: api.ingredientCategories, enabled, staleTime: 5 * 60_000 });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
 /** Shopping trips going on in the household. */
 export const useTrips = () => useQuery({ queryKey: keys.trips, queryFn: api.trips });
 export const useTrip = (id: string) => useQuery({ queryKey: keys.trip(id), queryFn: () => api.trip(id) });
 export const useChats = () => useQuery({ queryKey: keys.chats, queryFn: api.chats });
+export const useArchivedChats = (q: string) => useQuery({ queryKey: keys.archivedChats(q), queryFn: () => api.archivedChats(q) });
 export const useChat = (id: string) => useQuery({ queryKey: keys.chat(id), queryFn: () => api.chat(id) });
 export const useCheckin = (week: string) => useQuery({ queryKey: keys.checkin(week), queryFn: () => api.checkin(week) });
 export const usePeekCheckin = (week: string) =>
   useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
 export const useMealPlan = (from: string, to: string) =>
   useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
+export const useDietNuggets = (from: string) =>
+  useQuery({ queryKey: keys.nuggets(from), queryFn: () => api.dietNuggets(from), staleTime: 30 * 60_000 });
 export const useEvents = (from: string, to: string) =>
   useQuery({ queryKey: keys.eventRange(from, to), queryFn: () => api.events(from, to) });
 export const useCalendarStatus = () => useQuery({ queryKey: keys.calendar, queryFn: api.calendarStatus });
@@ -90,6 +143,11 @@ export const useOwnEvents = (from: string, to: string, enabled: boolean) =>
   useQuery({ queryKey: keys.ownRange(from, to), queryFn: () => api.ownEvents(from, to), enabled, gcTime: 60_000 });
 /** Meal suggestions waiting for a decision. They change with the household chat, which refreshes them. */
 export const useOpenProposals = () => useQuery({ queryKey: keys.proposals, queryFn: api.openMealProposals });
+/** The household's chores, soonest first. */
+export const useChores = (today: string) => useQuery({ queryKey: keys.choreList(today), queryFn: () => api.chores(today) });
+/** Every time a chore comes up in the days, everyone's. */
+export const useChoreDays = (from: string, to: string) =>
+  useQuery({ queryKey: keys.choreDays(from, to), queryFn: () => api.choreDays(from, to) });
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: api.recipes });
 export const useRecipe = (id: string | undefined) =>
   useQuery({ queryKey: keys.recipe(id ?? ''), queryFn: () => api.recipe(id!), enabled: Boolean(id) });
@@ -141,6 +199,14 @@ export function useSetSharing(listId: string) {
 // here by key. Every edit is safe to send twice: new items carry an id chosen
 // on the device, ticks send the wanted state rather than "toggle", and
 // deleting a missing item is not an error.
+//
+// A list's edits run one at a time, in the order they were made (their
+// scope). Otherwise a replay after being offline sends them all at once: a
+// tick could reach the server before the item it ticks, and every edit would
+// finish while the others still look pending, so the list never refetched.
+
+/** Runs a list's item edits one after another; kept with queued edits across restarts. */
+export const listScope = (listId: string) => ({ id: `list-items:${listId}` });
 
 type AddVars = { listId: string; item: { id: string; text: string; quantity: number | null; unit: Unit | null } };
 type TickVars = { listId: string; itemId: string; checked: boolean };
@@ -151,12 +217,17 @@ function updateList(listId: string, change: (list: ShoppingList) => ShoppingList
   if (list) queryClient.setQueryData(keys.list(listId), change(list));
 }
 
-function adjustOpenCount(listId: string, delta: number) {
+/** Keeps the Lists tab's counts in step with an edit before the server answers. `ticked` moves items into the basket. */
+function adjustOpenCount(listId: string, delta: number, ticked = 0) {
   const lists = queryClient.getQueryData<ShoppingListSummary[]>(keys.lists);
   if (lists) {
     queryClient.setQueryData(
       keys.lists,
-      lists.map((l) => (l.id === listId ? { ...l, openItems: Math.max(0, l.openItems + delta) } : l)),
+      lists.map((l) =>
+        l.id === listId
+          ? { ...l, openItems: Math.max(0, l.openItems + delta), checkedItems: Math.max(0, (l.checkedItems ?? 0) + ticked) }
+          : l,
+      ),
     );
   }
 }
@@ -192,7 +263,7 @@ queryClient.setMutationDefaults(['item', 'tick'], {
       ...l,
       items: l.items.map((i) => (i.id === itemId ? { ...i, checked, checkedBy: undefined, checkedAt: checked ? new Date().toISOString() : null } : i)),
     }));
-    adjustOpenCount(listId, checked ? -1 : 1);
+    adjustOpenCount(listId, checked ? -1 : 1, checked ? 1 : -1);
   },
   onSettled: (_d, _e, { listId }: TickVars) => settle(listId),
 });
@@ -211,7 +282,7 @@ queryClient.setMutationDefaults(['item', 'delete'], {
 });
 
 export function useAddItem(listId: string) {
-  const m = useMutation<ListItem, Error, AddVars>({ mutationKey: ['item', 'add', listId] });
+  const m = useMutation<ListItem, Error, AddVars>({ mutationKey: ['item', 'add', listId], scope: listScope(listId) });
   return {
     ...m,
     add: (item: Omit<AddVars['item'], 'id'>) => m.mutate({ listId, item: { ...item, id: newId() } }),
@@ -219,12 +290,12 @@ export function useAddItem(listId: string) {
 }
 
 export function useTickItem(listId: string) {
-  const m = useMutation<ListItem, Error, TickVars>({ mutationKey: ['item', 'tick', listId] });
+  const m = useMutation<ListItem, Error, TickVars>({ mutationKey: ['item', 'tick', listId], scope: listScope(listId) });
   return (item: ListItem) => m.mutate({ listId, itemId: item.id, checked: !item.checked });
 }
 
 export function useDeleteItem(listId: string) {
-  const m = useMutation<void, Error, DeleteVars>({ mutationKey: ['item', 'delete', listId] });
+  const m = useMutation<void, Error, DeleteVars>({ mutationKey: ['item', 'delete', listId], scope: listScope(listId) });
   return (itemId: string) => m.mutate({ listId, itemId });
 }
 

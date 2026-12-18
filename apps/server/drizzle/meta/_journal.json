@@ -169,6 +169,167 @@
       "when": 1797545074911,
       "tag": "0023_dietary_needs_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797547142625,
+      "tag": "0024_household_words",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797547143257,
+      "tag": "0025_household_words_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797549693342,
+      "tag": "0026_household_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797549693881,
+      "tag": "0027_household_settings_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797551613959,
+      "tag": "0028_trip_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797551622334,
+      "tag": "0029_trip_chats_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797555570937,
+      "tag": "0030_household_meal_times",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797556406298,
+      "tag": "0031_chores",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797556419690,
+      "tag": "0032_chores_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797557606144,
+      "tag": "0033_staples",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797557606690,
+      "tag": "0034_staples_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797558416324,
+      "tag": "0035_meal_chores",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797558417045,
+      "tag": "0036_meal_chores_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797574011529,
+      "tag": "0037_ai_recipes",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797578511925,
+      "tag": "0038_owner_settings_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797581876787,
+      "tag": "0039_chore_assignments",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797581877715,
+      "tag": "0040_chore_assignments_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797586821101,
+      "tag": "0041_plan_cycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797586828027,
+      "tag": "0042_plan_cycle_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797629687725,
+      "tag": "0043_trip_chat_title",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797630310375,
+      "tag": "0044_usage_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797631642313,
+      "tag": "0045_household_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797631646952,
+      "tag": "0046_household_ai_rls",
+      "breakpoints": true
     }
   ]
 }

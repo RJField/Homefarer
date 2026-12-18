@@ -9,10 +9,18 @@ import { signUp } from "./helpers";
 
 describe("ways to sign in", () => {
   it("tells the sign-in screen what this server offers, without signing in", async () => {
+    // Someone has an account, whichever test file ran first.
+    await signUp("options-robin");
     const res = await app.request("/api/public/sign-in-options");
     expect(res.status).toBe(200);
     // The test server has no Google or Apple set up.
-    expect(await res.json()).toEqual({ password: true, passkey: true, google: false, apple: false, email: false, sourceUrl: "https://github.com/RJField/Homefarer" });
+    // Tests run with SIGN_UPS=open.
+    expect(await res.json()).toEqual({
+      password: true, passkey: true, google: false, apple: false, email: false, sourceUrl: "https://github.com/RJField/Homefarer",
+      signUps: "open", firstAccount: false,
+      // Off unless ANALYTICS=on, so the app sends no screen views.
+      visitorAnalytics: false, analyticsMode: "off",
+    });
   });
 
   it("offers a signed-in person to add a passkey for this server's address", async () => {

@@ -15,7 +15,8 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * Google Calendar: puts the meal plan and family events in a "Homefarer" calendar in the
  * person's own Google account. Google only lets the app see calendars it made.
  */
-export function CalendarCard() {
+/** showUnavailable: say that Google isn't set up on this server, for whoever can do something about it. */
+export function CalendarCard({ showUnavailable = true }: { showUnavailable?: boolean }) {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['calendar'], queryFn: api.calendarStatus });
   const params = useLocalSearchParams<{ calendar?: string }>();
@@ -76,6 +77,7 @@ export function CalendarCard() {
   }, [params.calendar, status.data, enable, enableOwn]);
 
   if (!status.data) return null;
+  if (!status.data.available && !showUnavailable) return null;
   const s = status.data;
   const times = `breakfast ${s.slotTimes.breakfast.start}, lunch ${s.slotTimes.lunch.start}, dinner ${s.slotTimes.dinner.start}`;
 
@@ -92,7 +94,7 @@ export function CalendarCard() {
             The meal plan ({times}) and the family events you can see are in the Homefarer calendar in your Google Calendar.
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Change a family event there and Homefarer takes the change in for everyone the next time you open the plan.
+            Change a family event there and Homefarer takes the change in for everyone the next time you open Events.
           </ThemedText>
           {s.lastError ? <ErrorText error={new Error(`Last update failed: ${s.lastError}`)} /> : null}
           <ThemedText type="smallBold" style={styles.section}>
@@ -101,7 +103,7 @@ export function CalendarCard() {
           {s.ownCalendars ? (
             <>
               <ThemedText type="small" themeColor="textSecondary">
-                Your Google events show in your week plan, and you can add and change them here. Only you see them: they&apos;re read
+                Your Google events show in Events, in the Living room, and you can add and change them here. Only you see them: they&apos;re read
                 from Google when you look and never kept by Homefarer.
               </ThemedText>
               <Button kind="secondary" title="Stop showing my calendar" onPress={() => disableOwn.mutate()} busy={disableOwn.isPending} />
@@ -113,7 +115,7 @@ export function CalendarCard() {
           ) : (
             <>
               <ThemedText type="small" themeColor="textSecondary">
-                Optional: show your own Google events in your week plan and change them from here. Google will ask you to allow
+                Optional: show your own Google events in Events, in the Living room, and change them from here. Google will ask you to allow
                 Homefarer to see and change events in calendars you own. Calendars only shared with you stay out. Nobody else in the
                 household sees your events.
               </ThemedText>

@@ -1,6 +1,8 @@
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { organization } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { appleClientSecret } from "./auth-providers/apple";
@@ -53,6 +55,54 @@ export const signInOptions = {
   },
 };
 
+/** A new server: nobody has an account yet, so the first person to sign up sets it up. */
+export async function noAccountsYet(): Promise<boolean> {
+  const [first] = await db.select({ id: schema.user.id }).from(schema.user).limit(1);
+  return first === undefined;
+}
+
+/**
+ * Whether someone with this email may make an account. With SIGN_UPS=invite
+ * (the default) that's the first person on a new server, then only people
+ * a household invited by this address. Applies to every way in: email and
+ * password, Google, Apple.
+ */
+export async function maySignUp(email: string): Promise<boolean> {
+  if (env.SIGN_UPS === "open") return true;
+  if (await noAccountsYet()) return true;
+  const [invited] = await db
+    .select({ id: schema.invitation.id })
+    .from(schema.invitation)
+    .where(
+      and(
+        eq(sql`lower(${schema.invitation.email})`, email.toLowerCase()),
+        eq(schema.invitation.status, "pending"),
+        gt(schema.invitation.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return invited !== undefined;
+}
+
+/**
+ * One person belongs to one household, for now: the app shows one family's
+ * lists, plan and chores, and many places read "the" household. So someone
+ * already in a household can't start another or accept an invite to one.
+ */
+export const ONE_HOUSEHOLD_MESSAGE =
+  "You're already in a household. The owner of that household has to remove you before you can join or start another.";
+
+async function inAHousehold(userId: string): Promise<boolean> {
+  const [row] = await db.select({ id: schema.member.id }).from(schema.member).where(eq(schema.member.userId, userId)).limit(1);
+  return row !== undefined;
+}
+
+function oneHousehold(userId: string): Promise<void> {
+  return inAHousehold(userId).then((already) => {
+    if (already) throw new APIError("FORBIDDEN", { message: ONE_HOUSEHOLD_MESSAGE });
+  });
+}
+
 const publicUrl = new URL(env.PUBLIC_URL);
 export const auth = betterAuth({
   baseURL: env.PUBLIC_URL,
@@ -60,6 +110,19 @@ export const auth = betterAuth({
   // homefarer:// is the mobile app's own scheme (app.json).
   trustedOrigins: [env.PUBLIC_URL, "homefarer://", ...env.TRUSTED_ORIGINS, ...(apple ? ["https://appleid.apple.com"] : [])],
   database: drizzleAdapter(db, { provider: "pg", schema }),
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          if (!(await maySignUp(user.email))) {
+            throw new APIError("FORBIDDEN", {
+              message: "This Homefarer is invite-only. Ask someone in your household to invite this email address.",
+            });
+          }
+        },
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     // Only offered when email is set up; the app hides "Forgot password?" otherwise.
@@ -88,6 +151,18 @@ export const auth = betterAuth({
       ac: householdAc,
       roles: householdRoles,
       creatorRole: "owner",
+      // One household per person (see ONE_HOUSEHOLD_MESSAGE).
+      organizationHooks: {
+        beforeCreateOrganization: async ({ user }) => {
+          await oneHousehold(user.id);
+        },
+        beforeAcceptInvitation: async ({ user }) => {
+          await oneHousehold(user.id);
+        },
+        beforeAddMember: async ({ member }) => {
+          await oneHousehold(member.userId);
+        },
+      },
       // Households are small; this is a sanity limit, not a product rule.
       membershipLimit: 20,
       invitationExpiresIn: 7 * 24 * 60 * 60,

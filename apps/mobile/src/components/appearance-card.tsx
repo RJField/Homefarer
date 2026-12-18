@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ROOM_STYLE_LABELS, type RoomStyleChoice } from '@homefarer/shared';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Card, Chip } from '@/components/ui';
@@ -25,6 +26,7 @@ export function AppearanceCard() {
         {(Object.keys(Themes) as ThemeName[]).map((name) => {
           const option = Themes[name];
           const colors = option[scheme];
+          const rooms = option.rooms[scheme];
           const selected = appearance.theme === name;
           return (
             <Pressable
@@ -42,8 +44,17 @@ export function AppearanceCard() {
                 },
               ]}>
               <View style={[styles.swatches, { backgroundColor: colors.background, borderColor: theme.border }]}>
-                {[colors.tint, colors.secondary, colors.accent].map((c) => (
-                  <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
+                {/* The house, then the kitchen, pantry, utility room and living room. */}
+                {(
+                  [
+                    ['house', colors.tint],
+                    ['kitchen', rooms.kitchen],
+                    ['pantry', rooms.pantry],
+                    ['utility', rooms.utility],
+                    ['living', rooms.living],
+                  ] as const
+                ).map(([room, c]) => (
+                  <View key={room} style={[styles.swatch, { backgroundColor: c }]} />
                 ))}
               </View>
               <View style={styles.flex}>
@@ -60,6 +71,34 @@ export function AppearanceCard() {
         {MODES.map(({ mode, label }) => (
           <Chip key={mode} label={label} selected={appearance.mode === mode} onPress={() => appearance.setMode(mode)} />
         ))}
+      </View>
+      <ThemedText type="smallBold">Rooms</ThemedText>
+      <View accessibilityRole="radiogroup" accessibilityLabel="How the rooms are furnished" style={styles.modes}>
+        {(Object.keys(ROOM_STYLE_LABELS) as RoomStyleChoice[]).map((style) => (
+          <Chip
+            key={style}
+            label={ROOM_STYLE_LABELS[style].name}
+            selected={appearance.roomStyle === style}
+            onPress={() => appearance.setRoomStyle(style)}
+          />
+        ))}
+      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {ROOM_STYLE_LABELS[appearance.roomStyle].description}
+      </ThemedText>
+      <View style={styles.row}>
+        <View style={styles.flex}>
+          <ThemedText type="small">Seasonal touches</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Lights in December, blossom in spring, leaves in autumn
+          </ThemedText>
+        </View>
+        <Switch
+          accessibilityLabel="Seasonal touches"
+          value={appearance.seasonal}
+          onValueChange={appearance.setSeasonal}
+          trackColor={{ true: theme.tint }}
+        />
       </View>
       <ThemedText type="small" themeColor="textSecondary">
         Saved on this device only, so everyone in the household can pick their own.
@@ -89,4 +128,5 @@ const styles = StyleSheet.create({
   },
   swatch: { width: 16, height: 16, borderRadius: 8 },
   modes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
 });

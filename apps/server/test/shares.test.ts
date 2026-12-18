@@ -109,9 +109,9 @@ describe("share links", () => {
       expect(html).toContain("<title>Mum&#39;s &quot;best&quot; &lt;pie&gt;</title>");
       expect(meta(html, "og:site_name")).toBe("Homefarer");
       expect(meta(html, "og:url")).toBe(made.url);
-      expect(meta(html, "og:image")).toBe("http://localhost:3000/share-preview.png");
+      expect(meta(html, "og:image")).toBe("http://localhost:3000/share-preview.png?v=2");
       expect(meta(html, "robots")).toContain("noindex");
-      expect(html).toContain('<link rel="apple-touch-icon" href="http://localhost:3000/apple-touch-icon.png" />');
+      expect(html).toContain('<link rel="apple-touch-icon" href="http://localhost:3000/apple-touch-icon.png?v=2" />');
       expect(html).not.toMatch(/apples|Secret family notes|alice/);
     });
 

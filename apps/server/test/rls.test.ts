@@ -5,7 +5,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "../src/db";
 import { asUser } from "../src/db/request";
 import {
-  calendarLink, chat, chatMember, chatMessage, householdEvent, itemShare, listItem, recipe, shoppingList,
+  calendarLink, chat, chatMember, chatMessage, householdEvent, householdIngredient, householdSetting, householdWord, itemShare, listItem, recipe,
+  shoppingList,
 } from "../src/db/schema";
 import { household, signUp, type TestUser } from "./helpers";
 
@@ -105,5 +106,29 @@ describe("row-level security", () => {
 
   it("shows nothing when no one is signed in", async () => {
     expect(await asUser("", (tx) => tx.select().from(recipe))).toEqual([]);
+  });
+});
+
+describe("household settings", () => {
+  it("are changed only by the owner, at the database too", async () => {
+    // A grown-up who isn't the owner can't change the household's settings, staples or words.
+    for (const who of [bob, kid]) {
+      await expect(asUser(who.id, (tx) => tx.insert(householdSetting).values({ householdId: home, aiEnabled: false, updatedBy: who.id }))).rejects.toThrow();
+      await expect(
+        asUser(who.id, (tx) => tx.insert(householdIngredient).values({ householdId: home, key: "salt", name: "Salt", category: "staple", addedBy: who.id })),
+      ).rejects.toThrow();
+    }
+    await asUser(alice.id, (tx) => tx.insert(householdSetting).values({ householdId: home, aiEnabled: false, updatedBy: alice.id }));
+    await asUser(alice.id, (tx) => tx.insert(householdIngredient).values({ householdId: home, key: "salt", name: "Salt", category: "staple", addedBy: alice.id }));
+    await asUser(bob.id, (tx) => tx.insert(householdWord).values({ householdId: home, word: "yuzu", addedBy: bob.id }));
+
+    for (const who of [bob, kid]) {
+      expect(await asUser(who.id, (tx) => tx.update(householdSetting).set({ aiEnabled: true, updatedBy: who.id }).returning())).toEqual([]);
+      expect(await asUser(who.id, (tx) => tx.delete(householdIngredient).where(eq(householdIngredient.householdId, home)).returning())).toEqual([]);
+      expect(await asUser(who.id, (tx) => tx.delete(householdWord).where(eq(householdWord.householdId, home)).returning())).toEqual([]);
+    }
+    // Everyone in the household still sees them.
+    expect(await asUser(kid.id, (tx) => tx.select({ aiEnabled: householdSetting.aiEnabled }).from(householdSetting))).toEqual([{ aiEnabled: false }]);
+    expect(await asUser(alice.id, (tx) => tx.delete(householdWord).where(eq(householdWord.householdId, home)).returning())).toHaveLength(1);
   });
 });

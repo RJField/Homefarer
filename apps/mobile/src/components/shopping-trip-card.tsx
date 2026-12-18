@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { AskShopper } from '@/components/trip-request-card';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -21,6 +22,16 @@ export function ProgressBar({ done, total }: { done: number; total: number }) {
   );
 }
 
+/** "just now", "3 min ago", "1 h ago", "yesterday", "4 days ago" */
+export function sinceLabel(iso: string): string {
+  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  const days = Math.round(minutes / (24 * 60));
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
 /** "Weekly shop and Sam's list, and 1 more" */
 export function tripListNames(trip: Pick<ShoppingTrip, 'lists' | 'otherLists'>): string {
   const names = trip.lists.map((l) => l.name);
@@ -29,7 +40,12 @@ export function tripListNames(trip: Pick<ShoppingTrip, 'lists' | 'otherLists'>):
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/** The card a shopping trip shows in its chat: who, which lists, how far along, and a way in. */
+/**
+ * The card a shopping trip shows in its chat: who, which lists, how far along
+ * and the last thing in the basket, and a way in. It updates in place as
+ * things are ticked, instead of a message for every tick. Everyone else can
+ * ask the shopper for something from here.
+ */
 export function ShoppingTripCard({ trip, myId }: { trip: ShoppingTrip; myId: string | undefined }) {
   const mine = trip.shopper.userId === myId;
   const over = trip.endedAt !== null;
@@ -49,11 +65,18 @@ export function ShoppingTripCard({ trip, myId }: { trip: ShoppingTrip; myId: str
           </ThemedText>
         </View>
       ) : null}
+      {trip.lastTicked && !over ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Last in the basket: {trip.lastTicked.text}, {sinceLabel(trip.lastTicked.at)}
+          {trip.lastTicked.byShopper ? '' : ' (ticked at home)'}
+        </ThemedText>
+      ) : null}
       <Link href={{ pathname: '/shop/[id]', params: { id: trip.id } }} asChild>
         <Pressable accessibilityRole="link">
-          <ThemedText type="smallBold">{over ? 'See the list ›' : mine ? 'Back to my list ›' : 'See the list, add something ›'}</ThemedText>
+          <ThemedText type="smallBold">{mine && !over ? 'Back to my list ›' : 'See the list ›'}</ThemedText>
         </Pressable>
       </Link>
+      {!mine && !over ? <AskShopper tripId={trip.id} shopperName={trip.shopper.name} /> : null}
     </ThemedView>
   );
 }

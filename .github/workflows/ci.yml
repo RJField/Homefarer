@@ -44,6 +44,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The migration check compares against main's history.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -51,6 +54,21 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - name: Lint the app
+        run: pnpm --filter @homefarer/mobile lint
+      # Parallel branches renumber migrations when they merge. A slip there
+      # makes existing databases skip a change silently, so check the order,
+      # and on a pull request check that no migration already on main changed.
+      - name: Check migrations
+        run: pnpm db:check ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+      - name: Check the schema has no changes without a migration
+        run: |
+          pnpm --filter @homefarer/server exec drizzle-kit generate --name schema-drift
+          if [ -n "$(git status --porcelain apps/server/drizzle)" ]; then
+            echo "::error::The database schema changed without a migration. Run pnpm db:generate and commit the result."
+            git status --porcelain apps/server/drizzle
+            exit 1
+          fi
       - name: Build the web app
         run: pnpm --filter @homefarer/mobile exec expo export --platform web
 

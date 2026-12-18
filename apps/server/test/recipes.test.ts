@@ -38,6 +38,22 @@ describe("recipes", () => {
     expect((await outsider.request(`/api/recipes/${r.id}`)).status).toBe(404);
   });
 
+  it("lists ingredient names and descriptions for search, only on recipes the viewer can see", async () => {
+    const r = await json<{ id: string }>(
+      alice.request("/api/recipes", { method: "POST", body: { ...pasta, title: "Garden pasta", description: "Quick weeknight dinner." } }),
+    );
+    type Row = { id: string; ingredients: string[]; description: string | null };
+    const mine = (await json<Row[]>(alice.request("/api/recipes"))).find((x) => x.id === r.id);
+    expect(mine?.ingredients).toEqual(["spaghetti", "onion", "butter", "salt"]);
+    expect(mine?.description).toBe("Quick weeknight dinner.");
+    // Private until shared: nobody else's list carries it, ingredients included.
+    expect((await json<Row[]>(bob.request("/api/recipes"))).some((x) => x.id === r.id)).toBe(false);
+
+    await alice.request(`/api/recipes/${r.id}/sharing`, { method: "PUT", body: { householdId: home, visibility: "household" } });
+    expect((await json<Row[]>(bob.request("/api/recipes"))).find((x) => x.id === r.id)?.ingredients).toContain("spaghetti");
+    expect((await json<Row[]>(outsider.request("/api/recipes"))).some((x) => x.id === r.id)).toBe(false);
+  });
+
   it("keeps ingredient order through an edit", async () => {
     const r = await json<{ id: string }>(alice.request("/api/recipes", { method: "POST", body: pasta }));
     const edited = await json<{ ingredients: { name: string }[] }>(

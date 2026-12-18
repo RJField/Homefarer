@@ -18,6 +18,9 @@ export function addDays(day: string, n: number): string {
 
 export const today = () => toDay(new Date());
 
+/** The later of two days. */
+export const maxDay = (a: string, b: string) => (a > b ? a : b);
+
 /** The Monday of the week the day is in. */
 export function weekStart(day: string): string {
   const d = fromDay(day);
@@ -50,4 +53,25 @@ export function eventTimeLabel(e: { day: string; endDay: string | null; startTim
     return `All day, until ${fromDay(e.endDay).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`;
   }
   return e.endTime ? `${e.startTime} to ${e.endTime}` : e.startTime;
+}
+
+/** "Today", "Yesterday", or "Thu 17 Dec", for a moment such as when a shopping trip started. */
+export function dayOf(iso: string): string {
+  const day = toDay(new Date(iso));
+  if (day === today()) return 'Today';
+  if (day === addDays(today(), -1)) return 'Yesterday';
+  return fromDay(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** "Fri 18 Dec": the date itself, even when it's today. */
+export function dateOf(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/**
+ * A chat's name. A shopping trip's chat also gives the date the shopper set off, since there's one for every trip:
+ * "Robin's Shopping Trip · Fri 18 Dec".
+ */
+export function chatTitle(c: { kind: string; title: string; createdAt: string }): string {
+  return c.kind === 'trip' ? `${c.title} · ${dateOf(c.createdAt)}` : c.title;
 }

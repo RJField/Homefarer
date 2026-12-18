@@ -6,6 +6,7 @@ import { Button, Card, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { currentSubscription, pushSupported, turnOffPush, turnOnPush } from '@/lib/push';
+import { isIosBrowserTab } from '@/lib/web-app';
 
 const devicesKey = ['push-devices'];
 const hereKey = ['push-here'];
@@ -35,8 +36,9 @@ export function NotificationsCard() {
       <ThemedText type="smallBold">Notifications</ThemedText>
       {!supported ? (
         <ThemedText type="small" themeColor="textSecondary">
-          This browser can&apos;t show notifications. On iPhone and iPad, add Homefarer to your Home Screen first. The phone
-          apps will get notifications in a later update.
+          {isIosBrowserTab()
+            ? 'To get notifications on this iPhone or iPad, add Homefarer to your Home Screen: tap the Share button, then "Add to Home Screen". Then open Homefarer from its icon and turn them on here.'
+            : "This browser can't show notifications. The phone apps will get notifications in a later update."}
         </ThemedText>
       ) : (
         <>

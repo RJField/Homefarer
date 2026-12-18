@@ -1,8 +1,13 @@
 import { canEdit, canManage, canView, ROLES, type Role, type Shareable, type Viewer } from "@homefarer/shared";
-import { and, eq, exists, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, or, type SQL } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { Db } from "./db";
 import { itemShare, member } from "./db/schema";
+
+/** A membership's role as stored (free text in the auth tables). Anything unknown gets the least access. */
+export function asRole(role: string): Role {
+  return (ROLES as readonly string[]).includes(role) ? (role as Role) : "child";
+}
 
 /**
  * Server side of the private-by-default rule. Every query for a shareable
@@ -14,11 +19,13 @@ export async function loadViewer(db: Db, userId: string): Promise<Viewer> {
   const rows = await db
     .select({ householdId: member.organizationId, role: member.role })
     .from(member)
-    .where(eq(member.userId, userId));
+    .where(eq(member.userId, userId))
+    // A person is in one household (auth.ts); if older data has more, the first joined is "theirs", every time.
+    .orderBy(asc(member.createdAt));
   const memberships = new Map<string, Role>();
   for (const r of rows) {
     // Unknown roles get the least access.
-    memberships.set(r.householdId, (ROLES as readonly string[]).includes(r.role) ? (r.role as Role) : "child");
+    memberships.set(r.householdId, asRole(r.role));
   }
   return { userId, memberships };
 }

@@ -6,7 +6,7 @@ import { sessionCookie } from './auth';
 import { keys } from './queries';
 import { serverUrl } from './server';
 
-type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'events' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string } | { type: 'household' } | { type: 'trips' } | { type: 'dietary' };
+type LiveMessage = { type: 'list'; id: string } | { type: 'recipe'; id: string } | { type: 'lists' } | { type: 'plan' } | { type: 'events' } | { type: 'checkin'; id: string } | { type: 'chat'; id: string } | { type: 'household' } | { type: 'trips' } | { type: 'dietary' } | { type: 'chores' } | { type: 'staples' };
 
 /**
  * Keeps a live connection to the server while signed in and the app is in
@@ -62,6 +62,12 @@ export function useLiveUpdates(enabled: boolean) {
           qc.invalidateQueries({ queryKey: keys.checkins });
           return;
         }
+        if (message.type === 'chores') {
+          qc.invalidateQueries({ queryKey: keys.chores });
+          // Meals show who cooks them.
+          qc.invalidateQueries({ queryKey: keys.plan });
+          return;
+        }
         if (message.type === 'events') {
           qc.invalidateQueries({ queryKey: keys.events });
           return;
@@ -71,6 +77,11 @@ export function useLiveUpdates(enabled: boolean) {
           qc.invalidateQueries({ queryKey: keys.me });
           qc.invalidateQueries({ queryKey: keys.plan });
           qc.invalidateQueries({ queryKey: keys.recipes });
+          return;
+        }
+        if (message.type === 'staples') {
+          qc.invalidateQueries({ queryKey: keys.ingredientCategories });
+          qc.invalidateQueries({ queryKey: keys.checkins });
           return;
         }
         if (message.type === 'plan') {

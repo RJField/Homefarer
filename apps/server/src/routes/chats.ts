@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createChatSchema, sendChatMessageSchema } from "@homefarer/shared";
-import { and, asc, count, desc, eq, gt, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -11,20 +11,25 @@ import { chat, chatMember, chatMessage, chatRead, member, organization, recipe, 
 import { notify } from "../live";
 import { pushTo } from "../push";
 import { proposalView } from "./meal-proposals";
-import { tripView } from "./trips";
+import { requestView, tripView } from "./trips";
 
 type Chat = typeof chat.$inferSelect;
 type Viewer = AppEnv["Variables"]["viewer"];
 
 /** The household chat, made the first time anyone looks. */
-async function householdChat(db: Db, householdId: string): Promise<Chat> {
+export async function householdChat(db: Db, householdId: string): Promise<Chat> {
   const found = await db.query.chat.findFirst({ where: and(eq(chat.householdId, householdId), eq(chat.kind, "household")) });
   if (found) return found;
   await db.insert(chat).values({ householdId, kind: "household" }).onConflictDoNothing();
   return (await db.query.chat.findFirst({ where: and(eq(chat.householdId, householdId), eq(chat.kind, "household")) }))!;
 }
 
-/** Everyone in a chat: the whole household for its household chat, else the listed members still in the household. */
+/** The household chat and each shopping trip's chat are for everyone in the household; other chats list their members. */
+export function wholeHousehold(c: Pick<Chat, "kind">): boolean {
+  return c.kind === "household" || c.kind === "trip";
+}
+
+/** Everyone in a chat: the whole household for its household and trip chats, else the listed members still in the household. */
 async function membersOf(db: Db, c: Chat): Promise<{ userId: string; name: string }[]> {
   const inHousehold = db
     .select({ userId: member.userId, name: user.name })
@@ -32,7 +37,7 @@ async function membersOf(db: Db, c: Chat): Promise<{ userId: string; name: strin
     .innerJoin(user, eq(user.id, member.userId))
     .where(eq(member.organizationId, c.householdId))
     .$dynamic();
-  if (c.kind === "household") return inHousehold.orderBy(asc(member.createdAt));
+  if (wholeHousehold(c)) return inHousehold.orderBy(asc(member.createdAt));
   const listed = await db.select({ userId: chatMember.userId }).from(chatMember).where(eq(chatMember.chatId, c.id));
   const ids = listed.map((l) => l.userId);
   if (ids.length === 0) return [];
@@ -41,7 +46,7 @@ async function membersOf(db: Db, c: Chat): Promise<{ userId: string; name: strin
 
 async function canRead(db: Db, viewer: Viewer, c: Chat | undefined): Promise<boolean> {
   if (!c || !viewer.memberships.has(c.householdId)) return false;
-  if (c.kind === "household") return true;
+  if (wholeHousehold(c)) return true;
   const [row] = await db
     .select({ one: chatMember.userId })
     .from(chatMember)
@@ -58,24 +63,32 @@ async function loadChat(db: Db, viewer: Viewer, id: string): Promise<Chat | null
 /** What a shared recipe or list looks like to this viewer: its title only if they may open it. */
 async function attachmentView(db: Db, viewer: Viewer, a: ChatAttachment | null) {
   if (!a) return null;
+  const { id } = a;
   if (a.type === "shopping_trip") {
-    const trip = await tripView(db, viewer, a.id);
-    return trip ? { ...a, title: `${trip.shopper.name} is shopping`, visible: true, trip } : { ...a, title: null, visible: false };
+    const type = a.type;
+    const trip = await tripView(db, viewer, id);
+    return trip ? { type, id, title: `${trip.shopper.name} is shopping`, visible: true, trip } : { type, id, title: null, visible: false };
   }
   // The message text says what was ticked; the list was one the household can see.
-  if (a.type === "shopping_tick") return { ...a, title: null, visible: true };
+  if (a.type === "shopping_tick") return { type: a.type, id, title: null, visible: true };
+  if (a.type === "trip_request") {
+    const type = a.type;
+    const request = await requestView(db, viewer, id);
+    return request ? { type, id, title: request.text, visible: true, request } : { type, id, title: null, visible: false };
+  }
   if (a.type === "meal_proposal") {
-    const proposal = await proposalView(db, viewer, a.id);
-    return proposal ? { ...a, title: proposal.title, visible: true, proposal } : { ...a, title: null, visible: false };
+    const type = a.type;
+    const proposal = await proposalView(db, viewer, id);
+    return proposal ? { type, id, title: proposal.title, visible: true, proposal } : { type, id, title: null, visible: false };
   }
   if (a.type === "recipe") {
-    const r = await db.query.recipe.findFirst({ where: eq(recipe.id, a.id) });
+    const r = await db.query.recipe.findFirst({ where: eq(recipe.id, id) });
     const ok = r && (await loadAccess(db, viewer, "recipe", r)).view;
-    return { ...a, title: ok ? r.title : null, visible: Boolean(ok) };
+    return { type: a.type, id, title: ok ? r.title : null, visible: Boolean(ok) };
   }
-  const l = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, a.id) });
+  const l = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, id) });
   const ok = l && (await loadAccess(db, viewer, "shopping_list", l)).view;
-  return { ...a, title: ok ? l.name : null, visible: Boolean(ok) };
+  return { type: a.type, id, title: ok ? l.name : null, visible: Boolean(ok) };
 }
 
 function title(c: Chat, members: { userId: string; name: string }[], viewerId: string, householdName: string): string {
@@ -113,6 +126,8 @@ async function summary(db: Db, viewer: Viewer, c: Chat) {
       : null,
     unread: unread?.n ?? 0,
     lastMessageAt: c.lastMessageAt,
+    archivedAt: c.archivedAt,
+    createdAt: c.createdAt,
   };
 }
 
@@ -175,6 +190,12 @@ export async function refreshHouseholdChat(db: Db, householdId: string) {
   await tell(db, await householdChat(db, householdId));
 }
 
+/** Chats this person can read in their households: the household-wide ones and the ones they're in. */
+function readable(db: Db, viewer: Viewer, households: string[]) {
+  const mine = db.select({ id: chatMember.chatId }).from(chatMember).where(eq(chatMember.userId, viewer.userId));
+  return and(inArray(chat.householdId, households), or(inArray(chat.kind, ["household", "trip"]), inArray(chat.id, mine)));
+}
+
 export const chats = new Hono<AppEnv>()
   /** The viewer's chats, newest activity first. */
   .get("/", async (c) => {
@@ -182,12 +203,41 @@ export const chats = new Hono<AppEnv>()
     const households = [...viewer.memberships.keys()];
     if (households.length === 0) return c.json([]);
     for (const h of households) await householdChat(db, h);
-    const mine = db.select({ id: chatMember.chatId }).from(chatMember).where(eq(chatMember.userId, viewer.userId));
     const rows = await db
       .select()
       .from(chat)
-      .where(and(inArray(chat.householdId, households), or(eq(chat.kind, "household"), inArray(chat.id, mine))))
+      .where(and(readable(db, viewer, households), isNull(chat.archivedAt)))
       .orderBy(desc(chat.lastMessageAt));
+    return c.json(await Promise.all(rows.map((r) => summary(db, viewer, r))));
+  })
+
+  /**
+   * Archived chats, such as finished shopping trips, newest first. `q` looks
+   * for words in the chat's name or its messages.
+   */
+  .get("/archived", async (c) => {
+    const { db, viewer } = c.var;
+    const households = [...viewer.memberships.keys()];
+    if (households.length === 0) return c.json([]);
+    const q = (c.req.query("q") ?? "").trim().slice(0, 100);
+    const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    const rows = await db
+      .select()
+      .from(chat)
+      .where(
+        and(
+          readable(db, viewer, households),
+          isNotNull(chat.archivedAt),
+          q
+            ? or(
+                ilike(chat.title, like),
+                exists(db.select({ one: sql`1` }).from(chatMessage).where(and(eq(chatMessage.chatId, chat.id), ilike(chatMessage.body, like)))),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(desc(chat.lastMessageAt))
+      .limit(50);
     return c.json(await Promise.all(rows.map((r) => summary(db, viewer, r))));
   })
 
@@ -256,6 +306,7 @@ export const chats = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const ch = await loadChat(db, viewer, c.req.param("id"));
     if (!ch) return c.json({ error: "Not found" }, 404);
+    if (ch.archivedAt) return c.json({ error: "This chat is archived" }, 409);
     const input = sendChatMessageSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Write a message first" }, 400);
     const { id, body, attachment } = input.data;

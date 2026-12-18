@@ -153,6 +153,22 @@ describe("removing someone from the household", () => {
     expect(deleted).not.toContain(`/calendars/alex-cal/events/${familyEventId(robins!.id)}`);
   });
 
+  it("lets only the owner invite people or change their role", async () => {
+    const [boss, grownUp, child] = await Promise.all([signUp("Inv-owner"), signUp("Inv-adult"), signUp("Inv-kid")]);
+    const house = await household([[boss, "owner"], [grownUp, "adult"], [child, "child"]]);
+    const invite = (u: TestUser) =>
+      u.request("/api/auth/organization/invite-member", { method: "POST", body: { email: `new-${u.id}@example.test`, role: "adult", organizationId: house } });
+    expect((await invite(grownUp)).status).toBe(403);
+    expect((await invite(child)).status).toBe(403);
+    expect((await invite(boss)).status).toBe(200);
+    const [childMember] = await db.select().from(member).where(eq(member.userId, child.id));
+    const promote = await grownUp.request("/api/auth/organization/update-member-role", {
+      method: "POST",
+      body: { memberId: childMember!.id, role: "adult", organizationId: house },
+    });
+    expect(promote.status).toBe(403);
+  });
+
   it("lets the owner remove a child too", async () => {
     expect((await remove(owner, home, kid.id)).status).toBe(204);
     expect((await json<Me>(kid.request("/api/me"))).households).toEqual([]);

@@ -1,8 +1,10 @@
-import { addAmounts, formatAmount, parseQuickEntry, UNITS, type Amount, type Unit, type Visibility } from '@homefarer/shared';
+import { addAmounts, formatAmount, UNITS, type Amount, type Unit, type Visibility } from '@homefarer/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
+import { ClearPastMeals } from '@/components/clear-past-meals';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
@@ -11,7 +13,6 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Household, ItemSource, ListItem, ShoppingList } from '@/lib/api';
 import { shortDay, SLOT_LABEL } from '@/lib/dates';
 import {
-  useAddItem,
   useDeleteItem,
   useDeleteList,
   useIsOnline,
@@ -56,7 +57,7 @@ function ListDetail() {
     <Screen>
       <Stack.Screen options={{ title: list.data.name }} />
       <SyncStatus />
-      <AddItem listId={id} />
+      <AddItem listId={id} items={list.data.items} />
 
       <Card style={styles.items}>
         {open.length === 0 ? (
@@ -67,6 +68,9 @@ function ListDetail() {
           open.map((item) => <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />)
         )}
       </Card>
+
+      {/* Shows only when meals from before today still have groceries here. */}
+      <ClearPastMeals listId={id} />
 
       {done.length > 0 ? (
         <>
@@ -92,30 +96,36 @@ function ListDetail() {
   );
 }
 
-function AddItem({ listId }: { listId: string }) {
-  const add = useAddItem(listId);
+function AddItem({ listId, items }: { listId: string; items: ListItem[] }) {
+  // Checked for typos and duplicates, then shown at once and sent in the background, or later when offline.
+  const check = useCheckedAdd(listId, items);
   const [text, setText] = useState('');
 
   function submit() {
     if (!text.trim()) return;
-    // Shows at once and is sent in the background, or later when offline.
-    add.add(parseQuickEntry(text));
+    check.submit(text);
     setText('');
   }
 
   return (
-    <View style={styles.addRow}>
-      <View style={styles.addField}>
-        <TextField
-          placeholder="Add item, e.g. 2 l milk"
-          value={text}
-          onChangeText={setText}
-          onSubmitEditing={submit}
-          submitBehavior="submit"
-          returnKeyType="done"
-        />
+    <View style={styles.addWrap}>
+      <View style={styles.addRow}>
+        <View style={styles.addField}>
+          <TextField
+            placeholder="Add item, e.g. 2 l milk"
+            value={text}
+            onChangeText={(t) => {
+              setText(t);
+              if (check.prompt) check.dismiss();
+            }}
+            onSubmitEditing={submit}
+            submitBehavior="submit"
+            returnKeyType="done"
+          />
+        </View>
+        <Button title="Add" onPress={submit} disabled={!text.trim()} />
       </View>
-      <Button title="Add" onPress={submit} disabled={!text.trim()} />
+      <EntryPrompt check={check} />
     </View>
   );
 }
@@ -194,14 +204,14 @@ function ItemRow({ listId, item, myId }: { listId: string; item: ListItem; myId:
                   {g.total}
                 </ThemedText>
               </View>
-              {g.parts.map((s, i) => (
+              {partRows(g.parts, myId).map((row, i) => (
                 <View key={i} style={styles.sourceRow}>
                   <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
-                    {sourceDetail(s, myId)}
+                    {row.detail}
                   </ThemedText>
-                  {g.parts.length > 1 ? (
+                  {row.amount ? (
                     <ThemedText type="small" themeColor="textSecondary">
-                      {formatAmount(s.quantity, s.unit) || 'some'}
+                      {row.amount}
                     </ThemedText>
                   ) : null}
                 </View>
@@ -219,9 +229,9 @@ function personName(s: ItemSource, myId: string | null): string {
   return s.addedByName?.split(' ')[0] ?? 'someone';
 }
 
-/** "Curry", "Weekly check-in" or "Typed in": what put this amount on the list. */
+/** "Curry", "Weekly check-in", "Asked on Home" or "Typed in": what put this amount on the list. */
 function sourceTitle(s: ItemSource): string {
-  if (s.source === 'chat') return 'Weekly check-in';
+  if (s.source === 'chat') return s.label === 'Home' ? 'Asked on Home' : 'Weekly check-in';
   if (s.source === 'manual') return 'Typed in';
   return s.label ?? 'A recipe';
 }
@@ -265,16 +275,43 @@ function groupSources(sources: ItemSource[]): SourceGroup[] {
 }
 
 /** One line under the item: "From Curry", "2 meals · Curry", "3 recipes · Curry, Salad, Soup". */
+/**
+ * The lines under a source, one per person and meal. Repeats without an
+ * amount ("bananas" asked for twice) become one line, and amounts show only
+ * when there are some to show.
+ */
+function partRows(parts: ItemSource[], myId: string | null): { detail: string; amount: string }[] {
+  const rows: { detail: string; amount: string; times: number }[] = [];
+  const showAmounts = parts.length > 1 && parts.some((p) => p.quantity !== null);
+  for (const p of parts) {
+    const detail = sourceDetail(p, myId);
+    const amount = showAmounts ? formatAmount(p.quantity, p.unit) : '';
+    const same = !amount ? rows.find((r) => r.detail === detail && !r.amount) : undefined;
+    if (same) same.times++;
+    else rows.push({ detail, amount, times: 1 });
+  }
+  return rows.map((r) => ({ detail: r.times > 1 ? `${r.detail} (${r.times} times)` : r.detail, amount: r.amount }));
+}
+
+/** "you", "you and Sam", "Sam, Alex and you": everyone who added to a line, once each. */
+function peopleNames(parts: ItemSource[], myId: string | null): string {
+  const names = [...new Set(parts.map((p) => personName(p, myId)))];
+  return names.length <= 1 ? (names[0] ?? 'someone') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 function sourceSummary(sources: ItemSource[], myId: string | null): string | null {
   if (sources.length === 0) return null;
-  // Your own typed-in line needs no explaining.
-  if (sources.length === 1 && sources[0]!.source === 'manual' && sources[0]!.addedBy === myId) return null;
-  const only = sources.length === 1 ? sources[0]! : null;
-  if (only?.source === 'manual') return `Added by ${personName(only, myId)}`;
   const groups = groupSources(sources);
   if (groups.length === 1) {
-    const meals = groups[0]!.parts.length;
-    return meals > 1 ? `${meals} meals · ${groups[0]!.title}` : `From ${groups[0]!.title}`;
+    const g = groups[0]!;
+    const kind = g.parts[0]!.source;
+    // Who added it, the same way for every source: "Added by you", "Weekly check-in · asked for by Sam".
+    if (kind === 'manual') return `Added by ${peopleNames(g.parts, myId)}`;
+    if (kind === 'chat') return `${g.title} · asked for by ${peopleNames(g.parts, myId)}`;
+    const meals = g.parts.filter((p) => p.source === 'meal_plan').length;
+    if (meals > 1) return `${meals} meals · ${g.title}`;
+    if (kind === 'recipe') return `From ${g.title} · added by ${peopleNames(g.parts, myId)}`;
+    return `From ${g.title}`;
   }
   // The count first, so it still shows when the names are cut short.
   const allRecipes = groups.every((g) => g.parts[0]!.source === 'recipe' || g.parts[0]!.source === 'meal_plan');
@@ -367,6 +404,7 @@ function DeleteList({ listId }: { listId: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  addWrap: { gap: Spacing.two },
   addRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' },
   addField: { flex: 1 },
   items: { gap: 0, paddingVertical: Spacing.one },

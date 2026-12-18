@@ -1,12 +1,24 @@
 import type {
+  HouseholdAiMode,
+  HouseholdAiSettings,
+  ManagedModel,
+  SelfAiInput,
+  ChapterPlan,
+  CookbookRequest,
   Avatar,
+  ChoreStatus,
+  CreateChore,
+  MealChoreSettings,
+  UpdateChore,
+  MealTimes,
+  PastMeal,
+  PlanCycle,
+  ClearedPastMeals,
   CreateListItem,
   CreateChat,
   CreateMeal,
-  DietaryConflict,
   DietaryNeeds,
   SendChatMessage,
-  MealSlot,
   UpdateMeal,
   CreateShoppingList,
   CreateShareLink,
@@ -14,16 +26,50 @@ import type {
   OwnEventInput,
   UpdateEvent,
   RecipeDraft,
-  RecipeIngredient,
   RecipeInput,
-  Role,
   StartShoppingTrip,
+  TripRequestInput,
   UpdateListItem,
-  Visibility,
+  CalendarStatus,
+  ChatSummary,
+  ChatThread,
+  Checkin,
+  Chore,
+  ChoreDay,
+  ChoreDayDetail,
+  DietNuggets,
+  FamilyEvent,
+  HouseholdInsights,
+  HouseholdPet,
+  InvitationPreview,
+  PersonTimeline,
+  WaitingInvitations,
+  IngredientCategoryEntry,
+  ListItem,
+  Me,
+  Meal,
+  MealProposal,
+  MealVote,
+  NotificationSettings,
+  OwnEvent,
+  PublicShare,
+  PushDevice,
+  Recipe,
+  RecipeSummary,
+  SavedRecipe,
+  ShareLink,
+  Sharing,
+  ShoppingList,
+  ShoppingListSummary,
+  ShoppingTrip,
+  TripRequest,
+  VisitorReport,
 } from '@homefarer/shared';
 import { Platform } from 'react-native';
 
+import { telemetryHeaders } from './analytics';
 import { sessionCookie } from './auth';
+import { fromDay } from './dates';
 import type { ImportedDraft } from './draft';
 import { serverUrl } from './server';
 
@@ -34,187 +80,52 @@ export interface PickedFile {
   file?: File;
 }
 
-export interface ChatSummary {
-  id: string;
-  kind: 'household' | 'group' | 'direct';
-  title: string;
-  members: { userId: string; name: string }[];
-  lastMessage: { body: string; authorName: string | null; hasAttachment: boolean; createdAt: string } | null;
-  unread: number;
-  lastMessageAt: string;
+// What the server sends back. One copy, in the shared package, for the server and the app.
+export type {
+  CalendarStatus,
+  ChatMessage,
+  ChatSummary,
+  ChatThread,
+  Checkin,
+  CheckinMessage,
+  Chore,
+  ChoreComment,
+  ChoreDay,
+  ChoreDayDetail,
+  DietNuggets,
+  FamilyEvent,
+  Household,
+  HouseholdMember,
+  HouseholdPet,
+  IngredientCategoryEntry,
+  ItemSource,
+  ListItem,
+  Me,
+  Meal,
+  MealChoreSlot,
+  MealProposal,
+  MealVote,
+  NotificationSettings,
+  OwnEvent,
+  PastMeal,
+  PersonConflict,
+  PublicShare,
+  PushDevice,
+  Recipe,
+  RecipeSummary,
+  SavedRecipe,
+  ShareLink,
+  Sharing,
+  ShoppingList,
+  ShoppingListSummary,
+  ShoppingTrip,
+  TripRequest,
+} from '@homefarer/shared';
+
+/** When the day began on this device, as an instant. */
+function since(day: string): string {
+  return fromDay(day).toISOString();
 }
-
-export interface ChatMessage {
-  id: string;
-  authorId: string | null;
-  authorName: string | null;
-  body: string;
-  attachment:
-    | { type: 'recipe' | 'list'; id: string; title: string | null; visible: boolean }
-    | { type: 'meal_proposal'; id: string; title: string | null; visible: boolean; proposal?: MealProposal }
-    | { type: 'shopping_trip'; id: string; title: string | null; visible: boolean; trip?: ShoppingTrip }
-    /** One item ticked off on a shopping trip; the message text says which. */
-    | { type: 'shopping_tick'; id: string; title: null; visible: boolean }
-    | null;
-  createdAt: string;
-}
-
-export type MealVote = 'yes' | 'meh' | 'no';
-
-/** A meal suggested in the household chat, waiting for the person who suggested it to decide. */
-export interface MealProposal {
-  id: string;
-  title: string;
-  day: string;
-  slot: MealSlot;
-  servings: number;
-  recipeId: string | null;
-  status: 'open' | 'accepted' | 'cancelled';
-  proposedBy: { id: string; name: string };
-  mine: boolean;
-  votes: { userId: string; name: string; choice: MealVote }[];
-  myVote: MealVote | null;
-}
-
-/** Someone out shopping, as this person sees it: only the lists they can open are named. */
-export interface ShoppingTrip {
-  id: string;
-  householdId: string;
-  shopper: { userId: string; name: string };
-  chatId: string;
-  /** The shopper let the household know. */
-  announce: boolean;
-  lists: { id: string; name: string; visibility: Visibility; total: number; done: number }[];
-  /** Lists on the trip this person can't open, such as the shopper's own. */
-  otherLists: number;
-  total: number;
-  done: number;
-  startedAt: string;
-  endedAt: string | null;
-}
-
-export interface NotificationSettings {
-  shoppingTrips: boolean;
-}
-
-export interface ChatThread extends ChatSummary {
-  messages: ChatMessage[];
-  hasMore: boolean;
-}
-
-/** An event in the person's own Google calendar. Read live from Google, shown only to them. */
-export interface OwnEvent {
-  id: string;
-  title: string;
-  day: string;
-  endDay: string | null;
-  startTime: string | null;
-  endTime: string | null;
-  location: string | null;
-  notes: string | null;
-  canEdit: boolean;
-  recurring: boolean;
-  link: string | null;
-}
-
-export interface CalendarStatus {
-  ownScope: string;
-  ownCalendars: boolean;
-  available: boolean;
-  scope: string;
-  connected: boolean;
-  timeZone: string | null;
-  lastError: string | null;
-  slotTimes: Record<MealSlot, { start: string; minutes: number; label: string }>;
-}
-
-export interface CheckinMessage {
-  id: string;
-  /** Null for the app's own replies. */
-  authorId: string | null;
-  authorName: string | null;
-  body: string;
-  added: { text: string; quantity: number | null; unit: string | null }[];
-  createdAt: string;
-}
-
-export interface Checkin {
-  id: string;
-  weekStart: string;
-  list: { id: string; name: string } | null;
-  /** Whether the server has AI on, so the check-in can hold a real conversation. */
-  ai: boolean;
-  members: { userId: string; name: string; answered: boolean }[];
-  messages: CheckinMessage[];
-}
-
-export interface Meal {
-  id: string;
-  day: string;
-  slot: MealSlot;
-  title: string;
-  servings: number;
-  /** Null when there is no recipe, or it isn't shared with you. */
-  recipeId: string | null;
-  shared: boolean;
-  listedAt: string | null;
-  listId: string | null;
-  ownerId: string;
-  /** Whose dietary needs the meal clashes with: everyone it's planned for. */
-  conflicts: PersonConflict[];
-}
-
-/** A clash between a meal or recipe and one person's dietary needs. */
-export interface PersonConflict extends DietaryConflict {
-  userId: string;
-  name: string;
-}
-
-export interface FamilyEvent {
-  id: string;
-  title: string;
-  day: string;
-  endDay: string | null;
-  startTime: string | null;
-  endTime: string | null;
-  location: string | null;
-  notes: string | null;
-  visibility: Visibility;
-  sharedWith: string[];
-  ownerId: string;
-  canEdit: boolean;
-  canManage: boolean;
-}
-
-export interface ShareLink {
-  id: string;
-  expiresAt: string | null;
-  createdAt: string;
-}
-
-/** What someone outside the household sees when they open a link. No names, no ids. */
-export type PublicShare =
-  | {
-      type: 'recipe';
-      expiresAt: string | null;
-      recipe: {
-        title: string;
-        description: string | null;
-        servings: number;
-        prepMinutes: number | null;
-        cookMinutes: number | null;
-        tags: string[];
-        sourceUrl: string | null;
-        ingredients: RecipeIngredient[];
-        prepSteps: string[];
-        steps: string[];
-      };
-    }
-  | {
-      type: 'list';
-      expiresAt: string | null;
-      list: { name: string; items: { text: string; quantity: number | null; unit: string | null; checked: boolean }[] };
-    };
 
 export class ApiError extends Error {
   constructor(
@@ -232,7 +143,7 @@ function authHeaders(): Record<string, string> {
 async function raw(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
   const res = await fetch(`${serverUrl()}${path}`, {
     method: init.method ?? 'GET',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...telemetryHeaders() },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     credentials: Platform.OS === 'web' ? 'include' : 'omit',
   });
@@ -245,123 +156,73 @@ async function raw(path: string, init: { method?: string; body?: unknown } = {})
 
 async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await raw(path, init);
-  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+  // 202 and 204 replies (like the test notification) have no body to parse.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
-
-export interface HouseholdMember {
-  userId: string;
-  name: string;
-  role: Role;
-  /** Their own avatar, or null until they make one. */
-  avatar: Avatar | null;
-  /** Diets, allergies and ingredients they avoid. */
-  dietary: DietaryNeeds;
-}
-
-/** A pet: a name and an avatar, no account. */
-export interface HouseholdPet {
-  id: string;
-  name: string;
-  avatar: Avatar | null;
-}
-
-export interface Household {
-  id: string;
-  name: string;
-  role: Role;
-  members: HouseholdMember[];
-  pets: HouseholdPet[];
-}
-
-export interface Me {
-  user: { id: string; name: string; email: string; avatar: Avatar | null; dietary: DietaryNeeds };
-  households: Household[];
-  /** Whether the server has an AI set up, for features such as tag ideas. */
-  ai: boolean;
-}
-
-export interface ShoppingListSummary {
-  id: string;
-  name: string;
-  kind: 'personal' | 'household' | 'store';
-  ownerId: string;
-  householdId: string | null;
-  visibility: Visibility;
-  openItems: number;
-  updatedAt: string;
-}
-
-export interface ListItem {
-  id: string;
+export interface AssistantTurn {
+  from: 'person' | 'homefarer';
   text: string;
-  quantity: number | null;
-  unit: string | null;
-  checked: boolean;
-  addedBy: string | null;
-  /** Who ticked it and when; missing on edits still waiting to be sent. */
-  checkedBy?: string | null;
-  checkedAt?: string | null;
-  /** Where the line came from: each recipe, meal or check-in that added to it. Missing on lines not yet synced. */
-  sources?: ItemSource[];
+  /** Recipes the assistant named in this reply, to open. Not sent back. */
+  recipes?: { id: string; title: string }[];
 }
 
-export interface ItemSource {
-  source: 'manual' | 'recipe' | 'meal_plan' | 'chat';
-  /** Recipe or meal title; null when it's someone's recipe you can't open. */
-  label: string | null;
-  recipeId: string | null;
-  day: string | null;
-  slot: 'breakfast' | 'lunch' | 'dinner' | null;
-  quantity: number | null;
-  unit: string | null;
-  addedBy: string | null;
-  addedByName: string | null;
-}
-
-export interface ShoppingList extends Omit<ShoppingListSummary, 'openItems'> {
-  sharedWith: string[];
-  items: ListItem[];
-}
-
-export interface Sharing {
-  householdId: string | null;
-  visibility: Visibility;
-  sharedWith: string[];
-}
-
-export interface RecipeSummary {
-  id: string;
-  title: string;
-  servings: number;
-  prepMinutes: number | null;
-  cookMinutes: number | null;
-  tags: string[];
-  imageUrl: string | null;
-  ownerId: string;
-  householdId: string | null;
-  visibility: Visibility;
-}
-
-export interface Recipe extends RecipeSummary {
-  description: string | null;
-  sourceUrl: string | null;
-  ingredients: RecipeIngredient[];
-  prepSteps: string[];
-  steps: string[];
-  sharedWith: string[];
-  /** Who in the family it clashes with. */
-  conflicts: PersonConflict[];
-}
-
-export interface PushDevice {
-  id: string;
-  device: string | null;
-  createdAt: string;
-}
 
 export const api = {
   me: () => request<Me>('/api/me'),
+  /** Turn detailed usage analytics off (or back on) for yourself. */
+  setAnalyticsOptOut: (optOut: boolean) => request<{ optOut: boolean }>('/api/me/analytics', { method: 'PUT', body: { optOut } }),
+  /** One person's recent activity, for the people in ANALYTICS_ADMINS (detailed mode). */
+  personTimeline: (userId: string, days: number) =>
+    request<PersonTimeline>(`/api/admin/analytics/people/${encodeURIComponent(userId)}?days=${days}`),
+  /** What the household has been up to over the last few weeks, to the given day. */
+  insights: (householdId: string, to: string, weeks: number) =>
+    request<HouseholdInsights>(`/api/insights?household=${encodeURIComponent(householdId)}&to=${to}&weeks=${weeks}`),
+  /** The server's visitor analytics. Only for the people it names in ANALYTICS_ADMINS. */
+  visitorReport: (days: number) => request<VisitorReport>(`/api/admin/analytics?days=${days}`),
+  /** Invites waiting for you, when your email address is verified (Google or Apple sign-in). */
+  myInvitations: () => request<WaitingInvitations>('/api/me/invitations'),
+  /** What an invite link is for, before signing in. Sends no cookies. */
+  invitationPreview: async (id: string): Promise<InvitationPreview> => {
+    const res = await fetch(`${serverUrl()}/api/public/invitations/${encodeURIComponent(id)}`, { credentials: 'omit' });
+    const body = (await res.json().catch(() => ({}))) as InvitationPreview & { error?: string };
+    if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+    return body;
+  },
+  /** The household's own words, which the spelling check on lists accepts. */
+  words: () => request<string[]>('/api/words'),
+  addWords: (words: string[]) => request<void>('/api/words', { method: 'POST', body: { words } }),
+  removeWord: (word: string) => request<void>(`/api/words/${encodeURIComponent(word)}`, { method: 'DELETE' }),
+  /** The Home screen's add box, as a chat with the assistant. Needs AI on. */
+  askAssistant: (listId: string, message: string, history: AssistantTurn[]) =>
+    request<{ reply: string; changed: boolean; recipes: { id: string; title: string }[] }>(`/api/lists/${listId}/assistant`, {
+      method: 'POST',
+      body: { message, history: history.map(({ from, text }) => ({ from, text })) },
+    }),
+  /** The household's advanced AI settings (owner only). The key itself never comes back. */
+  householdAiSettings: (householdId: string) => request<HouseholdAiSettings>(`/api/household/${householdId}/ai`),
+  setHouseholdAiMode: (householdId: string, mode: HouseholdAiMode) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/mode`, { method: 'PUT', body: { mode } }),
+  setManagedModel: (householdId: string, model: ManagedModel) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/managed`, { method: 'PUT', body: { model } }),
+  /** Checks the connection with one small question, then saves it and switches to it. */
+  saveSelfAi: (householdId: string, input: SelfAiInput) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/self`, { method: 'PUT', body: input }),
+  forgetSelfAi: (householdId: string) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/self`, { method: 'DELETE' }),
+  /** Where to sign in to OpenRouter to link the household's account. */
+  linkOpenRouter: (householdId: string, model: string, returnTo: string) =>
+    request<{ url: string }>(`/api/household/${householdId}/ai/openrouter`, { method: 'POST', body: { model, returnTo } }),
+  setHouseholdAi: (householdId: string, aiEnabled: boolean) =>
+    request<{ aiEnabled: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiEnabled } }),
+  /** Whether the Home assistant may look through recipes. */
+  setHouseholdAiRecipes: (householdId: string, aiRecipes: boolean) =>
+    request<{ aiRecipes: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiRecipes } }),
+  setPlanCycle: (householdId: string, planCycle: PlanCycle) =>
+    request<{ planCycle: PlanCycle }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { planCycle } }),
+  setMealTimes: (householdId: string, mealTimes: MealTimes) =>
+    request<{ mealTimes: MealTimes }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealTimes } }),
   addPet: (householdId: string, name: string) =>
     request<HouseholdPet>('/api/pets', { method: 'POST', body: { householdId, name } }),
   removePet: (id: string) => request<void>(`/api/pets/${id}`, { method: 'DELETE' }),
@@ -371,11 +232,21 @@ export const api = {
     request<{ avatar: Avatar }>(`/api/pets/${id}/avatar`, { method: 'PUT', body: avatar }),
   removeMember: (householdId: string, userId: string) =>
     request<void>(`/api/household/${householdId}/members/${userId}`, { method: 'DELETE' }),
+  /** The household's ingredient categories, such as its staples. */
+  ingredientCategories: () => request<IngredientCategoryEntry[]>('/api/ingredients'),
+  addStaples: (names: string[]) =>
+    request<IngredientCategoryEntry[]>('/api/ingredients', { method: 'POST', body: { names, category: 'staple' } }),
+  removeIngredientCategory: (key: string) => request<void>(`/api/ingredients/${encodeURIComponent(key)}`, { method: 'DELETE' }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
   list: (id: string) => request<ShoppingList>(`/api/lists/${id}`),
   createList: (body: Partial<CreateShoppingList> & { name: string }) =>
     request<ShoppingListSummary>('/api/lists', { method: 'POST', body }),
   deleteList: (id: string) => request<void>(`/api/lists/${id}`, { method: 'DELETE' }),
+  /** Groceries still on lists for meals planned before today, by meal; with `listId`, only that list. */
+  pastMeals: (today: string, listId?: string) =>
+    request<PastMeal[]>(`/api/lists/past-meals?today=${today}${listId ? `&list=${listId}` : ''}`),
+  clearPastMeals: (today: string, listId?: string) =>
+    request<ClearedPastMeals>('/api/lists/past-meals/clear', { method: 'POST', body: { today, listId } }),
   setSharing: (id: string, body: Sharing) => request<ShoppingListSummary>(`/api/lists/${id}/sharing`, { method: 'PUT', body }),
   addItem: (listId: string, body: Partial<CreateListItem> & { text: string }) =>
     request<ListItem>(`/api/lists/${listId}/items`, { method: 'POST', body }),
@@ -403,8 +274,8 @@ export const api = {
     return body;
   },
   createRecipe: (body: Partial<RecipeInput> & { title: string }) =>
-    request<Recipe>('/api/recipes', { method: 'POST', body }),
-  updateRecipe: (id: string, body: RecipeDraft) => request<Recipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
+    request<SavedRecipe>('/api/recipes', { method: 'POST', body }),
+  updateRecipe: (id: string, body: RecipeDraft) => request<SavedRecipe>(`/api/recipes/${id}`, { method: 'PUT', body }),
   suggestTags: (body: {
     title: string;
     ingredients: string[];
@@ -415,7 +286,7 @@ export const api = {
   }) => request<{ tags: string[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/suggest-tags', { method: 'POST', body }),
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
-    request<Recipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
+    request<SavedRecipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
   pushKey: () => request<{ publicKey: string }>('/api/push/key'),
   pushDevices: () => request<PushDevice[]>('/api/push/subscriptions'),
   addPushDevice: (body: { endpoint: string; keys: { p256dh: string; auth: string }; device: string }) =>
@@ -430,8 +301,12 @@ export const api = {
   trip: (id: string) => request<ShoppingTrip>(`/api/trips/${id}`),
   startTrip: (body: StartShoppingTrip) => request<ShoppingTrip>('/api/trips', { method: 'POST', body }),
   finishTrip: (id: string) => request<ShoppingTrip>(`/api/trips/${id}/finish`, { method: 'POST' }),
+  askShopper: (tripId: string, body: TripRequestInput) => request<TripRequest>(`/api/trips/${tripId}/requests`, { method: 'POST', body }),
+  decideRequest: (r: Pick<TripRequest, 'id' | 'tripId'>, action: 'add' | 'decline' | 'withdraw') =>
+    request<TripRequest>(`/api/trips/${r.tripId}/requests/${r.id}/${action}`, { method: 'POST' }),
   chats: () => request<ChatSummary[]>('/api/chats'),
   chat: (id: string) => request<ChatThread>(`/api/chats/${id}`),
+  archivedChats: (q: string) => request<ChatSummary[]>(`/api/chats/archived${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   startChat: (body: CreateChat) => request<ChatSummary>('/api/chats', { method: 'POST', body }),
   sendChatMessage: (chatId: string, body: SendChatMessage) =>
     request<{ id: string }>(`/api/chats/${chatId}/messages`, { method: 'POST', body }),
@@ -449,11 +324,20 @@ export const api = {
   enableCalendar: (timeZone: string, today: string) =>
     request<{ connected: boolean; meals?: number }>('/api/calendar/enable', { method: 'POST', body: { timeZone, today } }),
   disableCalendar: () => request<{ connected: boolean }>('/api/calendar/disable', { method: 'POST' }),
-  checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}`),
-  /** This week's check-in if it has started, without starting it. */
-  peekCheckin: (week: string) => request<Checkin | null>(`/api/checkins/current?week=${week}&create=0`),
+  /**
+   * The planning cycle's check-in, started on first open. `week` is the cycle's first day; `since` tells the server
+   * when that day began here, so the first person in a new cycle clears what was ticked off before it.
+   */
+  checkin: (week: string) => request<Checkin>(`/api/checkins/current?week=${week}&since=${encodeURIComponent(since(week))}`),
+  /** This cycle's check-in if it has started, without starting it. Opening the app in a new cycle still resets the lists. */
+  peekCheckin: (week: string) =>
+    request<Checkin | null>(`/api/checkins/current?week=${week}&since=${encodeURIComponent(since(week))}&create=0`),
+  /** Answers "are this week's staples stocked?": keys of the ones running low, or none. */
+  checkStaples: (id: string, low: string[]) => request<Checkin>(`/api/checkins/${id}/staples`, { method: 'POST', body: { low } }),
   sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
+  /** Notes on the 7 days from `from`. */
+  dietNuggets: (from: string) => request<DietNuggets>(`/api/meal-plan/nuggets?from=${from}`),
   planMeal: (body: CreateMeal) => request<Meal>('/api/meal-plan', { method: 'POST', body }),
   suggestMeal: (body: CreateMeal) => request<{ id: string; chatId: string }>('/api/meal-proposals', { method: 'POST', body }),
   /** Meal suggestions still waiting for a decision, in the person's households. */
@@ -468,11 +352,37 @@ export const api = {
   /** Address of the cookbook zip: all recipes, or the ones picked. */
   cookbookPath: (ids?: string[]) => `/api/recipes/export${ids?.length ? `?ids=${ids.join(',')}` : ''}`,
   cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
+  /** The cookbook as one PDF, with its cover, chapters and contents. */
+  cookbookPdf: async (body: CookbookRequest) => (await raw('/api/recipes/cookbook', { method: 'POST', body })).arrayBuffer(),
+  /** Chapter ideas for the cookbook: from the household's AI when it's on, otherwise by kind of dish. */
+  cookbookChapters: (ids?: string[]) =>
+    request<{ chapters: ChapterPlan[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/cookbook/chapters', { method: 'POST', body: { ids } }),
   events: (from: string, to: string) => request<FamilyEvent[]>(`/api/events?from=${from}&to=${to}`),
   event: (id: string) => request<FamilyEvent>(`/api/events/${id}`),
   createEvent: (body: CreateEvent) => request<FamilyEvent>('/api/events', { method: 'POST', body }),
   updateEvent: (id: string, body: UpdateEvent) => request<FamilyEvent>(`/api/events/${id}`, { method: 'PATCH', body }),
   removeEvent: (id: string) => request<void>(`/api/events/${id}`, { method: 'DELETE' }),
+  chores: (today: string) => request<Chore[]>(`/api/chores?today=${today}`),
+  chore: (id: string, today: string) => request<Chore>(`/api/chores/${id}?today=${today}`),
+  choreDays: (from: string, to: string) => request<ChoreDay[]>(`/api/chores/days?from=${from}&to=${to}`),
+  createChore: (body: CreateChore) => request<Chore>('/api/chores', { method: 'POST', body }),
+  updateChore: (id: string, body: UpdateChore) => request<Chore>(`/api/chores/${id}`, { method: 'PATCH', body }),
+  /** "I'll do it": take a chore nobody has yet. */
+  takeChore: (id: string) => request<Chore>(`/api/chores/${id}/take`, { method: 'POST' }),
+  letGoOfChore: (id: string) => request<Chore>(`/api/chores/${id}/let-go`, { method: 'POST' }),
+  /** Who does one time of a repeating chore; null leaves that time with nobody. */
+  setChoreDayAssignee: (id: string, day: string, assigneeId: string | null) =>
+    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/assignee`, { method: 'PUT', body: { assigneeId } }),
+  setMealChores: (householdId: string, mealChores: MealChoreSettings) =>
+    request<{ mealChores: MealChoreSettings }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealChores } }),
+  removeChore: (id: string) => request<void>(`/api/chores/${id}`, { method: 'DELETE' }),
+  choreDay: (id: string, day: string) => request<ChoreDayDetail>(`/api/chores/${id}/days/${day}`),
+  setChoreStatus: (id: string, day: string, status: ChoreStatus) =>
+    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}`, { method: 'PUT', body: { status } }),
+  addChoreComment: (id: string, day: string, body: string) =>
+    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/comments`, { method: 'POST', body: { body } }),
+  removeChoreComment: (id: string, day: string, commentId: string) =>
+    request<void>(`/api/chores/${id}/days/${day}/comments/${commentId}`, { method: 'DELETE' }),
   shareLinks: (type: 'recipe' | 'list', id: string) =>
     request<ShareLink[]>(`/api/shares?type=${type}&id=${encodeURIComponent(id)}`),
   createShareLink: (body: CreateShareLink) =>

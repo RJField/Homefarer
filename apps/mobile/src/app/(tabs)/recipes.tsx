@@ -1,13 +1,14 @@
-import { Link } from 'expo-router';
+import { matchReasonLabel, searchRecipes } from '@homefarer/shared';
+import { Link, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { RecipeCardStencil } from '@/components/recipe-card-stencil';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { RecipeSummary } from '@/lib/api';
-import { downloadCookbook } from '@/lib/cookbook';
 import { minutesLabel } from '@/lib/format';
 import { useMe, useRecipes } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
@@ -26,29 +27,14 @@ function Recipes() {
   const [query, setQuery] = useState('');
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<unknown>(null);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return recipes.data ?? [];
-    return (recipes.data ?? []).filter(
-      (r) => r.title.toLowerCase().includes(q) || r.tags.some((t) => t.includes(q)),
-    );
-  }, [recipes.data, query]);
+  const shown = useMemo(() => searchRecipes(recipes.data ?? [], query), [recipes.data, query]);
+  const searching = query.trim().length > 0;
 
-  async function exportCookbook(ids?: string[]) {
-    setExporting(true);
-    setExportError(null);
-    try {
-      await downloadCookbook(ids);
-      setSelecting(false);
-      setPicked([]);
-    } catch (e) {
-      setExportError(e);
-    } finally {
-      setExporting(false);
-    }
+  function makeCookbook(ids?: string[]) {
+    setSelecting(false);
+    setPicked([]);
+    router.push({ pathname: '/recipes/cookbook', params: ids ? { ids: ids.join(',') } : {} });
   }
 
   return (
@@ -60,7 +46,7 @@ function Recipes() {
         {recipes.data?.length ? (
           <Button
             kind="secondary"
-            title={selecting ? 'Cancel' : 'Export cookbook'}
+            title={selecting ? 'Cancel' : 'Make a cookbook'}
             onPress={() => {
               setSelecting(!selecting);
               setPicked([]);
@@ -73,30 +59,28 @@ function Recipes() {
       {selecting ? (
         <Card>
           <ThemedText type="small">
-            Download a zip with one printable PDF per recipe. Tap recipes to pick some, or export them all.
+            Bind your recipes into one printable book, with a cover of your household, chapters and contents. Tap
+            recipes to pick some, or use them all.
           </ThemedText>
           <View style={styles.actions}>
             <Button
-              title={`Export all (${recipes.data?.length ?? 0})`}
+              title={`All recipes (${recipes.data?.length ?? 0})`}
               kind="secondary"
-              onPress={() => exportCookbook()}
-              busy={exporting && picked.length === 0}
+              onPress={() => makeCookbook()}
               style={styles.flex}
             />
             <Button
-              title={`Export picked (${picked.length})`}
-              onPress={() => exportCookbook(picked)}
+              title={`Picked (${picked.length})`}
+              onPress={() => makeCookbook(picked)}
               disabled={picked.length === 0}
-              busy={exporting && picked.length > 0}
               style={styles.flex}
             />
           </View>
-          <ErrorText error={exportError} />
         </Card>
       ) : null}
 
       {recipes.data?.length ? (
-        <TextField placeholder="Search recipes or tags" value={query} onChangeText={setQuery} />
+        <TextField placeholder="Search by name, ingredient or tag" value={query} onChangeText={setQuery} />
       ) : null}
 
       {recipes.isPending ? <Loading /> : null}
@@ -111,19 +95,35 @@ function Recipes() {
         </Card>
       ) : null}
 
-      {shown.map((r) =>
+      {searching && recipes.data?.length && shown.length === 0 ? (
+        <Card>
+          <ThemedText type="smallBold">Nothing matches “{query.trim()}”</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Search looks through recipe names, ingredients, tags and descriptions. Try a single ingredient, like
+            “garlic”, or check the spelling.
+          </ThemedText>
+          <Button kind="secondary" title="Clear search" onPress={() => setQuery('')} />
+        </Card>
+      ) : null}
+
+      {shown.map(({ recipe: r, reasons }) =>
         selecting ? (
           <Pressable
             key={r.id}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: picked.includes(r.id) }}
             onPress={() => setPicked(picked.includes(r.id) ? picked.filter((p) => p !== r.id) : [...picked, r.id])}>
-            <RecipeRow recipe={r} picked={picked.includes(r.id)} mine={r.ownerId === me.data?.user.id} />
+            <RecipeRow
+              recipe={r}
+              picked={picked.includes(r.id)}
+              mine={r.ownerId === me.data?.user.id}
+              why={matchReasonLabel(reasons)}
+            />
           </Pressable>
         ) : (
           <Link key={r.id} href={{ pathname: '/recipes/[id]', params: { id: r.id } }} asChild>
             <Pressable>
-              <RecipeRow recipe={r} mine={r.ownerId === me.data?.user.id} />
+              <RecipeRow recipe={r} mine={r.ownerId === me.data?.user.id} why={matchReasonLabel(reasons)} />
             </Pressable>
           </Link>
         ),
@@ -132,12 +132,24 @@ function Recipes() {
   );
 }
 
-function RecipeRow({ recipe, picked, mine }: { recipe: RecipeSummary; picked?: boolean; mine: boolean }) {
+function RecipeRow({
+  recipe,
+  picked,
+  mine,
+  why,
+}: {
+  recipe: RecipeSummary;
+  picked?: boolean;
+  mine: boolean;
+  /** Why it turned up in a search, such as "contains olive oil". */
+  why?: string | null;
+}) {
   const theme = useTheme();
   const time = minutesLabel(recipe);
   const facts = [time, `serves ${recipe.servings}`, mine ? null : 'shared with you'].filter(Boolean).join(' · ');
   return (
     <Card style={[styles.row, picked ? { borderColor: theme.tint, borderWidth: 2 } : null]}>
+      <RecipeCardStencil recipeId={recipe.id} ingredients={recipe.ingredients} />
       {picked !== undefined ? (
         <View style={[styles.check, { borderColor: picked ? theme.tint : theme.textSecondary }, picked && { backgroundColor: theme.tint }]}>
           {picked ? <ThemedText style={{ color: theme.onTint, fontWeight: 700 }}>✓</ThemedText> : null}
@@ -148,6 +160,11 @@ function RecipeRow({ recipe, picked, mine }: { recipe: RecipeSummary; picked?: b
         <ThemedText type="small" themeColor="textSecondary">
           {facts}
         </ThemedText>
+        {why ? (
+          <ThemedText type="small" themeColor="tint" numberOfLines={2}>
+            {why}
+          </ThemedText>
+        ) : null}
         {recipe.tags.length ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             {recipe.tags.slice(0, 4).join(', ')}
@@ -161,6 +178,6 @@ function RecipeRow({ recipe, picked, mine }: { recipe: RecipeSummary; picked?: b
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   actions: { flexDirection: 'row', gap: Spacing.two },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, overflow: 'hidden' },
   check: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });

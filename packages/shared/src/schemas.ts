@@ -96,6 +96,8 @@ export const createMealSchema = z
     servings: z.number().int().positive().max(100).default(4),
     /** Indexes of the recipe's ingredients already at home. */
     skip: z.array(z.number().int().nonnegative()).max(200).default([]),
+    /** Indexes of staple ingredients to buy anyway; other staples stay off the grocery list. */
+    buyStaples: z.array(z.number().int().nonnegative()).max(200).default([]),
     /** Put it on the household's shared plan (the default when there is one), or keep it to yourself. */
     shared: z.boolean().default(true),
   })
@@ -239,6 +241,14 @@ export const startShoppingTripSchema = z.object({
   announce: z.boolean().default(true),
 });
 export type StartShoppingTrip = z.infer<typeof startShoppingTripSchema>;
+
+/** "Can you also get...?" once someone is already out shopping. The shopper adds it or says no. */
+export const tripRequestSchema = z.object({
+  text: z.string().trim().min(1).max(200),
+  quantity: z.number().positive().nullable().default(null),
+  unit: unitSchema.nullable().default(null),
+});
+export type TripRequestInput = z.infer<typeof tripRequestSchema>;
 
 export const notificationSettingsSchema = z.object({
   /** Hear when someone in the household goes shopping. */

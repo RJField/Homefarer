@@ -1,12 +1,26 @@
+import { ALL_MEAL_TIMES, DEFAULT_PLAN_CYCLE, mealChoreSettingsSchema, mealTimesSchema, planCycleSchema } from "@homefarer/shared";
 import { and, eq, gte, inArray, or } from "drizzle-orm";
 import { Hono } from "hono";
+import { z } from "zod";
+
+/** Any of the settings; what isn't given stays as it was. */
+const settingsSchema = z
+  .object({
+    aiEnabled: z.boolean().optional(),
+    aiRecipes: z.boolean().optional(),
+    mealTimes: mealTimesSchema.optional(),
+    mealChores: mealChoreSettingsSchema.optional(),
+    planCycle: planCycleSchema.optional(),
+  })
+  .refine((s) => Object.values(s).some((v) => v !== undefined));
 
 import { viewersOf } from "../access";
 import type { AppEnv } from "../app";
-import { calendarAccessLost } from "../calendar/sync";
+import { background, calendarAccessLost, choreChanged } from "../calendar/sync";
+import { ensureMealChores, mealChoresFor } from "../chores/meal-chores";
 import type { Db } from "../db";
 import { systemDb } from "../db/request";
-import { chat, chatMember, householdEvent, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
+import { chat, chatMember, chore, choreAssignment, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
 import { notify } from "../live";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -59,32 +73,44 @@ async function handOver(tx: Tx, householdId: string, removedId: string, ownerId:
     await tx.delete(itemShare).where(and(eq(itemShare.itemType, type), eq(itemShare.userId, removedId), inArray(itemShare.itemId, familyItems)));
   }
 
+  // Their chores wait for someone else to be picked; times they'd taken on go back to the usual person.
+  const householdChores = tx.select({ id: chore.id }).from(chore).where(eq(chore.householdId, householdId));
+  const tookOn = await tx
+    .delete(choreAssignment)
+    .where(and(eq(choreAssignment.assigneeId, removedId), inArray(choreAssignment.choreId, householdChores)))
+    .returning({ choreId: choreAssignment.choreId, day: choreAssignment.day });
+  await tx.update(chore).set({ assigneeId: null }).where(and(eq(chore.householdId, householdId), eq(chore.assigneeId, removedId)));
+
   const chats = tx.select({ id: chat.id }).from(chat).where(eq(chat.householdId, householdId));
   await tx.delete(chatMember).where(and(eq(chatMember.userId, removedId), inArray(chatMember.chatId, chats)));
   await tx.delete(member).where(and(eq(member.organizationId, householdId), eq(member.userId, removedId)));
+  return tookOn;
 }
 
-/** Meals and family events in the household that may be in someone's Google calendar, with who sees them now. */
+/** Meals, family events and chores in the household that may be in someone's Google calendar, with who sees them now. */
 async function calendarItems(db: Db, householdId: string) {
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 7);
   const from = since.toISOString().slice(0, 10);
-  const [meals, events] = await Promise.all([
+  const [meals, events, chores] = await Promise.all([
     db.select().from(mealPlanEntry).where(and(eq(mealPlanEntry.householdId, householdId), gte(mealPlanEntry.day, from))),
     db
       .select()
       .from(householdEvent)
       .where(and(eq(householdEvent.householdId, householdId), or(gte(householdEvent.day, from), gte(householdEvent.endDay, from)))),
+    db.select({ id: chore.id, assigneeId: chore.assigneeId }).from(chore).where(eq(chore.householdId, householdId)),
   ]);
   return {
     meals: await Promise.all(meals.map(async (m) => ({ id: m.id, viewers: await viewersOf(db, "meal_plan", m) }))),
     events: await Promise.all(events.map(async (e) => ({ id: e.id, viewers: await viewersOf(db, "event", e) }))),
+    chores: chores.map((c) => ({ id: c.id, viewers: c.assigneeId ? [c.assigneeId] : [] })),
   };
 }
 
 /**
- * The household's people. The owner is the one family admin: only they can
- * remove someone. Adults can invite; children take part.
+ * The household's people. The owner is the one family admin: only they
+ * invite, add pets, remove someone and change household settings. Everyone
+ * else sees them.
  */
 export const household = new Hono<AppEnv>().delete("/:householdId/members/:userId", async (c) => {
   const { viewer } = c.var;
@@ -93,8 +119,8 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
 
   const role = viewer.memberships.get(householdId);
   if (!role) return c.json({ error: "Not found" }, 404);
-  if (role !== "owner") return c.json({ error: "Only the household owner can remove people" }, 403);
-  if (userId === viewer.userId) return c.json({ error: "The owner can't remove themselves" }, 400);
+  if (role !== "owner") return c.json({ error: "Only the adult who runs the household can remove people" }, 403);
+  if (userId === viewer.userId) return c.json({ error: "You can't remove yourself" }, 400);
 
   // The removal and the hand-over touch other people's rows, so they run as
   // the server, in one transaction, after the owner check above.
@@ -105,14 +131,61 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
       .where(and(eq(member.organizationId, householdId), eq(member.userId, userId)));
     if (!target) return null;
     const before = await calendarItems(tx as unknown as Db, householdId);
-    await handOver(tx, householdId, userId, viewer.userId);
+    const tookOn = await handOver(tx, householdId, userId, viewer.userId);
     const remaining = await tx.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
-    return { before, remaining: remaining.map((m) => m.userId) };
+    return { before, tookOn, remaining: remaining.map((m) => m.userId) };
   });
   if (!result) return c.json({ error: "Not found" }, 404);
 
   calendarAccessLost(result.before);
+  // Times they'd taken on leave their calendar; the usual person gets those days back.
+  const tookOnChores = [...new Set(result.tookOn.map((t) => t.choreId))];
+  if (tookOnChores.length > 0) {
+    const rows = await systemDb.select().from(chore).where(inArray(chore.id, tookOnChores));
+    for (const row of rows) {
+      choreChanged(row, { people: [userId], days: result.tookOn.filter((t) => t.choreId === row.id).map((t) => t.day) });
+    }
+  }
   // Everyone's screens change: the member list, and what the removed person sees.
   notify([...result.remaining, userId], { type: "household" });
   return c.body(null, 204);
-});
+})
+  /** Household settings. Only the owner changes them; everyone sees them in /api/me. */
+  .put("/:householdId/settings", async (c) => {
+    const { db, viewer } = c.var;
+    const householdId = c.req.param("householdId");
+    const role = viewer.memberships.get(householdId);
+    if (!role) return c.json({ error: "Not found" }, 404);
+    if (role !== "owner") return c.json({ error: "Only the adult who runs the household can change household settings" }, 403);
+    const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Say whether AI is on, which meals to plan, which meal chores to make, or when planning starts over" }, 400);
+    const { aiEnabled, aiRecipes, mealTimes, mealChores, planCycle } = input.data;
+    const changes = {
+      ...(aiEnabled === undefined ? {} : { aiEnabled }),
+      ...(aiRecipes === undefined ? {} : { aiRecipes }),
+      ...(mealTimes === undefined ? {} : { mealTimes }),
+      ...(mealChores === undefined ? {} : { mealChores }),
+      ...(planCycle === undefined ? {} : { planCycle }),
+      updatedBy: viewer.userId,
+    };
+    const [saved] = await db
+      .insert(householdSetting)
+      .values({ householdId, ...changes })
+      .onConflictDoUpdate({ target: householdSetting.householdId, set: { ...changes, updatedAt: new Date() } })
+      .returning();
+    const people = await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
+    notify(people.map((p) => p.userId), { type: "household" });
+    if (mealChores) {
+      // Upcoming meals get or lose their cooking and clean-up chores.
+      const from = new Date().toISOString().slice(0, 10);
+      const to = new Date(Date.now() + 62 * 86_400_000).toISOString().slice(0, 10);
+      background(() => ensureMealChores(householdId, from, to));
+    }
+    return c.json({
+      aiEnabled: saved!.aiEnabled,
+      aiRecipes: saved!.aiRecipes,
+      mealTimes: saved!.mealTimes ?? ALL_MEAL_TIMES,
+      mealChores: saved!.mealChores ?? (await mealChoresFor(db, householdId)),
+      planCycle: saved!.planCycle ?? DEFAULT_PLAN_CYCLE,
+    });
+  });

@@ -1,4 +1,4 @@
-import { formatIngredient, householdCast, MEAL_SLOTS, type MealSlot, type Visibility } from '@homefarer/shared';
+import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
+import { NutritionCard } from '@/components/nutrition-card';
 import { RecipeHeader } from '@/components/recipe-header';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
 import { ThemedText } from '@/components/themed-text';
@@ -16,7 +17,7 @@ import { api, type Recipe } from '@/lib/api';
 import { downloadCookbook } from '@/lib/cookbook';
 import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
-import { keys, useIsOnline, useMe, useRecipe } from '@/lib/queries';
+import { keys, useIngredientCategories, useIsOnline, useMe, useMealTimes, useRecipe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function RecipeScreen() {
@@ -32,7 +33,9 @@ function RecipeDetail() {
   const recipe = useRecipe(id);
   const me = useMe();
   const [servings, setServings] = useState<number | null>(null);
-  const [have, setHave] = useState<number[]>([]);
+  // Null until the person taps an ingredient: until then, the household's staples are struck off.
+  const [picked, setPicked] = useState<number[] | null>(null);
+  const categories = useIngredientCategories(Boolean(me.data?.households.length));
 
   if (recipe.isPending) return <Loading />;
   if (!recipe.data) {
@@ -48,6 +51,10 @@ function RecipeDetail() {
   const isOwner = r.ownerId === me.data?.user.id;
   const household = me.data?.households.find((h) => h.id === r.householdId) ?? me.data?.households[0];
   const canManage = isOwner || (r.visibility === 'household' && household?.role !== 'child');
+  const staples = stapleIndexes(categories.data ?? [], r.ingredients);
+  const have = picked ?? staples;
+  const setHave = setPicked;
+  const buyStaples = staples.filter((i) => !have.includes(i));
   const ingredientNames = r.ingredients.map((i) => i.name);
   const cast = household
     ? householdCast(household.members, household.pets)
@@ -82,10 +89,15 @@ function RecipeDetail() {
           <Stepper value={serves} onChange={setServings} />
         </View>
         <ThemedText type="small" themeColor="textSecondary">
-          Tap anything you already have, so it stays off the grocery list.
+          {staples.length
+            ? 'Staples are struck through: they stay off the grocery list, and the weekly check-in asks about them. Tap anything to change that.'
+            : 'Tap anything you already have, so it stays off the grocery list.'}
         </ThemedText>
-        <Ingredients recipe={r} factor={factor} have={have} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
+        <Ingredients recipe={r} factor={factor} have={have} staples={staples} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
       </Card>
+
+      {/* What's in a serving, estimated from the ingredients on the device. */}
+      <NutritionCard ingredients={r.ingredients} servings={r.servings} />
 
       {r.conflicts?.length ? (
         <Card>
@@ -94,7 +106,7 @@ function RecipeDetail() {
         </Card>
       ) : null}
 
-      <AddToPlan recipe={r} servings={serves} skip={have} householdName={household?.name ?? null} />
+      <AddToPlan recipe={r} servings={serves} skip={have} buyStaples={buyStaples} householdName={household?.name ?? null} />
 
       {r.prepSteps.length ? <MiseEnPlace steps={r.prepSteps} scaledFrom={serves === r.servings ? null : r.servings} /> : null}
 
@@ -152,14 +164,14 @@ function Stepper({ value, onChange }: { value: number; onChange: (n: number) => 
 }
 
 function Ingredients({
-  recipe, factor, have, onToggle,
-}: { recipe: Recipe; factor: number; have: number[]; onToggle: (i: number) => void }) {
-  let group: string | null = null;
+  recipe, factor, have, staples, onToggle,
+}: { recipe: Recipe; factor: number; have: number[]; staples: number[]; onToggle: (i: number) => void }) {
   return (
     <View>
       {recipe.ingredients.map((ing, i) => {
-        const heading = ing.group && ing.group !== group ? ing.group : null;
-        group = ing.group;
+        // A group's heading goes above its first ingredient.
+        const previous = i > 0 ? recipe.ingredients[i - 1]!.group : null;
+        const heading = ing.group && ing.group !== previous ? ing.group : null;
         const scaled = ing.quantity === null ? null : Math.round(ing.quantity * factor * 100) / 100;
         const struck = have.includes(i);
         return (
@@ -169,11 +181,20 @@ function Ingredients({
                 {heading}
               </ThemedText>
             ) : null}
-            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: struck }} onPress={() => onToggle(i)}>
-              <ThemedText style={[styles.ingredient, struck && styles.struck]} themeColor={struck ? 'textSecondary' : 'text'}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: struck }}
+              onPress={() => onToggle(i)}
+              style={styles.ingredientRow}>
+              <ThemedText style={[styles.ingredient, styles.flex, struck && styles.struck]} themeColor={struck ? 'textSecondary' : 'text'}>
                 {formatIngredient({ ...ing, quantity: scaled })}
                 {ing.note ? <ThemedText themeColor="textSecondary">, {ing.note}</ThemedText> : null}
               </ThemedText>
+              {staples.includes(i) ? (
+                <ThemedText type="small" themeColor={struck ? 'tint' : 'textSecondary'}>
+                  {struck ? 'staple' : 'staple, buying'}
+                </ThemedText>
+              ) : null}
             </Pressable>
           </View>
         );
@@ -221,13 +242,18 @@ function MiseEnPlace({ steps, scaledFrom }: { steps: string[]; scaledFrom: numbe
  * suggested in the household chat first: everyone votes, and the person who
  * suggested it decides. Once it's on the plan, its ingredients go on the grocery list.
  */
-function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; servings: number; skip: number[]; householdName: string | null }) {
+function AddToPlan({
+  recipe, servings, skip, buyStaples, householdName,
+}: { recipe: Recipe; servings: number; skip: number[]; buyStaples: number[]; householdName: string | null }) {
   const qc = useQueryClient();
   const online = useIsOnline();
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i));
+  const times = useMealTimes();
+  // The next two weeks, only the days the household plans.
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i)).filter((d) => plansDay(times, d));
+  const slots = MEAL_SLOTS.filter((s) => times.slots.includes(s));
   const [day, setDay] = useState(days[0]!);
-  const [slot, setSlot] = useState<MealSlot>('dinner');
-  const meal = { recipeId: recipe.id, day, slot, servings, skip };
+  const [slot, setSlot] = useState<MealSlot>(defaultSlot(times));
+  const meal = { recipeId: recipe.id, day, slot, servings, skip, buyStaples };
   const suggest = useMutation({
     mutationFn: () => api.suggestMeal(meal),
     onSuccess: ({ chatId }) => router.push({ pathname: '/chats/[id]', params: { id: chatId } }),
@@ -248,7 +274,7 @@ function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; 
         ))}
       </ScrollView>
       <View style={styles.chips}>
-        {MEAL_SLOTS.map((s) => (
+        {slots.map((s) => (
           <Chip key={s} label={SLOT_LABEL[s]} selected={s === slot} onPress={() => setSlot(s)} />
         ))}
       </View>
@@ -267,7 +293,7 @@ function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; 
         <Link href="/plan" asChild>
           <Pressable>
             <ThemedText type="small" themeColor="textSecondary">
-              Planned for {longDay(plan.data.day)}.{skip.length ? ` ${skip.length} at home won't go on the list.` : ''} Open the meal plan ›
+              Planned for {longDay(plan.data.day)}.{skip.length ? ` ${skip.length} ${skip.length === 1 ? 'thing' : 'things'} at home won't go on the list.` : ''} Open the meal plan ›
             </ThemedText>
           </Pressable>
         </Link>
@@ -322,6 +348,7 @@ function DeleteRecipe({ id }: { id: string }) {
 }
 
 const styles = StyleSheet.create({
+  ingredientRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: Spacing.two },
   image: { width: '100%', aspectRatio: 16 / 9, borderRadius: Spacing.three },

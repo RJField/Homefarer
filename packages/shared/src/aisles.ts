@@ -20,7 +20,7 @@ export const AISLES = [
 ] as const;
 export type Aisle = (typeof AISLES)[number];
 
-const WORDS: Record<Exclude<Aisle, "Other">, string[]> = {
+export const AISLE_WORDS: Record<Exclude<Aisle, "Other">, string[]> = {
   "Fruit and veg": [
     "apple", "banana", "orange", "lemon", "lime", "grape", "strawberry", "raspberry", "blueberry", "berry", "pear", "peach",
     "plum", "cherry", "melon", "watermelon", "mango", "pineapple", "kiwi", "avocado", "tomato", "potato", "onion", "shallot",
@@ -65,7 +65,7 @@ const WORDS: Record<Exclude<Aisle, "Other">, string[]> = {
 };
 
 // Longest phrases first, so "coconut milk" wins over "milk" and "peanut butter" over "butter".
-const PHRASES = Object.entries(WORDS)
+const PHRASES = Object.entries(AISLE_WORDS)
   .flatMap(([aisle, words]) => words.map((w) => ({ aisle: aisle as Aisle, phrase: ingredientKey(w) })))
   .sort((a, b) => b.phrase.length - a.phrase.length);
 

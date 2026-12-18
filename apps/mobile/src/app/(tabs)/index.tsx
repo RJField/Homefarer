@@ -1,33 +1,25 @@
-import { MEAL_SLOTS, parseQuickEntry, type MealSlot } from '@homefarer/shared';
-import { useQuery } from '@tanstack/react-query';
-import { Link, router, type Href } from 'expo-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link, Redirect, router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AvatarView, personKind } from '@/components/avatar';
-import { MealProposalCard } from '@/components/meal-proposal-card';
-import { ShoppingCard } from '@/components/shopping-card';
+import { RoomBackdrop, SceneFade, useSceneHeight, useWall } from '@/components/room-backdrop';
+import { SCENE_ASPECT } from '@/components/room-header';
+import { RoomScene } from '@/components/room-scene';
+import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
+import { useDockSpace } from '@/components/dock-space';
+import { NeedsYou, useNeeds } from '@/components/needs-you';
+import { RoomDoors } from '@/components/room-doors';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Button, Card, ErrorText, Loading } from '@/components/ui';
+import { Loading } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
-import { ConflictNotes } from '@/components/dietary';
-import { api, type Household, type Meal, type ShoppingList, type ShoppingListSummary } from '@/lib/api';
-import { addDays, eventTimeLabel, fromDay, longDay, shortDay, SLOT_LABEL, toDay, today, weekDays, weekStart } from '@/lib/dates';
-import {
-  keys,
-  useAddItem,
-  useChats,
-  useEvents,
-  useLists,
-  useMe,
-  useMealPlan,
-  useOpenProposals,
-  usePeekCheckin,
-  useRecipes,
-} from '@/lib/queries';
+import { api, type AssistantTurn, type ShoppingListSummary } from '@/lib/api';
+import { longDay, toDay } from '@/lib/dates';
+import { keys, useIsOnline, useList, useLists, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 /** Wide enough for two columns: tablets and the web. */
@@ -42,73 +34,63 @@ export default function HomeScreen() {
 }
 
 /**
- * Each person's start page: what needs them, the next meal, chats, open
- * lists, the week's meals at a glance and what's coming up. Built from the
- * same data as the other tabs, so it works offline from the cache too.
+ * Home is the house: each person's greeting, the quick add, what needs them now, and a door into each room with a
+ * line on what's going on there. The details live in the rooms. Built from the same data as the rooms, so it
+ * works offline from the cache too.
  */
 function Home() {
+  // Home stays open in its tab: this moves the day, the greeting and everything below on at midnight.
+  const now = useNow();
   const me = useMe();
   const lists = useLists();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
+  const theme = useTheme();
+  const dock = useDockSpace();
+  const wall = useWall('living');
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const household = me.data?.households[0];
   const target = mainList(lists.data);
 
+  const needs = useNeeds();
+  // With a household, always: it holds the way into the chats, even when nothing else needs you.
+  const showNeeds = Boolean(household);
+
   if (me.isPending) return <Loading />;
+  // Someone new, or no longer in a household: the welcome flow sets one up or joins one.
+  if (me.data && !household) return <Redirect href="/welcome" />;
 
-  const header = <Greeting name={me.data?.user.name ?? ''} household={wide ? household : undefined} />;
+  const header = <Greeting now={now} name={me.data?.user.name ?? ''} />;
   const quickAdd = target ? <QuickAdd list={target} /> : null;
-  const needs = household ? <NeedsYou /> : null;
-  const next = <NextMeal />;
-  const chats = household ? <ChatsCard /> : null;
-  const listsCard = <ListsCard lists={lists.data} error={lists.error} householdName={household?.name} />;
-  const week = <WeekCard />;
-  const coming = <ComingUp />;
-  const setup = household ? null : (
-    <Card>
-      <ThemedText type="smallBold">Set up your household</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        Create a household to share lists, meals and chats with your family. Your own lists stay private either way.
-      </ThemedText>
-      <Link href="/household" asChild>
-        <Button kind="secondary" title="Set up household" onPress={() => {}} />
-      </Link>
-    </Card>
-  );
-
   return (
-    <ThemedView style={styles.fill}>
+    // Home is the living room: its scene runs edge to edge from the top, everyone on the sofa, and fades into its
+    // wall, which carries on behind the greeting and the chat before fading into the page. Under the status bar,
+    // the scene's own wall colour, so the scene runs to the top of the screen.
+    <ThemedView style={[styles.fill, { backgroundColor: wall.top }]}>
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={[styles.scroll, { paddingBottom: dock }]} keyboardShouldPersistTaps="handled">
+          <RoomBackdrop room="living" from={sceneHeight} />
+          <View style={[styles.scene, { height: sceneHeight }]}>
+            <RoomScene room="living" style={StyleSheet.absoluteFill} />
+            <SceneFade room="living" />
+          </View>
           <View style={[styles.page, wide && styles.pageWide]}>
             {header}
             {quickAdd}
-            {setup}
-            {wide ? (
-              <>
-                {week}
-                <View style={styles.columns}>
-                  <View style={styles.column}>
-                    {needs}
-                    {next}
-                    {coming}
-                  </View>
-                  <View style={styles.column}>
-                    {chats}
-                    {listsCard}
-                  </View>
+            {/* On wide screens what needs you sits beside the house, so both show without scrolling; both titles sit above
+                their boxes, level with each other. */}
+            <View style={[styles.house, wide && styles.houseWide]}>
+              {showNeeds ? (
+                <View style={[styles.cardGap, wide && styles.needsWide]}>
+                  <SectionTitle title="Check in" />
+                  <NeedsYou needs={needs} />
                 </View>
-              </>
-            ) : (
-              <>
-                {needs}
-                {next}
-                {chats}
-                {listsCard}
-                {week}
-                {coming}
-              </>
-            )}
+              ) : null}
+              <View style={[styles.cardGap, wide && styles.flex]}>
+                <SectionTitle title="The house" />
+                <RoomDoors columns={wide && !showNeeds ? 4 : 2} />
+              </View>
+            </View>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -133,56 +115,64 @@ function greetingFor(hour: number) {
   return 'Good evening';
 }
 
-function Greeting({ name, household }: { name: string; household?: Household }) {
+function Greeting({ now, name }: { now: Date; name: string }) {
   const first = name.split(' ')[0];
   return (
-    <View style={styles.greetingRow}>
-      <View style={styles.greeting}>
-        <ThemedText type="small" themeColor="textSecondary">
-          {longDay(today())}
-        </ThemedText>
-        <ThemedText style={styles.hello} accessibilityRole="header">
-          {greetingFor(new Date().getHours())}
-          {first ? `, ${first}` : ''}
-        </ThemedText>
-      </View>
-      {household ? <Family household={household} /> : null}
+    <View style={styles.greeting}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {longDay(toDay(now))}
+      </ThemedText>
+      <ThemedText style={styles.hello} accessibilityRole="header">
+        {greetingFor(now.getHours())}
+        {first ? `, ${first}` : ''}
+      </ThemedText>
     </View>
   );
 }
 
-/** Everyone in the household, pets too. Only on wide screens, where there's room. */
-function Family({ household }: { household: Household }) {
-  const theme = useTheme();
-  const people = [
-    ...household.members.map((m) => ({ id: m.userId, name: m.name, avatar: m.avatar, kind: personKind(m.role) })),
-    ...household.pets.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, kind: 'dog' as const })),
-  ];
-  return (
-    <View style={styles.family}>
-      {people.map((p) => (
-        <View key={p.id} style={[styles.person, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-          <View style={[styles.personAvatar, { backgroundColor: theme.backgroundSelected }]}>
-            <AvatarView avatar={p.avatar} fallbackKind={p.kind} seed={p.id} size={40} />
-          </View>
-          <ThemedText type="smallBold">{p.name.split(' ')[0]}</ThemedText>
-        </View>
-      ))}
-    </View>
-  );
-}
-
+/**
+ * The add box on Home. With AI on, it's a short chat with the assistant, which
+ * reads what you mean, fixes typos, spots what's already on the list and can
+ * change what it just added ("make that 6"). Unless the household turned it
+ * off, it also finds your recipes ("anything with chickpeas?") and links them.
+ * Without AI, or offline, it adds straight away after a quick spelling and
+ * duplicate check.
+ */
 function QuickAdd({ list }: { list: ShoppingListSummary }) {
   const theme = useTheme();
-  const add = useAddItem(list.id);
+  const me = useMe();
+  const online = useIsOnline();
+  const items = useList(list.id);
+  const check = useCheckedAdd(list.id, items.data?.items);
+  const qc = useQueryClient();
   const [text, setText] = useState('');
   const [added, setAdded] = useState<string | null>(null);
+  const [turns, setTurns] = useState<AssistantTurn[]>([]);
+  const chat = !!me.data?.ai && online;
+  const ask = useMutation({
+    mutationFn: (message: string) => api.askAssistant(list.id, message, turns.slice(-12)),
+    onMutate: (message) => setTurns((t) => [...t, { from: 'person', text: message }]),
+    onSuccess: (answer) => {
+      setTurns((t) => [...t, { from: 'homefarer', text: answer.reply, recipes: answer.recipes }]);
+      if (answer.changed) {
+        qc.invalidateQueries({ queryKey: keys.list(list.id) });
+        qc.invalidateQueries({ queryKey: keys.lists });
+      }
+    },
+    // Not lost: put back in the box to send again.
+    onError: (_e, message) => {
+      setTurns((t) => t.slice(0, -1));
+      setText((now) => now || message);
+    },
+  });
+
   const submit = () => {
     const entry = text.trim();
-    if (!entry) return;
-    add.add(parseQuickEntry(entry));
-    setAdded(entry);
+    if (!entry || ask.isPending) return;
     setText('');
+    setAdded(null);
+    if (chat) ask.mutate(entry);
+    else setAdded(check.submit(entry));
   };
   return (
     <View style={styles.quickAddWrap}>
@@ -192,29 +182,136 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
           onChangeText={(t) => {
             setText(t);
             setAdded(null);
+            if (check.prompt) check.dismiss();
           }}
           onSubmitEditing={submit}
-          placeholder={`Add to ${list.name}…`}
+          placeholder={chat ? 'How can I help?' : `Add to ${list.name}…`}
           placeholderTextColor={theme.textSecondary}
-          accessibilityLabel={`Add an item to ${list.name}`}
-          returnKeyType="done"
+          accessibilityLabel={chat ? `Tell the assistant what to add to ${list.name}, or ask about recipes` : `Add an item to ${list.name}`}
+          returnKeyType={chat ? 'send' : 'done'}
           style={[styles.quickAddInput, { color: theme.text }]}
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Add"
+          accessibilityLabel={chat ? 'Send' : 'Add'}
           onPress={submit}
-          disabled={!text.trim()}
-          style={[styles.quickAddButton, { backgroundColor: theme.tint, opacity: text.trim() ? 1 : 0.5 }]}>
+          disabled={!text.trim() || ask.isPending}
+          style={[styles.quickAddButton, { backgroundColor: theme.tint, opacity: text.trim() && !ask.isPending ? 1 : 0.5 }]}>
           <ThemedText type="smallBold" style={{ color: theme.onTint }}>
-            Add
+            {chat ? 'Send' : 'Add'}
           </ThemedText>
         </Pressable>
       </View>
+      {chat && turns.length > 0 ? (
+        <Conversation turns={turns} thinking={ask.isPending} onClear={() => setTurns([])} />
+      ) : null}
+      {ask.error ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Couldn&apos;t reach the assistant. Try again.
+        </ThemedText>
+      ) : null}
+      <EntryPrompt check={check} onAdded={setAdded} />
       {added ? (
         <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
           Added {added} to {list.name}.
         </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+/** How many earlier turns the conversation keeps to look back on; the assistant itself sees the last 12. */
+const KEPT_TURNS = 30;
+
+/**
+ * The chat under the greeting, on the living room's wall. Folded, it shows only the latest exchange: what you said,
+ * quietly, and the house's answer in a speech bubble pointing up at the family. Everything before it is one tap away
+ * on a full-width row that opens the earlier messages in place, above the latest, and folds them again.
+ */
+function Conversation({ turns, thinking, onClear }: { turns: AssistantTurn[]; thinking: boolean; onClear: () => void }) {
+  const theme = useTheme();
+  const [open, setOpen] = useState(false);
+  const kept = turns.slice(-KEPT_TURNS);
+  // The latest exchange starts at your last message (or at the house's last reply, if it spoke on its own).
+  let latestFrom = kept.length - 1;
+  while (latestFrom > 0 && kept[latestFrom]!.from !== 'person') latestFrom--;
+  const earlier = kept.slice(0, latestFrom);
+  const latest = kept.slice(latestFrom);
+  const shown = open ? kept : latest;
+  // The bubble that points up: the first of the house's replies on show, so the speech comes from the family.
+  const tailAt = shown.findIndex((t) => t.from === 'homefarer');
+  const bubble = { backgroundColor: theme.backgroundElement, borderColor: theme.border };
+
+  return (
+    <View style={styles.chat} accessibilityLiveRegion="polite">
+      <View style={styles.chatBar}>
+        {earlier.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            accessibilityLabel={open ? 'Hide earlier messages' : `Show ${earlier.length} earlier ${earlier.length === 1 ? 'message' : 'messages'}`}
+            onPress={() => setOpen((o) => !o)}
+            hitSlop={{ top: 6, bottom: 6 }}
+            style={({ pressed }) => [styles.chatToggle, pressed && styles.pressed]}>
+            <ThemedText type="smallBold" themeColor="tint">
+              {open ? 'Hide earlier messages' : `Show ${earlier.length} earlier ${earlier.length === 1 ? 'message' : 'messages'}`}
+            </ThemedText>
+            <ThemedText type="smallBold" themeColor="tint" style={open ? styles.chevronUp : null}>
+              ⌄
+            </ThemedText>
+          </Pressable>
+        ) : (
+          <View style={styles.flex} />
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear the conversation"
+          onPress={() => {
+            setOpen(false);
+            onClear();
+          }}
+          hitSlop={{ top: 6, bottom: 6 }}
+          style={({ pressed }) => [styles.chatClear, pressed && styles.pressed]}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Clear
+          </ThemedText>
+        </Pressable>
+      </View>
+      {shown.map((t, i) =>
+        t.from === 'person' ? (
+          <ThemedText key={kept.length - shown.length + i} type="small" themeColor="textSecondary" style={styles.chatMine}>
+            {t.text}
+          </ThemedText>
+        ) : (
+          <View key={kept.length - shown.length + i} style={[styles.chatBubble, bubble]}>
+            {i === tailAt ? <View style={[styles.chatTail, bubble]} /> : null}
+            <ThemedText type="small">{t.text}</ThemedText>
+            {t.recipes?.length ? (
+              <View style={styles.quickRecipes}>
+                {t.recipes.map((r) => (
+                  <Pressable
+                    key={r.id}
+                    onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Open recipe ${r.title}`}
+                    style={[styles.quickRecipe, { borderColor: theme.border }]}>
+                    <ThemedText type="smallBold" themeColor="tint" numberOfLines={1}>
+                      {r.title}
+                    </ThemedText>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ),
+      )}
+      {thinking ? (
+        <View style={[styles.chatBubble, bubble]}>
+          {tailAt < 0 ? <View style={[styles.chatTail, bubble]} /> : null}
+          <ThemedText type="small" themeColor="textSecondary">
+            Thinking…
+          </ThemedText>
+        </View>
       ) : null}
     </View>
   );
@@ -242,449 +339,36 @@ function SectionTitle({ title, extra, link, linkLabel }: { title: string; extra?
   );
 }
 
-function Badge({ count }: { count: number }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.badge, { backgroundColor: theme.accent }]}>
-      <ThemedText type="smallBold" style={{ color: theme.onAccent, fontSize: 12, lineHeight: 16 }}>
-        {count}
-      </ThemedText>
-    </View>
-  );
-}
-
-/** Only what's waiting on this person: the week's check-in and meal votes. Hidden when there's nothing. */
-function NeedsYou() {
-  const theme = useTheme();
-  const me = useMe();
-  const checkin = usePeekCheckin(weekStart(today()));
-  const proposals = useOpenProposals();
-  const chats = useChats();
-  const householdChat = chats.data?.find((c) => c.kind === 'household');
-  const myId = me.data?.user.id;
-  const c = checkin.data;
-  const iAnswered = c?.members.some((m) => m.userId === myId && m.answered) ?? false;
-  const answered = c?.members.filter((m) => m.answered && m.userId !== myId).map((m) => m.name.split(' ')[0]) ?? [];
-  const waiting = (proposals.data ?? []).filter((p) => p.mine || p.myVote === null);
-  const showCheckin = !checkin.isPending && !iAnswered;
-  if (!showCheckin && !waiting.length) return null;
-
-  return (
-    <View style={[styles.card, { backgroundColor: theme.backgroundSelected }]}>
-      <SectionTitle title="Needs you" />
-      {showCheckin ? (
-        <Link href="/checkin" asChild>
-          <Pressable accessibilityRole="link" style={styles.needsRow}>
-            <View style={styles.flex}>
-              <ThemedText type="smallBold">Weekly check-in</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {answered.length
-                  ? `${joinNames(answered)} ${answered.length === 1 ? 'has' : 'have'} answered. What do you need this week?`
-                  : 'What do you need this week? Tell the family here.'}
-              </ThemedText>
-            </View>
-            <View style={[styles.pill, { backgroundColor: theme.tint }]}>
-              <ThemedText type="smallBold" style={{ color: theme.onTint }}>
-                Answer
-              </ThemedText>
-            </View>
-          </Pressable>
-        </Link>
-      ) : null}
-      {householdChat
-        ? waiting.map((p) => <MealProposalCard key={p.id} proposal={p} chatId={householdChat.id} />)
-        : null}
-    </View>
-  );
-}
-
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
-
-/** The meal that's next today: breakfast in the morning, lunch around midday, dinner after. */
-function nextSlot(hour: number): MealSlot {
-  if (hour < 10) return 'breakfast';
-  if (hour < 14) return 'lunch';
-  return 'dinner';
-}
-
-const NEXT_LABEL: Record<MealSlot, string> = { breakfast: 'Breakfast today', lunch: 'Lunch today', dinner: 'Dinner tonight' };
-
-function NextMeal() {
-  const theme = useTheme();
-  const day = today();
-  const slot = nextSlot(new Date().getHours());
-  const plan = useMealPlan(weekStart(day), addDays(weekStart(day), 6));
-  const recipes = useRecipes();
-  const meals = (plan.data ?? []).filter((m) => m.day === day && m.slot === slot);
-  const meal = meals[0];
-  const recipe = meal?.recipeId ? recipes.data?.find((r) => r.id === meal.recipeId) : undefined;
-  const minutes = (recipe?.prepMinutes ?? 0) + (recipe?.cookMinutes ?? 0);
-
-  return (
-    <Card style={styles.cardGap}>
-      <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-        {NEXT_LABEL[slot]}
-      </ThemedText>
-      {plan.isPending ? (
-        <Loading />
-      ) : meal ? (
-        <>
-          <ThemedText style={styles.mealTitle}>
-            {meals.map((m) => m.title).join(' & ')}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {[minutes ? `${minutes} min` : null, `serves ${meal.servings}`].filter(Boolean).join(' · ')}
-            {' · '}
-            <ShoppingState meal={meal} />
-          </ThemedText>
-          <ConflictNotes conflicts={meals.flatMap((m) => m.conflicts ?? [])} />
-          <View style={styles.buttons}>
-            {meal.recipeId ? (
-              <Link href={{ pathname: '/recipes/[id]', params: { id: meal.recipeId } }} asChild>
-                <Button title="Open recipe" onPress={() => {}} />
-              </Link>
-            ) : null}
-            <Link href="/plan" asChild>
-              <Button kind="secondary" title="Week plan" onPress={() => {}} style={{ backgroundColor: theme.backgroundSelected }} />
-            </Link>
-          </View>
-        </>
-      ) : (
-        <>
-          <ThemedText style={styles.mealTitle}>Nothing planned yet</ThemedText>
-          <Link href="/plan" asChild>
-            <Button kind="secondary" title="Plan it" onPress={() => {}} style={{ ...styles.alignStart, backgroundColor: theme.backgroundSelected }} />
-          </Link>
-        </>
-      )}
-    </Card>
-  );
-}
-
-/**
- * "Shopping done" once every line the meal put on a list is ticked off,
- * "Shopping not done" while some are open. Lines merged with others count too.
- */
-function ShoppingState({ meal }: { meal: Meal }) {
-  const list = useQuery({
-    queryKey: keys.list(meal.listId ?? ''),
-    queryFn: () => api.list(meal.listId!),
-    enabled: Boolean(meal.listId),
-  });
-  if (!meal.listedAt || !meal.listId) return <>not on a list yet</>;
-  if (!list.data) return null;
-  const open = openLinesFor(list.data, meal);
-  return <>{open ? `shopping not done (${open} to get)` : 'shopping done'}</>;
-}
-
-function openLinesFor(list: ShoppingList, meal: Meal): number {
-  return list.items.filter(
-    (i) => !i.checked && i.sources?.some((s) => s.source === 'meal_plan' && s.day === meal.day && s.slot === meal.slot),
-  ).length;
-}
-
-function ChatsCard() {
-  const chats = useChats();
-  const theme = useTheme();
-  const recent = [...(chats.data ?? [])].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt)).slice(0, 3);
-  const unread = (chats.data ?? []).reduce((n, c) => n + c.unread, 0);
-  return (
-    <Card style={styles.cardGap}>
-      <SectionTitle
-        title="Chats"
-        extra={
-          unread ? (
-            <ThemedText type="smallBold" style={{ color: theme.secondary }}>
-              {unread} new
-            </ThemedText>
-          ) : null
-        }
-        link="/chats"
-        linkLabel="All chats"
-      />
-      <ErrorText error={chats.error} />
-      {recent.map((c) => (
-        <Link key={c.id} href={{ pathname: '/chats/[id]', params: { id: c.id } }} asChild>
-          <Pressable accessibilityRole="link" style={StyleSheet.flatten([styles.row, { borderTopColor: theme.border }])}>
-            <View style={styles.flex}>
-              <View style={styles.rowTop}>
-                <ThemedText type="smallBold" numberOfLines={1} style={styles.flex}>
-                  {c.title}
-                </ThemedText>
-                {c.lastMessage ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {timeLabel(c.lastMessage.createdAt)}
-                  </ThemedText>
-                ) : null}
-              </View>
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                {c.lastMessage
-                  ? `${c.lastMessage.authorName ? `${c.lastMessage.authorName}: ` : ''}${c.lastMessage.body || (c.lastMessage.hasAttachment ? 'Shared something' : '')}`
-                  : 'No messages yet'}
-              </ThemedText>
-            </View>
-            {c.unread > 0 ? <Badge count={c.unread} /> : null}
-          </Pressable>
-        </Link>
-      ))}
-      {chats.isSuccess && !recent.length ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          No chats yet.
-        </ThemedText>
-      ) : null}
-    </Card>
-  );
-}
-
-/** "18:42" today, "Tue" this week, else "12 Dec". */
-function timeLabel(iso: string): string {
-  const d = new Date(iso);
-  const day = today();
-  const msgDay = toDay(d);
-  if (msgDay === day) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  if (msgDay > addDays(day, -7)) return d.toLocaleDateString(undefined, { weekday: 'short' });
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
-
-/** Lists with something left to get: shared ones first, then the person's own. */
-function ListsCard({
-  lists,
-  error,
-  householdName,
-}: {
-  lists: ShoppingListSummary[] | undefined;
-  error: unknown;
-  householdName?: string;
-}) {
-  const theme = useTheme();
-  const open = (lists ?? []).filter((l) => l.openItems > 0).sort((a, b) => b.openItems - a.openItems);
-  const shared = open.filter((l) => l.visibility !== 'private');
-  const mine = open.filter((l) => l.visibility === 'private');
-  return (
-    <Card style={styles.cardGap}>
-      <SectionTitle title="Open lists" link="/lists" linkLabel="All lists" />
-      {lists ? null : <ErrorText error={error} />}
-      {shared.length ? (
-        <>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-            {householdName ? `Shared with ${householdName}` : 'Shared'}
-          </ThemedText>
-          {shared.map((l) => (
-            <ListRow key={l.id} list={l} />
-          ))}
-        </>
-      ) : null}
-      {mine.length ? (
-        <>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-            Only you
-          </ThemedText>
-          <View style={styles.privateLists}>
-            {mine.map((l) => (
-              <Link key={l.id} href={{ pathname: '/lists/[id]', params: { id: l.id } }} asChild>
-                <Pressable accessibilityRole="link" style={StyleSheet.flatten([styles.privateList, { borderColor: theme.border }])}>
-                  <ThemedText type="small" numberOfLines={1} style={styles.flex}>
-                    {l.name}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {l.openItems}
-                  </ThemedText>
-                </Pressable>
-              </Link>
-            ))}
-          </View>
-        </>
-      ) : null}
-      {lists && !open.length ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Nothing left to get. Nice.
-        </ThemedText>
-      ) : null}
-      {householdName ? <ShoppingCard /> : null}
-    </Card>
-  );
-}
-
-function ListRow({ list }: { list: ShoppingListSummary }) {
-  const theme = useTheme();
-  return (
-    <Link href={{ pathname: '/lists/[id]', params: { id: list.id } }} asChild>
-      <Pressable accessibilityRole="link" style={StyleSheet.flatten([styles.listRow, { borderColor: theme.border }])}>
-        <ThemedText type="smallBold" numberOfLines={1} style={styles.flex}>
-          {list.name}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {list.openItems} to get
-        </ThemedText>
-      </Pressable>
-    </Link>
-  );
-}
-
-const SLOT_SHORT: Record<MealSlot, string> = { breakfast: 'B', lunch: 'L', dinner: 'D' };
-
-/** The week's 21 meal slots at a glance: which are planned and which are still open. */
-function WeekCard() {
-  const theme = useTheme();
-  const start = weekStart(today());
-  const end = addDays(start, 6);
-  const days = weekDays(start);
-  const plan = useMealPlan(start, end);
-  const { width } = useWindowDimensions();
-  const named = width >= WIDE;
-  const meals = plan.data ?? [];
-  const at = (day: string, slot: MealSlot) => meals.filter((m) => m.day === day && m.slot === slot);
-  const filled = days.reduce((n, d) => n + MEAL_SLOTS.filter((s) => at(d, s).length).length, 0);
-  const total = days.length * MEAL_SLOTS.length;
-
-
-  return (
-    <Card style={styles.cardGap}>
-      <SectionTitle title="This week's meals" link="/plan" linkLabel="Open plan" />
-      <View style={styles.countRow}>
-        <ThemedText style={styles.count}>{filled}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          of {total} meals planned
-        </ThemedText>
-      </View>
-      <ErrorText error={plan.error} />
-      <View style={styles.grid} accessibilityLabel={`${filled} of ${total} meals planned this week`}>
-        <View style={styles.gridRow}>
-          <View style={named ? styles.gridLabelWide : styles.gridLabel} />
-          {days.map((d) => (
-            <ThemedText
-              key={d}
-              type="small"
-              style={[styles.gridHead, { color: d === today() ? theme.tint : theme.textSecondary, fontWeight: d === today() ? 700 : 500 }]}>
-              {named ? shortDay(d) : fromDay(d).toLocaleDateString(undefined, { weekday: 'narrow' })}
-            </ThemedText>
-          ))}
-        </View>
-        {MEAL_SLOTS.map((slot) => (
-          <View key={slot} style={styles.gridRow}>
-            <ThemedText type="small" themeColor="textSecondary" style={named ? styles.gridLabelWide : styles.gridLabel}>
-              {named ? SLOT_LABEL[slot] : SLOT_SHORT[slot]}
-            </ThemedText>
-            {days.map((d) => {
-              const here = at(d, slot);
-              return (
-                <Pressable
-                  key={d}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${shortDay(d)} ${SLOT_LABEL[slot]}: ${here.length ? here.map((m) => m.title).join(', ') : 'open'}`}
-                  onPress={() => router.push('/plan')}
-                  style={[
-                    styles.cell,
-                    named && styles.cellWide,
-                    here.length
-                      ? { backgroundColor: named ? theme.backgroundSelected : theme.tint }
-                      : { borderColor: theme.textSecondary, borderWidth: 1, borderStyle: 'dashed' },
-                  ]}>
-                  {named && here.length ? (
-                    <ThemedText type="small" numberOfLines={2}>
-                      {here.map((m) => m.title).join(', ')}
-                    </ThemedText>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-    </Card>
-  );
-}
-
-/** The next few family events, from today on. */
-function ComingUp() {
-  const theme = useTheme();
-  const from = today();
-  const events = useEvents(from, addDays(from, 7));
-  const upcoming = [...(events.data ?? [])]
-    .sort((a, b) => (a.day + (a.startTime ?? '')).localeCompare(b.day + (b.startTime ?? '')))
-    .slice(0, 4);
-  return (
-    <Card style={styles.cardGap}>
-      <SectionTitle title="Coming up" link="/plan" linkLabel="Calendar" />
-      <ErrorText error={events.error} />
-      {upcoming.map((e) => (
-        <Pressable
-          key={e.id}
-          accessibilityRole="link"
-          onPress={() => router.push({ pathname: '/events/edit', params: { id: e.id } })}
-          style={[styles.row, { borderTopColor: theme.border }]}>
-          <View style={styles.when}>
-            <ThemedText type="small" themeColor="textSecondary">
-              {shortDay(e.day < from ? from : e.day)}
-            </ThemedText>
-            <ThemedText type="smallBold">{e.startTime ?? 'All day'}</ThemedText>
-          </View>
-          <View style={styles.flex}>
-            <ThemedText type="smallBold" numberOfLines={1}>
-              {e.title}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-              {[e.endTime || (e.endDay && e.endDay !== e.day) ? eventTimeLabel(e) : null, e.location].filter(Boolean).join(' · ') ||
-                (e.startTime ? 'Family calendar' : 'All day')}
-            </ThemedText>
-          </View>
-        </Pressable>
-      ))}
-      {events.isSuccess && !upcoming.length ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Nothing on the family calendar this week.
-        </ThemedText>
-      ) : null}
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   flex: { flex: 1, minWidth: 0 },
   scroll: { flexGrow: 1, alignItems: 'center' },
   page: { width: '100%', maxWidth: 640, padding: Spacing.three, gap: Spacing.three },
   pageWide: { maxWidth: 1200, padding: Spacing.four, gap: Spacing.four },
-  columns: { flexDirection: 'row', gap: Spacing.four, alignItems: 'flex-start' },
-  column: { flex: 1, gap: Spacing.four, minWidth: 0 },
-  greetingRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: Spacing.three },
   greeting: { gap: 2 },
   hello: { fontSize: 28, lineHeight: 34, fontWeight: 700, letterSpacing: -0.4 },
-  family: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  person: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: 1, borderRadius: 14, padding: 4, paddingRight: 12 },
-  personAvatar: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden' },
+  scene: { width: '100%', overflow: 'hidden' },
   quickAddWrap: { gap: Spacing.one },
+  quickRecipes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
+  quickRecipe: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '100%' },
+  chat: { gap: Spacing.two },
+  chatBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  chatToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
+  chatClear: { minHeight: 44, justifyContent: 'center', paddingLeft: Spacing.two },
+  chevronUp: { transform: [{ rotate: '180deg' }] },
+  chatMine: { alignSelf: 'flex-end', textAlign: 'right', maxWidth: '85%', paddingHorizontal: Spacing.one },
+  chatBubble: { alignSelf: 'flex-start', maxWidth: 560, borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, gap: Spacing.two },
+  // A small square turned on its corner, its top half showing above the bubble with the bubble's own border.
+  chatTail: { position: 'absolute', top: -7, left: 28, width: 12, height: 12, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 0, borderBottomWidth: 0, transform: [{ rotate: '45deg' }] },
+  pressed: { opacity: 0.6 },
   quickAdd: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, paddingLeft: Spacing.three, paddingRight: 6, minHeight: 52 },
   quickAddInput: { flex: 1, fontSize: 16, minHeight: 44, minWidth: 0 },
   quickAddButton: { minHeight: 40, minWidth: 56, paddingHorizontal: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.three },
+  house: { gap: Spacing.three },
+  houseWide: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.four },
+  needsWide: { width: '42%' },
   cardGap: { gap: Spacing.two + 2 },
   sectionTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   sectionTitleText: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two, flexShrink: 1 },
   h2: { fontSize: 18, lineHeight: 24, fontWeight: 700 },
-  eyebrow: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 12, fontWeight: 600 },
-  needsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  pill: { minHeight: 40, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  mealTitle: { fontSize: 22, lineHeight: 28, fontWeight: 700 },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, paddingTop: Spacing.one },
-  alignStart: { alignSelf: 'flex-start' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 56, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
-  rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, minHeight: 48 },
-  privateLists: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  privateList: { flexGrow: 1, flexBasis: 140, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, minHeight: 44 },
-  countRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
-  count: { fontSize: 30, lineHeight: 36, fontWeight: 700 },
-  grid: { gap: 6 },
-  gridRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  gridLabel: { width: 18 },
-  gridLabelWide: { width: 76 },
-  gridHead: { flex: 1, textAlign: 'center', fontSize: 12 },
-  cell: { flex: 1, height: 28, borderRadius: 7 },
-  cellWide: { height: 48, borderRadius: 10, padding: 6, justifyContent: 'center' },
-  when: { width: 72 },
 });

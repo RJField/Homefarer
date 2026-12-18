@@ -3,7 +3,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "../db";
 import { householdPet, member, organization, user, userAvatar } from "../db/schema";
-import type { CookbookFamily, CookbookRecipe } from "./cookbook";
+import type { CookbookFamily } from "./cookbook";
 
 /**
  * The family to draw into exported recipes: for each recipe, the household
@@ -13,7 +13,7 @@ import type { CookbookFamily, CookbookRecipe } from "./cookbook";
 export async function exportFamilies(
   db: Db,
   viewer: Viewer,
-): Promise<(r: CookbookRecipe & { householdId?: string | null }) => CookbookFamily> {
+): Promise<(r: { householdId?: string | null }) => CookbookFamily> {
   const householdIds = [...viewer.memberships.keys()];
   if (householdIds.length === 0) {
     const [self] = await db
@@ -49,6 +49,7 @@ export async function exportFamilies(
           people.filter((p) => p.householdId === h.id),
           pets.filter((p) => p.householdId === h.id),
         ),
+        roles: Object.fromEntries(people.filter((p) => p.householdId === h.id).map((p) => [p.userId, p.role])),
       },
     ]),
   );

@@ -226,6 +226,7 @@ function TagIdeas(props: {
   useEffect(() => {
     if (ai && askAiNow && !asked.current) void askAi();
     // Only once, when we learn the server has an AI; askAi is left out on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ai, askAiNow]);
 
   if (ideas.length === 0 && !ai) return null;

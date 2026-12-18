@@ -1,0 +1,1 @@
+ALTER TABLE "household_setting" ADD COLUMN "ai_recipes" boolean DEFAULT true NOT NULL;

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,29 +8,131 @@ import {
   View,
   type TextInputProps,
   type StyleProp,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useDockSpace } from '@/components/dock-space';
+import { RoomBackdrop, useSceneHeight, useWall } from '@/components/room-backdrop';
+import { RoomIntro, RoomTabs, SCENE_ASPECT } from '@/components/room-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useRoomTab, useTheme } from '@/hooks/use-theme';
 
-/** A scrollable page, centred and width-limited on large screens. */
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
-  const content = <View style={styles.content}>{children}</View>;
+/**
+ * A scrollable page, centred and width-limited on large screens. `add` is the screen's one add button, such as
+ * <AddButton label="New list" />: it floats bottom right on every screen that has one, so it's always in the same place.
+ */
+export function Screen({ children, scroll = true, add }: { children: ReactNode; scroll?: boolean; add?: ReactNode }) {
+  // A room's own screens open with the room's name, scene and tabs, and draw under the status bar themselves.
+  const inRoom = Boolean(useRoomTab());
+  const dock = useDockSpace();
+  const floating = add ? (
+    <View pointerEvents="box-none" style={[styles.addSpot, { bottom: Spacing.three + dock }]}>
+      {add}
+    </View>
+  ) : null;
+  if (inRoom)
+    return (
+      <RoomScreen scroll={scroll} floating={floating} dock={dock}>
+        {children}
+      </RoomScreen>
+    );
+  const content = <View style={[styles.content, add ? styles.clearOfAdd : null]}>{children}</View>;
   return (
     <ThemedView style={styles.fill}>
-      <SafeAreaView style={styles.fill} edges={['bottom', 'left', 'right']}>
+      {/* The page runs on under the floating menu; while the menu shows it keeps the home bar clear itself. */}
+      <SafeAreaView style={styles.fill} edges={dock ? ['left', 'right'] : ['bottom', 'left', 'right']}>
         {scroll ? (
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: dock }]} keyboardShouldPersistTaps="handled">
             {content}
           </ScrollView>
         ) : (
-          content
+          <View style={[styles.fill, { paddingBottom: dock }]}>{content}</View>
         )}
       </SafeAreaView>
+      {floating}
+    </ThemedView>
+  );
+}
+
+/** The add button that floats bottom right: "+ New list", "+ New chore". Pass it to Screen as `add`. */
+export function AddButton({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel?: string }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.add, { backgroundColor: theme.tint, opacity: pressed ? 0.85 : 1 }]}>
+      <ThemedText style={[styles.addPlus, { color: theme.onTint }]}>+</ThemedText>
+      <ThemedText type="smallBold" style={{ color: theme.onTint }}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+/**
+ * A room's own screen. The scene scrolls away, the room's tabs stay pinned at the top, and once the scene is gone
+ * the room's name joins the tabs.
+ */
+function RoomScreen({ children, scroll, floating, dock }: { children: ReactNode; scroll: boolean; floating: ReactNode; dock: number }) {
+  const room = useRoomTab()!.room;
+  const theme = useTheme();
+  const wallTop = useWall(room).top;
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
+  const [compact, setCompact] = useState(false);
+  const introHeight = useRef(0);
+  const onIntroLayout = useCallback((e: LayoutChangeEvent) => {
+    introHeight.current = e.nativeEvent.layout.height;
+  }, []);
+  // Only re-render when the scene crosses the top, not on every scrolled pixel.
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = introHeight.current > 0 && e.nativeEvent.contentOffset.y >= introHeight.current;
+    setCompact((was) => (was === next ? was : next));
+  }, []);
+
+  // The room's wall runs behind the scene, the name and the top of the page, then fades into it.
+  const backdrop = <RoomBackdrop room={room} from={sceneHeight} />;
+  const intro = (
+    <View onLayout={onIntroLayout} style={styles.roomIntro}>
+      <RoomIntro contentStyle={[styles.content, styles.roomName]} />
+    </View>
+  );
+  const body = <View style={[styles.content, styles.roomBody, floating ? styles.clearOfAdd : null]}>{children}</View>;
+
+  return (
+    // Under the status bar, the scene's own wall colour, so the scene runs to the top of the screen.
+    <ThemedView style={[styles.fill, { backgroundColor: compact ? theme.background : wallTop }]}>
+      <SafeAreaView style={styles.fill} edges={dock ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}>
+        {scroll ? (
+          <ScrollView
+            style={{ backgroundColor: theme.background }}
+            contentContainerStyle={[styles.roomScroll, { paddingBottom: dock }]}
+            stickyHeaderIndices={[2]}
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+            keyboardShouldPersistTaps="handled">
+            {backdrop}
+            {intro}
+            <RoomTabs compact={compact} />
+            {body}
+          </ScrollView>
+        ) : (
+          <View style={[styles.fill, { backgroundColor: theme.background, paddingBottom: dock }]}>
+            {backdrop}
+            {intro}
+            <RoomTabs compact={false} />
+            {body}
+          </View>
+        )}
+      </SafeAreaView>
+      {floating}
     </ThemedView>
   );
 }
@@ -177,25 +279,40 @@ export function Chip({
 }: {
   label: string;
   selected: boolean;
-  onPress: () => void;
-  /** "button" for a chip that does something, such as adding a suggested tag. */
-  role?: 'radio' | 'button';
+  /** Left out only for a "text" chip, which just shows something. */
+  onPress?: () => void;
+  /**
+   * "button" for a chip that does something, such as adding a suggested tag; "checkbox" for one of several that can
+   * be on; "text" for one that only shows a value, such as a setting you can't change.
+   */
+  role?: 'radio' | 'button' | 'checkbox' | 'text';
   accessibilityLabel?: string;
 }) {
   const theme = useTheme();
+  const look = [
+    styles.chip,
+    { borderColor: selected ? theme.tint : theme.border, backgroundColor: selected ? theme.tint : 'transparent' },
+  ];
+  const text = (
+    <ThemedText type="small" style={{ color: selected ? theme.onTint : theme.text }}>
+      {label}
+    </ThemedText>
+  );
+  if (role === 'text') {
+    return (
+      <View accessibilityLabel={accessibilityLabel} style={look}>
+        {text}
+      </View>
+    );
+  }
   return (
     <Pressable
       accessibilityRole={role}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={role === 'radio' ? { selected } : undefined}
+      accessibilityState={role === 'radio' ? { selected } : role === 'checkbox' ? { checked: selected } : undefined}
       onPress={onPress}
-      style={[
-        styles.chip,
-        { borderColor: selected ? theme.tint : theme.border, backgroundColor: selected ? theme.tint : 'transparent' },
-      ]}>
-      <ThemedText type="small" style={{ color: selected ? theme.onTint : theme.text }}>
-        {label}
-      </ThemedText>
+      style={look}>
+      {text}
     </Pressable>
   );
 }
@@ -205,6 +322,10 @@ const styles = StyleSheet.create({
   collapsibleHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   chevron: { width: 16, textAlign: 'center', fontSize: 20 },
   scroll: { flexGrow: 1, alignItems: 'center' },
+  roomScroll: { flexGrow: 1 },
+  roomIntro: { paddingBottom: Spacing.one },
+  roomName: { alignSelf: 'center', paddingBottom: 0 },
+  roomBody: { alignSelf: 'center', flexGrow: 1 },
   content: {
     width: '100%',
     maxWidth: MaxContentWidth,
@@ -226,6 +347,20 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     fontSize: 16,
   },
+  addSpot: { position: 'absolute', right: Spacing.three, bottom: Spacing.three },
+  add: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one + 2,
+    minHeight: 52,
+    paddingLeft: Spacing.three,
+    paddingRight: Spacing.three + 4,
+    borderRadius: 26,
+    boxShadow: '0 4px 14px rgba(0,0,0,0.28)',
+  },
+  addPlus: { fontSize: 24, lineHeight: 26, fontWeight: 600 },
+  // Room for the add button under the last card, so it never covers it.
+  clearOfAdd: { paddingBottom: 88 },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
   chip: {
     paddingVertical: Spacing.one + 2,

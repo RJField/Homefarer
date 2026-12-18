@@ -1,4 +1,4 @@
-import type { Avatar, AvatarKind, Role } from '@homefarer/shared';
+import type { Avatar, AvatarKind } from '@homefarer/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -8,19 +8,20 @@ import { AppearanceCard } from '@/components/appearance-card';
 import { AvatarView, personKind } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
 import { dietarySummary } from '@/components/dietary';
+import { InviteCard } from '@/components/invite-card';
 import { NotificationsCard } from '@/components/notifications-card';
-import { PasskeysCard } from '@/components/passkeys-card';
+import { SignInMethodsCard } from '@/components/sign-in-methods-card';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
+import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api, type Household } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
 import { keys, persister, useMe } from '@/lib/queries';
 import { turnOffPush } from '@/lib/push';
-import { serverUrl } from '@/lib/server';
-import { RequireSession } from '@/lib/session';
-
-const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', adult: 'Adult', child: 'Child' };
+import { WordsCard } from '@/components/words-card';
+import { AiCard } from '@/components/ai-card';
+import { forgetSignedIn, RequireSession } from '@/lib/session';
+import { ROLE_LABEL, settingsKeeper } from '@/lib/onboarding';
 
 export default function HouseholdScreen() {
   return (
@@ -32,55 +33,52 @@ export default function HouseholdScreen() {
 
 function HouseholdDetail() {
   const me = useMe();
-  if (me.isPending) return <Loading />;
+  // Keep the room header in place while the screen loads.
+  if (me.isPending)
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    );
   const household = me.data?.households[0];
 
   return (
     <Screen>
       <ErrorText error={me.error} />
-      {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
-      {household && household.role !== 'child' ? <Invite household={household} /> : null}
-      {me.data ? <CalendarCard /> : null}
+      {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <NoHousehold />}
+      {household && household.role === 'owner' ? <InviteCard household={household} /> : null}
+      {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} setup={me.data.aiSetup} /> : null}
+      {household ? <WordsCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} /> : null}
+      {/* Below here is about you and this device, not the household. */}
+      <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
+        You
+      </ThemedText>
+      {/* Whoever runs the server can set up Google; only the owner needs to hear that it isn't. */}
+      {me.data ? <CalendarCard showUnavailable={!household || household.role === 'owner'} /> : null}
       {me.data ? <NotificationsCard /> : null}
-      {me.data ? <PasskeysCard /> : null}
+      {me.data ? <SignInMethodsCard returnTo="/household" /> : null}
       <AppearanceCard />
-      {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
+      {me.data ? <Account name={me.data.user.name} email={me.data.user.email} optedOut={Boolean(me.data.analyticsOptOut)} /> : null}
     </Screen>
   );
 }
 
-function CreateHousehold() {
-  const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function create() {
-    setBusy(true);
-    setError(null);
-    const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Math.random().toString(36).slice(2, 8)}`;
-    const result = await authClient.organization.create({ name: name.trim(), slug });
-    setBusy(false);
-    if (result.error) return setError(result.error.message ?? 'Could not create the household');
-    await qc.invalidateQueries({ queryKey: keys.me });
-  }
-
+/** No household yet: the welcome flow makes one or joins one. */
+function NoHousehold() {
   return (
     <Card>
-      <ThemedText type="smallBold">Create your household</ThemedText>
+      <ThemedText type="smallBold">You're not in a household yet</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        A household is who you share lists with, usually the people you live with. You can invite them next.
+        Start one for the people you live with, or join one with the invite you were sent.
       </ThemedText>
-      <TextField placeholder="e.g. The Field family" value={name} onChangeText={setName} onSubmitEditing={create} />
-      <ErrorText error={error} />
-      <Button title="Create household" onPress={create} busy={busy} disabled={!name.trim()} />
+      <Button title="Start or join a household" onPress={() => router.push({ pathname: '/welcome', params: { step: 'household' } })} />
     </Card>
   );
 }
 
 function Members({ household, selfId }: { household: Household; selfId: string }) {
   const qc = useQueryClient();
-  const canManage = household.role !== 'child';
+  // The owner runs the household: people, pets and settings. Everyone else sees them.
   const isOwner = household.role === 'owner';
   const [error, setError] = useState<unknown>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -172,11 +170,11 @@ function Members({ household, selfId }: { household: Household; selfId: string }
             avatar={p.avatar}
             kind="dog"
             seed={p.id}
-            editLabel={canManage ? `Change how ${p.name} looks` : undefined}
-            onEdit={canManage ? () => router.push({ pathname: '/avatar', params: { pet: p.id } }) : undefined}
+            editLabel={isOwner ? `Change how ${p.name} looks` : undefined}
+            onEdit={isOwner ? () => router.push({ pathname: '/avatar', params: { pet: p.id } }) : undefined}
           />
           <ThemedText style={styles.flex}>{p.name}</ThemedText>
-          {canManage ? (
+          {isOwner ? (
             <ThemedText
               type="small"
               themeColor="textSecondary"
@@ -227,123 +225,7 @@ function MemberAvatar({
   );
 }
 
-type MemberKind = 'adult' | 'child' | 'pet';
-
-const KIND_HINT: Record<MemberKind, string> = {
-  adult: 'Adults can invite others and manage shared lists. Only the owner can remove people.',
-  child: 'Children can see shared lists and add to them, but not delete them.',
-  pet: "Pets don't get an account or an invite. They're just part of the family.",
-};
-
-function Invite({ household }: { household: Household }) {
-  const qc = useQueryClient();
-  const [kind, setKind] = useState<MemberKind>('adult');
-  const [email, setEmail] = useState('');
-  const [petName, setPetName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [link, setLink] = useState<string | null>(null);
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [addedPet, setAddedPet] = useState<string | null>(null);
-  const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
-  const emails = options.data?.email ?? false;
-  const isPet = kind === 'pet';
-
-  function pick(next: MemberKind) {
-    setKind(next);
-    setError(null);
-    setAddedPet(null);
-  }
-
-  async function invite() {
-    if (kind === 'pet') return;
-    setBusy(true);
-    setError(null);
-    const result = await authClient.organization.inviteMember({
-      email: email.trim(),
-      role: kind,
-      organizationId: household.id,
-    });
-    setBusy(false);
-    if (result.error || !result.data) return setError(result.error?.message ?? 'Could not create the invite');
-    setLink(`${serverUrl()}/invite/${result.data.id}`);
-    setSentTo(emails ? email.trim() : null);
-    setEmail('');
-  }
-
-  async function addPet() {
-    const name = petName.trim();
-    if (!name) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.addPet(household.id, name);
-      await qc.invalidateQueries({ queryKey: keys.me });
-      setAddedPet(name);
-      setPetName('');
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <ThemedText type="smallBold">{isPet ? 'Add a pet' : 'Invite someone'}</ThemedText>
-      <View style={styles.chips}>
-        <Chip label="Adult" selected={kind === 'adult'} onPress={() => pick('adult')} />
-        <Chip label="Child" selected={kind === 'child'} onPress={() => pick('child')} />
-        <Chip label="Pet" selected={isPet} onPress={() => pick('pet')} />
-      </View>
-      <ThemedText type="small" themeColor="textSecondary">
-        {KIND_HINT[kind]}
-      </ThemedText>
-      {isPet ? (
-        <>
-          <TextField placeholder="Their name" value={petName} onChangeText={setPetName} onSubmitEditing={addPet} />
-          <ErrorText error={error} />
-          <Button title="Add pet" onPress={addPet} busy={busy} disabled={!petName.trim()} />
-          {addedPet ? <ThemedText type="small">{addedPet} is now part of the household.</ThemedText> : null}
-        </>
-      ) : (
-        <>
-          <ThemedText type="small" themeColor="textSecondary">
-            {emails
-              ? "We'll email them a link. They sign in with that address to join. Invites last 7 days."
-              : 'They sign in with this email address and open the link. Invites last 7 days.'}
-          </ThemedText>
-          <TextField
-            placeholder="Their email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-          <ErrorText error={error} />
-          <Button
-            title={emails ? 'Send invite' : 'Create invite link'}
-            onPress={invite}
-            busy={busy}
-            disabled={!email.includes('@')}
-          />
-          {link ? (
-            <View style={styles.link}>
-              <ThemedText type="small">
-                {sentTo ? `Invite emailed to ${sentTo}. If it doesn't arrive, send them this link:` : 'Send them this link:'}
-              </ThemedText>
-              <ThemedText type="code" selectable>
-                {link}
-              </ThemedText>
-            </View>
-          ) : null}
-        </>
-      )}
-    </Card>
-  );
-}
-
-function Account({ name, email }: { name: string; email: string }) {
+function Account({ name, email, optedOut }: { name: string; email: string; optedOut: boolean }) {
   const qc = useQueryClient();
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
   const source = options.data?.sourceUrl;
@@ -358,13 +240,27 @@ function Account({ name, email }: { name: string; email: string }) {
         onPress={async () => {
           // This device stops getting the account's notifications.
           await turnOffPush().catch(() => undefined);
-          await authClient.signOut();
-          // Nothing of this account stays on the device after signing out.
-          qc.clear();
-          await persister.removeClient();
-          router.replace('/sign-in');
+          try {
+            await authClient.signOut();
+          } finally {
+            // Nothing of this account stays on the device after signing out,
+            // even when the server couldn't be reached to end the session.
+            forgetSignedIn();
+            qc.clear();
+            await Promise.resolve(persister.removeClient()).catch(() => undefined);
+            router.replace('/sign-in');
+          }
         }}
       />
+      {options.data?.analyticsMode === 'detailed' ? (
+        <UsageSharing optedOut={optedOut} />
+      ) : options.data?.visitorAnalytics ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          This Homefarer counts which screens and features get used, for whoever runs it. It's anonymous, without
+          cookies, IP addresses or names, and stays on this server. Turn on Do Not Track or Global Privacy Control in
+          your browser to be left out.
+        </ThemedText>
+      ) : null}
       {source ? (
         <ThemedText type="small" themeColor="textSecondary">
           Homefarer is free software under the AGPL-3.0.{' '}
@@ -378,13 +274,43 @@ function Account({ name, email }: { name: string; email: string }) {
 }
 
 const styles = StyleSheet.create({
+  usage: { gap: Spacing.two },
+  section: { marginTop: Spacing.three },
   flex: { flex: 1 },
   member: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   avatar: { marginRight: Spacing.two },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  link: { gap: Spacing.one },
   linkText: { textDecorationLine: 'underline' },
   remove: { marginRight: Spacing.three, textDecorationLine: 'underline' },
   confirm: { gap: Spacing.two, paddingVertical: Spacing.two },
   confirmButtons: { flexDirection: 'row', gap: Spacing.two, justifyContent: 'flex-end' },
 });
+
+/** Detailed analytics are on: say so, and let the person turn them off for themselves. */
+function UsageSharing({ optedOut }: { optedOut: boolean }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function change(optOut: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setAnalyticsOptOut(optOut);
+      await qc.invalidateQueries({ queryKey: keys.me });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={styles.usage}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {optedOut
+          ? "You've turned off usage analytics: nothing you do here is recorded for whoever runs this Homefarer."
+          : 'Whoever runs this Homefarer records how it gets used: the screens you open, what you do, errors, your device and IP address, with your account. It stays on this server.'}
+      </ThemedText>
+      <Button kind="secondary" title={optedOut ? 'Share my usage again' : "Don't record my usage"} onPress={() => change(!optedOut)} busy={busy} />
+      <ErrorText error={error} />
+    </View>
+  );
+}

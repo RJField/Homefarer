@@ -16,6 +16,8 @@ import { drawShapes } from "./draw";
 export interface CookbookFamily {
   householdName: string | null;
   cast: CastMember[];
+  /** Each person's role in the household ("owner", "adult", "child"), by id. Pets have none. */
+  roles?: Record<string, string>;
 }
 
 export interface CookbookRecipe {
@@ -23,6 +25,8 @@ export interface CookbookRecipe {
   id?: string;
   /** Who added it: they're the one at the stove. */
   ownerId?: string;
+  /** The household it belongs to, whose family is drawn in its header. */
+  householdId?: string | null;
   title: string;
   description: string | null;
   servings: number;

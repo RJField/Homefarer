@@ -1,10 +1,18 @@
-import { avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, avatarSchema, DEFAULT_PLAN_CYCLE, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type Avatar } from "@homefarer/shared";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import { currentAi } from "../ai/current";
+import { z } from "zod";
+import { managedAi } from "../ai/current";
+import { aiFromRow, aiSourceLabel, householdAiRows } from "../ai/sources";
+import { env } from "../env";
+import { aiEnabledFor, aiRecipesFor, mealTimesFor, planCyclesFor } from "../ai/household";
+import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
-import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
+import { analyticsOptOut, dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
+import { asRole } from "../access";
+import { isAnalyticsAdmin, rememberOptOut } from "../analytics/visitors";
+import { afterCommit } from "../db/request";
 
 /**
  * The signed-in user, their households and who else is in them (for sharing),
@@ -22,13 +30,23 @@ export const me = new Hono<AppEnv>()
       .leftJoin(userAvatar, eq(userAvatar.userId, user.id))
       .leftJoin(dietaryNeed, eq(dietaryNeed.userId, user.id))
       .where(eq(user.id, viewer.userId));
-    self!.dietary ??= NO_DIETARY_NEEDS;
+    const person = { ...self!, dietary: self!.dietary ?? NO_DIETARY_NEEDS };
 
     const householdIds = [...viewer.memberships.keys()];
-    const ai = currentAi() !== null;
-    if (householdIds.length === 0) return c.json({ user: self, households: [], ai });
+    // aiAvailable: there's an AI to use, Homefarer's or the household's own.
+    // ai: it's on for this person, which their household can turn off.
+    // aiSetup: what the server offers, so the owner knows what they can pick.
+    const [aiSetting, aiRows] = await Promise.all([aiEnabledFor(db, householdIds), householdAiRows(db, householdIds)]);
+    const aiAvailable = aiFromRow(householdIds[0] ? aiRows.get(householdIds[0]) : undefined) !== null;
+    const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
+    const aiSetup = { managed: managedAi(null) !== null, policy: env.HOUSEHOLD_AI };
+    // Whoever runs the server can name people who see its visitor analytics.
+    const analyticsAdmin = isAnalyticsAdmin(person.email);
+    const analyticsOptOutRow = await db.select({ userId: analyticsOptOut.userId }).from(analyticsOptOut).where(eq(analyticsOptOut.userId, viewer.userId));
+    const analytics = { analyticsAdmin, analyticsOptOut: analyticsOptOutRow.length > 0 };
+    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, aiSetup, ...analytics });
 
-    const [households, members, pets] = await Promise.all([
+    const [households, members, pets, mealTimes, aiRecipes, planCycles] = await Promise.all([
       db
         .select({ id: organization.id, name: organization.name })
         .from(organization)
@@ -48,20 +66,37 @@ export const me = new Hono<AppEnv>()
         .from(householdPet)
         .where(inArray(householdPet.householdId, householdIds))
         .orderBy(householdPet.createdAt),
+      mealTimesFor(db, householdIds),
+      aiRecipesFor(db, householdIds),
+      planCyclesFor(db, householdIds),
     ]);
 
     return c.json({
-      user: self,
+      user: person,
       ai,
-      households: households.map((h) => ({
+      aiAvailable,
+      aiSetup,
+      ...analytics,
+      households: await Promise.all(households.map(async (h) => ({
         ...h,
-        role: viewer.memberships.get(h.id),
+        role: viewer.memberships.get(h.id)!,
+        aiEnabled: aiSetting.get(h.id) ?? true,
+        // Where the household's AI text goes, for everyone to see: Homefarer's AI or its own.
+        aiSource: aiSourceLabel(aiRows.get(h.id)),
+        // Whether the Home assistant may look through recipes (with AI on).
+        aiRecipes: aiRecipes.get(h.id) ?? true,
+        // Which meals the household plans: days of the week and breakfast, lunch, dinner.
+        mealTimes: mealTimes.get(h.id) ?? ALL_MEAL_TIMES,
+        // Whether planned meals need a cook, and someone to clean up after.
+        mealChores: await mealChoresFor(db, h.id),
+        // How often, and from which day, planning starts over.
+        planCycle: planCycles.get(h.id) ?? DEFAULT_PLAN_CYCLE,
         members: members
           .filter((m) => m.householdId === h.id)
-          .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role, avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),
+          .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role: asRole(role), avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),
         // Pets have no account; they're listed after the people.
         pets: pets.filter((p) => p.householdId === h.id).map(({ id, name, avatar }) => ({ id, name, avatar })),
-      })),
+      }))),
     });
   })
 
@@ -100,4 +135,15 @@ export const me = new Hono<AppEnv>()
       : (await db.select({ userId: member.userId }).from(member).where(inArray(member.organizationId, households))).map((m) => m.userId);
     notify(people, { type: "dietary" });
     return c.json({ dietary: needs });
+  })
+
+  /** Turn detailed usage analytics off (or back on) for yourself. Nothing of yours is recorded while it's off. */
+  .put("/analytics", async (c) => {
+    const { db, viewer } = c.var;
+    const input = z.object({ optOut: z.boolean() }).safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: "Say whether to opt out" }, 400);
+    if (input.data.optOut) await db.insert(analyticsOptOut).values({ userId: viewer.userId }).onConflictDoNothing();
+    else await db.delete(analyticsOptOut).where(eq(analyticsOptOut.userId, viewer.userId));
+    afterCommit(() => rememberOptOut(viewer.userId, input.data.optOut));
+    return c.json({ optOut: input.data.optOut });
   });

@@ -73,10 +73,10 @@ export const mealProposals = new Hono<AppEnv>()
       if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return c.json({ error: "Recipe not found" }, 404);
       title ??= r.title;
     }
-    const { day, slot, recipeId, servings, skip } = input.data;
+    const { day, slot, recipeId, servings, skip, buyStaples } = input.data;
     const [row] = await db
       .insert(mealProposal)
-      .values({ householdId, proposedBy: viewer.userId, title: title!, meal: { day, slot, recipeId, title: input.data.title, servings, skip } })
+      .values({ householdId, proposedBy: viewer.userId, title: title!, meal: { day, slot, recipeId, title: input.data.title, servings, skip, buyStaples } })
       .returning();
     const chatId = await postToHouseholdChat(db, viewer, householdId, {
       body: `How about ${title}?`,
@@ -121,7 +121,7 @@ export const mealProposals = new Hono<AppEnv>()
         .onConflictDoUpdate({ target: [mealVote.proposalId, mealVote.userId], set: { choice: input.data.choice, updatedAt: new Date() } });
     }
     await refreshHouseholdChat(db, p.householdId);
-    return c.json(await proposalView(db, viewer, p.id));
+    return c.json((await proposalView(db, viewer, p.id))!);
   })
 
   /** The person who suggested it puts it on the household plan. */
@@ -131,11 +131,11 @@ export const mealProposals = new Hono<AppEnv>()
     if (!p) return c.json({ error: "Not found" }, 404);
     if (p.proposedBy !== viewer.userId) return c.json({ error: "Only the person who suggested it can decide" }, 403);
     if (p.status !== "open") return c.json({ error: "This suggestion was already decided" }, 409);
-    const meal = await addMeal(db, viewer, { ...p.meal, shared: true });
+    const meal = await addMeal(db, viewer, { buyStaples: [], ...p.meal, shared: true });
     if (!meal) return c.json({ error: "That recipe isn't there any more" }, 404);
     await db.update(mealProposal).set({ status: "accepted", mealId: meal.id, decidedAt: new Date() }).where(eq(mealProposal.id, p.id));
     await refreshHouseholdChat(db, p.householdId);
-    return c.json(await proposalView(db, viewer, p.id));
+    return c.json((await proposalView(db, viewer, p.id))!);
   })
 
   .post("/:id/cancel", async (c) => {
@@ -146,5 +146,5 @@ export const mealProposals = new Hono<AppEnv>()
     if (p.status !== "open") return c.json({ error: "This suggestion was already decided" }, 409);
     await db.update(mealProposal).set({ status: "cancelled", decidedAt: new Date() }).where(eq(mealProposal.id, p.id));
     await refreshHouseholdChat(db, p.householdId);
-    return c.json(await proposalView(db, viewer, p.id));
+    return c.json((await proposalView(db, viewer, p.id))!);
   });

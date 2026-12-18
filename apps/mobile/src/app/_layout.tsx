@@ -1,18 +1,30 @@
+import { useQuery } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
-import { View } from 'react-native';
 
 import { AppTabBar } from '@/components/app-tab-bar';
-import { useScheme, useTheme } from '@/hooks/use-theme';
+import { DockLayout } from '@/components/dock-space';
+import { TripBar } from '@/components/trip-bar';
+import { RoomTitle } from '@/components/room-header';
+import { roomPalette } from '@/constants/theme';
+import { RoomProvider, useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
-import { authClient } from '@/lib/auth';
+import { useTelemetry } from '@/lib/analytics';
+import { useSendPastMeals } from '@/lib/health-log';
 import { useLiveUpdates } from '@/lib/live';
-import { persister, queryClient } from '@/lib/queries';
+import { api } from '@/lib/api';
+import { keys, persister, queryClient } from '@/lib/queries';
+import { roomFor } from '@/lib/rooms';
+import { useSignedIn } from '@/lib/session';
+import { registerServiceWorker } from '@/lib/web-app';
 
 SplashScreen.preventAutoHideAsync();
+
+// On the web, keep the app on the device so it opens without a connection.
+registerServiceWorker()?.catch(() => undefined);
 
 export default function RootLayout() {
   return (
@@ -25,7 +37,7 @@ export default function RootLayout() {
 function Root() {
   const scheme = useScheme();
   const theme = useTheme();
-  const { ready } = useAppearance();
+  const { ready, theme: themeName } = useAppearance();
 
   // Wait for the saved theme, so the app doesn't open in the default colours and then change.
   useEffect(() => {
@@ -58,8 +70,10 @@ function Root() {
         // Shared links are opened by people outside the household, often on someone else's device: keep nothing.
         dehydrateOptions: {
           // Nor the person's own Google calendar: it's read live and stays off the device's storage.
+          // A refetch that failed with no connection keeps the last good data, so keep that too: otherwise reopening the
+          // app offline would find the screen empty.
           shouldDehydrateQuery: (q) =>
-            q.queryKey[0] !== 'public-share' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.status === 'success',
+            q.queryKey[0] !== 'public-share' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.data !== undefined,
         },
       }}
       // Edits queued before the app was closed are sent once the cache is back.
@@ -67,36 +81,71 @@ function Root() {
       <Live />
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <ThemeProvider value={navigationTheme}>
-        <View style={{ flex: 1 }}>
-          <Stack screenOptions={{ headerShadowVisible: false }}>
+        {/* The main menu floats over the bottom of every screen, not just the five tabs, and while you're shopping the
+            way back to your list floats just above it. Screens scroll on under both. */}
+        <DockLayout
+          dock={
+            <>
+              <RoomProvider route="shop">
+                <TripBar />
+              </RoomProvider>
+              <AppTabBar />
+            </>
+          }>
+          <Stack
+            // Each screen knows its room from its own route, so the screens underneath keep theirs.
+            screenLayout={({ route, children }) => <RoomProvider route={route.name}>{children}</RoomProvider>}
+            screenOptions={({ route }) => {
+              // A screen further into a room keeps the room's light: its colour on the back button and a soft wash
+              // behind the header, with the room's name over the title.
+              const room = roomFor(route.name);
+              if (room === 'house') return { headerShadowVisible: false };
+              const lit = roomPalette(themeName, scheme, room);
+              return {
+                headerShadowVisible: false,
+                headerTintColor: lit.tint,
+                headerStyle: { backgroundColor: lit.backgroundSelected },
+                headerTitle: ({ children }) => <RoomTitle room={room}>{children}</RoomTitle>,
+              };
+            }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
             <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />
             <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
             <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
+            <Stack.Screen name="recipes/cookbook" options={{ title: 'Make a cookbook' }} />
             <Stack.Screen name="recipes/edit" options={{ title: 'Check the recipe' }} />
             <Stack.Screen name="chats/[id]" options={{ title: 'Chat' }} />
             <Stack.Screen name="chats/new" options={{ title: 'New chat' }} />
+            <Stack.Screen name="chats/archived" options={{ title: 'Archived chats' }} />
             <Stack.Screen name="shop/index" options={{ title: "I'm going shopping" }} />
             <Stack.Screen name="shop/[id]" options={{ title: 'Shopping' }} />
             <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
+            <Stack.Screen name="plan/health-log" options={{ title: 'Tracked meals' }} />
             <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
+            <Stack.Screen name="visitors/index" options={{ title: 'Usage analytics' }} />
+            <Stack.Screen name="visitors/person" options={{ title: 'Activity' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
+            <Stack.Screen name="chores/edit" options={{ title: 'Chore' }} />
+            <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />
             <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
             <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />
-            <Stack.Screen name="sign-in" options={{ title: 'Homefarer', headerBackVisible: false }} />
+            <Stack.Screen name="welcome" options={{ title: 'Welcome to Homefarer', headerBackVisible: false }} />
+            <Stack.Screen name="sign-in" options={{ title: 'Sign in', headerShown: false }} />
             <Stack.Screen name="reset-password" options={{ title: 'New password' }} />
           </Stack>
-        </View>
-        {/* The main menu stays under every screen, not just the five tabs. */}
-        <AppTabBar />
+        </DockLayout>
       </ThemeProvider>
     </PersistQueryClientProvider>
   );
 }
 
 function Live() {
-  const session = authClient.useSession();
-  useLiveUpdates(Boolean(session.data));
+  const { signedIn } = useSignedIn();
+  useLiveUpdates(signedIn);
+  // Whether this person turned detailed analytics off, once they're signed in.
+  const me = useQuery({ queryKey: keys.me, queryFn: api.me, enabled: signedIn });
+  useTelemetry(Boolean(signedIn && me.data?.analyticsOptOut));
+  useSendPastMeals(signedIn);
   return null;
 }

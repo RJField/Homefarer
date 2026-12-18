@@ -45,22 +45,24 @@ export function withPreview(html: string, p: Preview): string {
     `<meta name="referrer" content="no-referrer" />`,
     `<meta name="description" content="${d}" />`,
     `<meta name="apple-mobile-web-app-title" content="${SITE}" />`,
-    `<link rel="apple-touch-icon" href="${base}/apple-touch-icon.png" />`,
+    `<link rel="apple-touch-icon" href="${base}/apple-touch-icon.png?v=2" />`,
     `<meta property="og:site_name" content="${SITE}" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:title" content="${t}" />`,
     `<meta property="og:description" content="${d}" />`,
     `<meta property="og:url" content="${escape(p.url)}" />`,
-    `<meta property="og:image" content="${base}/share-preview.png" />`,
+    `<meta property="og:image" content="${base}/share-preview.png?v=2" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
     `<meta property="og:image:alt" content="${SITE}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n    ");
+  // Replacements are functions so a "$" in a title ("$5 dinners") is kept as
+  // it is, not read as a replacement pattern such as $' or $&.
   const titled = /<title>[\s\S]*?<\/title>/i.test(html)
-    ? html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${t}</title>`)
-    : html.replace(/<\/head>/i, `<title>${t}</title></head>`);
-  return titled.replace(/<\/head>/i, `    ${tags}\n  </head>`);
+    ? html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${t}</title>`)
+    : html.replace(/<\/head>/i, () => `<title>${t}</title></head>`);
+  return titled.replace(/<\/head>/i, () => `    ${tags}\n  </head>`);
 }
 
 export const sharePage = new Hono().get("/:token", async (c) => {

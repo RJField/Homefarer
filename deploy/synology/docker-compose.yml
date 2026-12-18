@@ -51,11 +51,19 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_LIMIT_PER_HOUR: ${AI_LIMIT_PER_HOUR:-}
+      HOUSEHOLD_AI: ${HOUSEHOLD_AI:-}
+      SIGN_UPS: ${SIGN_UPS:-invite}
+      DB_POOL_MAX: ${DB_POOL_MAX:-}
+      ANALYTICS: ${ANALYTICS:-off}
+      ANALYTICS_ADMINS: ${ANALYTICS_ADMINS:-}
+      ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-}
     # Only reachable from the NAS itself. The DSM reverse proxy (or Tailscale
     # Serve) adds https in front of it; see the guide.
     ports:
       - "127.0.0.1:${HOMEFARER_PORT:-3000}:3000"
     healthcheck:
+      # /api/health answers 503 when the database can't be reached.
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s
       timeout: 5s

@@ -79,6 +79,8 @@ There are two ways. **We recommend option A**, the Synology address with a free 
 
 Option A is what a household app needs day to day: everyone just opens the address, guest links work, and Google sign-in and the future phone apps work with a normal web address. Homefarer itself is the only thing exposed, and it requires a sign-in for everything except links you share on purpose. **Choose B if the NAS holds your only copy of important files**: an open port means the NAS's web server faces the internet, and internet-facing NASes are a common ransomware target, so a DSM security bug would matter far more. Also choose B if you'd rather open no port at all, or if your internet provider doesn't give you a reachable home address (some fibre and mobile providers don't; the test at the end of option A tells you).
 
+A third way, if you have your own domain on Cloudflare, is a **Cloudflare Tunnel**: no open port and nothing to install on phones, with an optional extra sign-in from Cloudflare Access in front. The [README](../README.md#reaching-it-from-outside-your-home-cloudflare-tunnel-and-access-optional) covers it; on the NAS, run its `cloudflared` connector as one more container on the **host** network (so it can reach Homefarer on the NAS itself) and point the tunnel at `http://localhost:3000`.
+
 ### Option A: Synology DDNS, Let's Encrypt and the reverse proxy
 
 **Give the NAS an address**
