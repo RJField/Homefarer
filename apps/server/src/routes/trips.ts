@@ -231,7 +231,7 @@ export const trips = new Hono<AppEnv>()
     const everyone = await householdIds(db, householdId);
     // A chat of its own for every trip, which the whole household reads. It's archived when the trip ends.
     const { ch, trip } = await db.transaction(async (tx) => {
-      const [ch] = await tx.insert(chat).values({ householdId, kind: "trip", title: `${name}'s shop`, createdBy: viewer.userId }).returning();
+      const [ch] = await tx.insert(chat).values({ householdId, kind: "trip", title: `${name}'s Shopping Trip`, createdBy: viewer.userId }).returning();
       const [trip] = await tx
         .insert(shoppingTrip)
         .values({ householdId, shopperId: viewer.userId, chatId: ch!.id, listIds, announce: input.data.announce })
