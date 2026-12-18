@@ -1,3 +1,5 @@
+import type { RoomStyle, SceneMoment, ScenePlace } from '@homefarer/shared';
+
 import type { RoomId, ThemeName } from '@/constants/theme';
 
 /** Each room's scene, painted for every theme in light and dark: 600 by 200 drawn at three times, with the figures in the middle third. */
@@ -58,6 +60,274 @@ export const ROOM_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<Room
       living: require('../../assets/images/rooms/workshop-living-dark.webp'),
     },
   },
+};
+
+/**
+ * The rooms furnished in each style (see `ROOM_STYLES`): the same walls as the classic scenes, so `ROOM_WALLS` and
+ * `ROOM_STENCILS` match them all. Painted by `scripts/scenes`.
+ */
+export const ROOM_SCENE_STYLES: Record<RoomStyle, Record<ThemeName, Record<'light' | 'dark', Record<RoomId, number>>>> = {
+  classic: ROOM_SCENES,
+  cosy: {
+    field: {
+      light: {
+        kitchen: require('../../assets/images/rooms/cosy/field-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/cosy/field-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/cosy/field-utility-light.webp'),
+        living: require('../../assets/images/rooms/cosy/field-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/cosy/field-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/cosy/field-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/cosy/field-utility-dark.webp'),
+        living: require('../../assets/images/rooms/cosy/field-living-dark.webp'),
+      },
+    },
+    inkClay: {
+      light: {
+        kitchen: require('../../assets/images/rooms/cosy/inkClay-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/cosy/inkClay-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/cosy/inkClay-utility-light.webp'),
+        living: require('../../assets/images/rooms/cosy/inkClay-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/cosy/inkClay-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/cosy/inkClay-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/cosy/inkClay-utility-dark.webp'),
+        living: require('../../assets/images/rooms/cosy/inkClay-living-dark.webp'),
+      },
+    },
+    workshop: {
+      light: {
+        kitchen: require('../../assets/images/rooms/cosy/workshop-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/cosy/workshop-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/cosy/workshop-utility-light.webp'),
+        living: require('../../assets/images/rooms/cosy/workshop-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/cosy/workshop-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/cosy/workshop-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/cosy/workshop-utility-dark.webp'),
+        living: require('../../assets/images/rooms/cosy/workshop-living-dark.webp'),
+      },
+    },
+    lantern: {
+      light: {
+        kitchen: require('../../assets/images/rooms/cosy/lantern-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/cosy/lantern-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/cosy/lantern-utility-light.webp'),
+        living: require('../../assets/images/rooms/cosy/lantern-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/cosy/lantern-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/cosy/lantern-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/cosy/lantern-utility-dark.webp'),
+        living: require('../../assets/images/rooms/cosy/lantern-living-dark.webp'),
+      },
+    },
+  },
+  busy: {
+    field: {
+      light: {
+        kitchen: require('../../assets/images/rooms/busy/field-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/busy/field-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/busy/field-utility-light.webp'),
+        living: require('../../assets/images/rooms/busy/field-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/busy/field-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/busy/field-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/busy/field-utility-dark.webp'),
+        living: require('../../assets/images/rooms/busy/field-living-dark.webp'),
+      },
+    },
+    inkClay: {
+      light: {
+        kitchen: require('../../assets/images/rooms/busy/inkClay-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/busy/inkClay-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/busy/inkClay-utility-light.webp'),
+        living: require('../../assets/images/rooms/busy/inkClay-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/busy/inkClay-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/busy/inkClay-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/busy/inkClay-utility-dark.webp'),
+        living: require('../../assets/images/rooms/busy/inkClay-living-dark.webp'),
+      },
+    },
+    workshop: {
+      light: {
+        kitchen: require('../../assets/images/rooms/busy/workshop-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/busy/workshop-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/busy/workshop-utility-light.webp'),
+        living: require('../../assets/images/rooms/busy/workshop-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/busy/workshop-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/busy/workshop-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/busy/workshop-utility-dark.webp'),
+        living: require('../../assets/images/rooms/busy/workshop-living-dark.webp'),
+      },
+    },
+    lantern: {
+      light: {
+        kitchen: require('../../assets/images/rooms/busy/lantern-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/busy/lantern-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/busy/lantern-utility-light.webp'),
+        living: require('../../assets/images/rooms/busy/lantern-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/busy/lantern-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/busy/lantern-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/busy/lantern-utility-dark.webp'),
+        living: require('../../assets/images/rooms/busy/lantern-living-dark.webp'),
+      },
+    },
+  },
+  tidy: {
+    field: {
+      light: {
+        kitchen: require('../../assets/images/rooms/tidy/field-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/tidy/field-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/tidy/field-utility-light.webp'),
+        living: require('../../assets/images/rooms/tidy/field-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/tidy/field-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/tidy/field-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/tidy/field-utility-dark.webp'),
+        living: require('../../assets/images/rooms/tidy/field-living-dark.webp'),
+      },
+    },
+    inkClay: {
+      light: {
+        kitchen: require('../../assets/images/rooms/tidy/inkClay-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/tidy/inkClay-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/tidy/inkClay-utility-light.webp'),
+        living: require('../../assets/images/rooms/tidy/inkClay-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/tidy/inkClay-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/tidy/inkClay-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/tidy/inkClay-utility-dark.webp'),
+        living: require('../../assets/images/rooms/tidy/inkClay-living-dark.webp'),
+      },
+    },
+    workshop: {
+      light: {
+        kitchen: require('../../assets/images/rooms/tidy/workshop-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/tidy/workshop-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/tidy/workshop-utility-light.webp'),
+        living: require('../../assets/images/rooms/tidy/workshop-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/tidy/workshop-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/tidy/workshop-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/tidy/workshop-utility-dark.webp'),
+        living: require('../../assets/images/rooms/tidy/workshop-living-dark.webp'),
+      },
+    },
+    lantern: {
+      light: {
+        kitchen: require('../../assets/images/rooms/tidy/lantern-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/tidy/lantern-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/tidy/lantern-utility-light.webp'),
+        living: require('../../assets/images/rooms/tidy/lantern-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/tidy/lantern-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/tidy/lantern-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/tidy/lantern-utility-dark.webp'),
+        living: require('../../assets/images/rooms/tidy/lantern-living-dark.webp'),
+      },
+    },
+  },
+};
+
+/** The extra places, in every theme, with no one in them: draw the household over them with `roomSceneArt`. */
+export const PLACE_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<ScenePlace, number>>> = {
+  field: {
+    light: {
+      hallway: require('../../assets/images/scenes/places/field-hallway-light.webp'),
+      dining: require('../../assets/images/scenes/places/field-dining-light.webp'),
+      garden: require('../../assets/images/scenes/places/field-garden-light.webp'),
+      market: require('../../assets/images/scenes/places/field-market-light.webp'),
+      study: require('../../assets/images/scenes/places/field-study-light.webp'),
+      bedroom: require('../../assets/images/scenes/places/field-bedroom-light.webp'),
+    },
+    dark: {
+      hallway: require('../../assets/images/scenes/places/field-hallway-dark.webp'),
+      dining: require('../../assets/images/scenes/places/field-dining-dark.webp'),
+      garden: require('../../assets/images/scenes/places/field-garden-dark.webp'),
+      market: require('../../assets/images/scenes/places/field-market-dark.webp'),
+      study: require('../../assets/images/scenes/places/field-study-dark.webp'),
+      bedroom: require('../../assets/images/scenes/places/field-bedroom-dark.webp'),
+    },
+  },
+  inkClay: {
+    light: {
+      hallway: require('../../assets/images/scenes/places/inkClay-hallway-light.webp'),
+      dining: require('../../assets/images/scenes/places/inkClay-dining-light.webp'),
+      garden: require('../../assets/images/scenes/places/inkClay-garden-light.webp'),
+      market: require('../../assets/images/scenes/places/inkClay-market-light.webp'),
+      study: require('../../assets/images/scenes/places/inkClay-study-light.webp'),
+      bedroom: require('../../assets/images/scenes/places/inkClay-bedroom-light.webp'),
+    },
+    dark: {
+      hallway: require('../../assets/images/scenes/places/inkClay-hallway-dark.webp'),
+      dining: require('../../assets/images/scenes/places/inkClay-dining-dark.webp'),
+      garden: require('../../assets/images/scenes/places/inkClay-garden-dark.webp'),
+      market: require('../../assets/images/scenes/places/inkClay-market-dark.webp'),
+      study: require('../../assets/images/scenes/places/inkClay-study-dark.webp'),
+      bedroom: require('../../assets/images/scenes/places/inkClay-bedroom-dark.webp'),
+    },
+  },
+  workshop: {
+    light: {
+      hallway: require('../../assets/images/scenes/places/workshop-hallway-light.webp'),
+      dining: require('../../assets/images/scenes/places/workshop-dining-light.webp'),
+      garden: require('../../assets/images/scenes/places/workshop-garden-light.webp'),
+      market: require('../../assets/images/scenes/places/workshop-market-light.webp'),
+      study: require('../../assets/images/scenes/places/workshop-study-light.webp'),
+      bedroom: require('../../assets/images/scenes/places/workshop-bedroom-light.webp'),
+    },
+    dark: {
+      hallway: require('../../assets/images/scenes/places/workshop-hallway-dark.webp'),
+      dining: require('../../assets/images/scenes/places/workshop-dining-dark.webp'),
+      garden: require('../../assets/images/scenes/places/workshop-garden-dark.webp'),
+      market: require('../../assets/images/scenes/places/workshop-market-dark.webp'),
+      study: require('../../assets/images/scenes/places/workshop-study-dark.webp'),
+      bedroom: require('../../assets/images/scenes/places/workshop-bedroom-dark.webp'),
+    },
+  },
+  lantern: {
+    light: {
+      hallway: require('../../assets/images/scenes/places/lantern-hallway-light.webp'),
+      dining: require('../../assets/images/scenes/places/lantern-dining-light.webp'),
+      garden: require('../../assets/images/scenes/places/lantern-garden-light.webp'),
+      market: require('../../assets/images/scenes/places/lantern-market-light.webp'),
+      study: require('../../assets/images/scenes/places/lantern-study-light.webp'),
+      bedroom: require('../../assets/images/scenes/places/lantern-bedroom-light.webp'),
+    },
+    dark: {
+      hallway: require('../../assets/images/scenes/places/lantern-hallway-dark.webp'),
+      dining: require('../../assets/images/scenes/places/lantern-dining-dark.webp'),
+      garden: require('../../assets/images/scenes/places/lantern-garden-dark.webp'),
+      market: require('../../assets/images/scenes/places/lantern-market-dark.webp'),
+      study: require('../../assets/images/scenes/places/lantern-study-dark.webp'),
+      bedroom: require('../../assets/images/scenes/places/lantern-bedroom-dark.webp'),
+    },
+  },
+};
+
+/** The seasonal touches: see-through layers, the same size as the scenes, to lay over any of them. */
+export const SCENE_MOMENT_LAYERS: Record<SceneMoment, Record<'light' | 'dark', number>> = {
+  lights: { light: require('../../assets/images/scenes/moments/lights-light.webp'), dark: require('../../assets/images/scenes/moments/lights-dark.webp') },
+  bunting: { light: require('../../assets/images/scenes/moments/bunting-light.webp'), dark: require('../../assets/images/scenes/moments/bunting-dark.webp') },
+  garland: { light: require('../../assets/images/scenes/moments/garland-light.webp'), dark: require('../../assets/images/scenes/moments/garland-dark.webp') },
+  leaves: { light: require('../../assets/images/scenes/moments/leaves-light.webp'), dark: require('../../assets/images/scenes/moments/leaves-dark.webp') },
+  blossom: { light: require('../../assets/images/scenes/moments/blossom-light.webp'), dark: require('../../assets/images/scenes/moments/blossom-dark.webp') },
+  snow: { light: require('../../assets/images/scenes/moments/snow-light.webp'), dark: require('../../assets/images/scenes/moments/snow-dark.webp') },
 };
 
 /** Each room's stencil wallpaper alone, the motifs painted on its walls, to carry them on down the page: one tile, 600 by 190 at one and a half times. */
