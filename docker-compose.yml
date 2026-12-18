@@ -44,6 +44,7 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_LIMIT_PER_HOUR: ${AI_LIMIT_PER_HOUR:-}
+      HOUSEHOLD_AI: ${HOUSEHOLD_AI:-}
       SIGN_UPS: ${SIGN_UPS:-invite}
       DB_POOL_MAX: ${DB_POOL_MAX:-}
       ANALYTICS: ${ANALYTICS:-off}

@@ -2,7 +2,9 @@ import { ALL_MEAL_TIMES, avatarSchema, DEFAULT_PLAN_CYCLE, dietaryNeedsSchema, N
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { currentAi } from "../ai/current";
+import { managedAi } from "../ai/current";
+import { aiFromRow, aiSourceLabel, householdAiRows } from "../ai/sources";
+import { env } from "../env";
 import { aiEnabledFor, aiRecipesFor, mealTimesFor, planCyclesFor } from "../ai/household";
 import { mealChoresFor } from "../chores/meal-chores";
 import { notify } from "../live";
@@ -31,16 +33,18 @@ export const me = new Hono<AppEnv>()
     const person = { ...self!, dietary: self!.dietary ?? NO_DIETARY_NEEDS };
 
     const householdIds = [...viewer.memberships.keys()];
-    // aiAvailable: the server has an AI set up. ai: it's on for this person,
-    // which their household can turn off.
-    const aiAvailable = currentAi() !== null;
-    const aiSetting = await aiEnabledFor(db, householdIds);
+    // aiAvailable: there's an AI to use, Homefarer's or the household's own.
+    // ai: it's on for this person, which their household can turn off.
+    // aiSetup: what the server offers, so the owner knows what they can pick.
+    const [aiSetting, aiRows] = await Promise.all([aiEnabledFor(db, householdIds), householdAiRows(db, householdIds)]);
+    const aiAvailable = aiFromRow(householdIds[0] ? aiRows.get(householdIds[0]) : undefined) !== null;
     const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
+    const aiSetup = { managed: managedAi(null) !== null, policy: env.HOUSEHOLD_AI };
     // Whoever runs the server can name people who see its visitor analytics.
     const analyticsAdmin = isAnalyticsAdmin(person.email);
     const analyticsOptOutRow = await db.select({ userId: analyticsOptOut.userId }).from(analyticsOptOut).where(eq(analyticsOptOut.userId, viewer.userId));
     const analytics = { analyticsAdmin, analyticsOptOut: analyticsOptOutRow.length > 0 };
-    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, ...analytics });
+    if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, aiSetup, ...analytics });
 
     const [households, members, pets, mealTimes, aiRecipes, planCycles] = await Promise.all([
       db
@@ -71,11 +75,14 @@ export const me = new Hono<AppEnv>()
       user: person,
       ai,
       aiAvailable,
+      aiSetup,
       ...analytics,
       households: await Promise.all(households.map(async (h) => ({
         ...h,
         role: viewer.memberships.get(h.id)!,
         aiEnabled: aiSetting.get(h.id) ?? true,
+        // Where the household's AI text goes, for everyone to see: Homefarer's AI or its own.
+        aiSource: aiSourceLabel(aiRows.get(h.id)),
         // Whether the Home assistant may look through recipes (with AI on).
         aiRecipes: aiRecipes.get(h.id) ?? true,
         // Which meals the household plans: days of the week and breakfast, lunch, dinner.

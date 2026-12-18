@@ -83,6 +83,15 @@ const envSchema = z.object({
   AI_BASE_URL: tidy(z.url().optional()),
   AI_API_KEY: tidy(z.string().optional()),
   AI_MODEL: tidy(z.string().optional()),
+  /**
+   * Whether households may bring their own AI instead of the server's (the
+   * Household page's advanced AI settings). "hosted": an API key for Claude,
+   * OpenAI or Gemini, or a linked OpenRouter account. "any": also the address
+   * of a model server of their own, which this server then calls, so only
+   * where everyone who can sign up is trusted with the local network. "off":
+   * only the server's AI.
+   */
+  HOUSEHOLD_AI: tidy(z.enum(["off", "hosted", "any"]).default("hosted")),
   /** How many AI calls one person can make in an hour. 0 means no cap. */
   AI_LIMIT_PER_HOUR: tidy(z.coerce.number().int().min(0).default(60)),
   /**

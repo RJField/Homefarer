@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Card, Chip, ErrorText } from '@/components/ui';
+import { AiSettingsSheet } from '@/components/ai-settings-sheet';
+import { Button, Card, Chip, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { settingsKeeper } from '@/lib/onboarding';
-import { api, type Household } from '@/lib/api';
+import { api, type Household, type Me } from '@/lib/api';
 import { keys } from '@/lib/queries';
 
 /**
@@ -16,11 +17,20 @@ import { keys } from '@/lib/queries';
  * on, the owner also chooses whether the Home assistant may look through the
  * family's recipes.
  */
-export function AiCard({ household, available }: { household: Household; available: boolean }) {
+export function AiCard({ household, available, setup }: { household: Household; available: boolean; setup?: Me['aiSetup'] }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [advanced, setAdvanced] = useState(false);
   const canChange = household.role === 'owner';
+  // The owner can pick Homefarer's AI and its model, or bring the household's own.
+  const canBringOwn = setup?.policy !== undefined && setup.policy !== 'off';
+  const advancedButton = canChange && (canBringOwn || setup?.managed) ? (
+    <>
+      <Button kind="secondary" title="Advanced AI settings" onPress={() => setAdvanced(true)} />
+      <AiSettingsSheet householdId={household.id} visible={advanced} onClose={() => setAdvanced(false)} />
+    </>
+  ) : null;
 
   if (!available) {
     if (!canChange) return null;
@@ -28,9 +38,13 @@ export function AiCard({ household, available }: { household: Household; availab
       <Card>
         <ThemedText type="smallBold">AI</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          This server has no AI set up, so the app uses its own rules. Whoever runs the server can add Claude or a
-          model of your own; the README explains how.
+          {household.aiSource?.mode === 'self'
+            ? "Your household's own AI can't be used right now, so the app uses its own rules. Check it in Advanced AI settings."
+            : canBringOwn
+              ? 'This server has no AI set up, so the app uses its own rules. You can connect your own AI account in Advanced AI settings.'
+              : 'This server has no AI set up, so the app uses its own rules. Whoever runs the server can add Claude or a model of your own; the README explains how.'}
         </ThemedText>
+        {advancedButton}
       </Card>
     );
   }
@@ -83,6 +97,12 @@ export function AiCard({ household, available }: { household: Household; availab
           ) : null}
         </View>
       ) : null}
+      {household.aiEnabled && household.aiSource ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {`Uses ${household.aiSource.label}.`}
+        </ThemedText>
+      ) : null}
+      {advancedButton}
       {canChange ? null : (
         <ThemedText type="small" themeColor="textSecondary">
           {settingsKeeper(household)} can change this.

@@ -4,7 +4,8 @@ import { eq, inArray } from "drizzle-orm";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { householdSetting } from "../db/schema";
-import { currentAi } from "./current";
+import { managedAi } from "./current";
+import { aiFromRow, householdAiRow } from "./sources";
 import { limitedFor } from "./limit";
 import type { Ai } from "./provider";
 
@@ -70,21 +71,26 @@ export async function mealTimesForViewer(db: Db, viewer: Viewer): Promise<MealTi
 }
 
 /**
- * The AI to use for something in this household, or null when the server
- * has none or the household turned it off. With `userId`, each call counts
- * against that person's hourly cap (ai/limit.ts); leave it out only to ask
- * whether AI is on.
+ * The AI to use for something in this household, or null when there's none
+ * or the household turned it off. That's Homefarer's AI with the household's
+ * pick of model, or the household's own (ai/sources.ts). With `userId`, each
+ * call counts against that person's hourly cap (ai/limit.ts); leave it out
+ * only to ask whether AI is on.
  */
 export async function aiForHousehold(db: Db, householdId: string | null | undefined, userId?: string): Promise<Ai | null> {
-  const ai = currentAi();
+  let ai: Ai | null;
+  if (!householdId) {
+    ai = managedAi(null);
+  } else {
+    const [[setting], row] = await Promise.all([
+      db.select({ aiEnabled: householdSetting.aiEnabled }).from(householdSetting).where(eq(householdSetting.householdId, householdId)),
+      householdAiRow(db, householdId),
+    ]);
+    if (setting?.aiEnabled === false) return null;
+    ai = aiFromRow(row);
+  }
   if (!ai) return null;
-  const forPerson = userId ? limitedFor(ai, userId) : ai;
-  if (!householdId) return forPerson;
-  const [row] = await db
-    .select({ aiEnabled: householdSetting.aiEnabled })
-    .from(householdSetting)
-    .where(eq(householdSetting.householdId, householdId));
-  return row?.aiEnabled === false ? null : forPerson;
+  return userId ? limitedFor(ai, userId) : ai;
 }
 
 /**
