@@ -78,6 +78,14 @@ const envSchema = z.object({
   AI_BASE_URL: tidy(z.url().optional()),
   AI_API_KEY: tidy(z.string().optional()),
   AI_MODEL: tidy(z.string().optional()),
+  /** How many AI calls one person can make in an hour. 0 means no cap. */
+  AI_LIMIT_PER_HOUR: tidy(z.coerce.number().int().min(0).default(60)),
+  /**
+   * Who can make an account. "invite": the first person, then only people
+   * with a household invitation for that email address. "open": anyone who
+   * can reach the server.
+   */
+  SIGN_UPS: tidy(z.enum(["invite", "open"]).default("invite")),
 });
 
 export type Env = z.infer<typeof envSchema>;

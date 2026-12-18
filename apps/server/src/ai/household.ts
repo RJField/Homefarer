@@ -5,6 +5,7 @@ import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { householdSetting } from "../db/schema";
 import { currentAi } from "./current";
+import { limitedFor } from "./limit";
 import type { Ai } from "./provider";
 
 type Viewer = AppEnv["Variables"]["viewer"];
@@ -54,16 +55,20 @@ export async function mealTimesForViewer(db: Db, viewer: Viewer): Promise<MealTi
 
 /**
  * The AI to use for something in this household, or null when the server
- * has none or the household turned it off.
+ * has none or the household turned it off. With `userId`, each call counts
+ * against that person's hourly cap (ai/limit.ts); leave it out only to ask
+ * whether AI is on.
  */
-export async function aiForHousehold(db: Db, householdId: string | null | undefined): Promise<Ai | null> {
+export async function aiForHousehold(db: Db, householdId: string | null | undefined, userId?: string): Promise<Ai | null> {
   const ai = currentAi();
-  if (!ai || !householdId) return ai;
+  if (!ai) return null;
+  const forPerson = userId ? limitedFor(ai, userId) : ai;
+  if (!householdId) return forPerson;
   const [row] = await db
     .select({ aiEnabled: householdSetting.aiEnabled })
     .from(householdSetting)
     .where(eq(householdSetting.householdId, householdId));
-  return row?.aiEnabled === false ? null : ai;
+  return row?.aiEnabled === false ? null : forPerson;
 }
 
 /**
@@ -71,5 +76,5 @@ export async function aiForHousehold(db: Db, householdId: string | null | undefi
  * recipe, a private list): their household's choice applies to them too.
  */
 export function aiForViewer(db: Db, viewer: Viewer): Promise<Ai | null> {
-  return aiForHousehold(db, [...viewer.memberships.keys()][0]);
+  return aiForHousehold(db, [...viewer.memberships.keys()][0], viewer.userId);
 }

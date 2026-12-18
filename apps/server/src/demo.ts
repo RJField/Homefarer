@@ -62,6 +62,8 @@ async function main() {
     return;
   }
 
+  // The demo family joins without invitations, whatever SIGN_UPS says.
+  env.SIGN_UPS = "open";
   for (const p of people) await signUp(p);
   const home = await call<{ id: string }>("robin", "POST", "/api/auth/organization/create", { name: "Field family", slug: `field-family-${randomUUID().slice(0, 8)}` });
   for (const p of people.slice(1)) {

@@ -216,7 +216,7 @@ export const checkins = new Hono<AppEnv>()
       await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
     }
 
-    const ai = await aiForHousehold(db, row.householdId);
+    const ai = await aiForHousehold(db, row.householdId, viewer.userId);
     let reply: Reply | null = null;
     let mine: OwnItem[] = [];
     if (ai) {

@@ -99,6 +99,8 @@ Several things are tied to the address in `PUBLIC_URL`: passkeys, sign-in cookie
 
 Run it behind HTTPS for anything beyond your own computer: passkeys, offline use and notifications all need it.
 
+Who can make an account: by default (`SIGN_UPS=invite`) the first person to sign up, then only people a household invited, by the invited email address. That keeps strangers who find the address from making accounts. Set `SIGN_UPS=open` to let anyone who can reach the server sign up.
+
 The database user in `DATABASE_URL` needs to be able to create roles for the first migration that sets up row-level security (the Docker setup's user can). On a managed database, create the role once yourself with `CREATE ROLE homefarer_app NOLOGIN;` before upgrading.
 
 ### Reaching it from outside your home: Cloudflare Tunnel and Access (optional)
@@ -203,6 +205,8 @@ What is sent: for recipes, only the recipe's text (plus the tag names already us
 | `AI_PROVIDER=anthropic` | Claude. Set `AI_API_KEY`. `AI_MODEL` defaults to `claude-opus-5-5`. `AI_BASE_URL` and a non-Claude `AI_MODEL` are ignored here, so settings left over from trying a local model don't get in the way. |
 
 If the AI doesn't answer, the Home add box says why, and so does the server log.
+
+Each person can make up to 60 AI calls an hour (`AI_LIMIT_PER_HOUR`, 0 for no cap), so a runaway client or a stranger can't run up your AI bill. Over the cap, imports and tags use the simple rules and the chat features say to try again later.
 
 ## Development
 

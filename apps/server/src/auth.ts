@@ -1,6 +1,8 @@
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
+import { and, count, eq, gt, sql } from "drizzle-orm";
 import { organization } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { appleClientSecret } from "./auth-providers/apple";
@@ -53,6 +55,30 @@ export const signInOptions = {
   },
 };
 
+/**
+ * Whether someone with this email may make an account. With SIGN_UPS=invite
+ * (the default) that's the first person on a new server, then only people
+ * a household invited by this address. Applies to every way in: email and
+ * password, Google, Apple.
+ */
+export async function maySignUp(email: string): Promise<boolean> {
+  if (env.SIGN_UPS === "open") return true;
+  const [people] = await db.select({ n: count() }).from(schema.user);
+  if (!people || people.n === 0) return true;
+  const [invited] = await db
+    .select({ id: schema.invitation.id })
+    .from(schema.invitation)
+    .where(
+      and(
+        eq(sql`lower(${schema.invitation.email})`, email.toLowerCase()),
+        eq(schema.invitation.status, "pending"),
+        gt(schema.invitation.expiresAt, new Date()),
+      ),
+    )
+    .limit(1);
+  return invited !== undefined;
+}
+
 const publicUrl = new URL(env.PUBLIC_URL);
 export const auth = betterAuth({
   baseURL: env.PUBLIC_URL,
@@ -60,6 +86,19 @@ export const auth = betterAuth({
   // homefarer:// is the mobile app's own scheme (app.json).
   trustedOrigins: [env.PUBLIC_URL, "homefarer://", ...env.TRUSTED_ORIGINS, ...(apple ? ["https://appleid.apple.com"] : [])],
   database: drizzleAdapter(db, { provider: "pg", schema }),
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          if (!(await maySignUp(user.email))) {
+            throw new APIError("FORBIDDEN", {
+              message: "This Homefarer is invite-only. Ask someone in your household to invite this email address.",
+            });
+          }
+        },
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     // Only offered when email is set up; the app hides "Forgot password?" otherwise.
