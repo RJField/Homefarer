@@ -28,9 +28,8 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### When you update
 
-- If you installed from a git checkout with `docker compose up -d --build`:
-  the compose file now downloads the published image instead. Either switch to
-  the image (`docker compose pull && docker compose up -d`), or keep building
-  with `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+- If you installed from a git checkout, `git pull` then `docker compose up -d --build`
+  still builds from the checkout. To switch to the published image instead, run
+  `docker compose pull && docker compose up -d`.
 - A `backups` folder appears next to `docker-compose.yml`. Copy it somewhere
   off the machine as well.

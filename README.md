@@ -98,7 +98,7 @@ On a Synology NAS, follow [Hosting Homefarer on a Synology NAS](docs/synology.md
 
 To try it with a sample household (grown-ups, a child, pets, recipes, lists, a meal plan, chores, events and chats), run `docker compose exec app pnpm demo` once and sign in with the accounts it prints. Leave this out on a real install: the demo accounts share a known password.
 
-To build the image from a checkout instead of downloading it: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+To build the image from a git checkout instead of downloading it, run `docker compose up -d --build` in the checkout, and the same again after each `git pull`.
 
 ### Updates
 
