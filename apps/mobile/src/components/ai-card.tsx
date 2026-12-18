@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Chip, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { settingsKeeper } from '@/lib/onboarding';
 import { api, type Household } from '@/lib/api';
 import { keys } from '@/lib/queries';
 
@@ -84,7 +85,7 @@ export function AiCard({ household, available }: { household: Household; availab
       ) : null}
       {canChange ? null : (
         <ThemedText type="small" themeColor="textSecondary">
-          The household owner can change this.
+          {settingsKeeper(household)} can change this.
         </ThemedText>
       )}
       <ErrorText error={error} />

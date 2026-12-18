@@ -241,7 +241,7 @@ export const lists = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
     if (!list || !(await loadAccess(db, viewer, ITEM_TYPE, list)).view) return c.json({ error: "Not found" }, 404);
-    if (list.ownerId !== viewer.userId) return c.json({ error: "Only the owner can change sharing" }, 403);
+    if (list.ownerId !== viewer.userId) return c.json({ error: "Only whoever made it can change sharing" }, 403);
     const input = await parse(shareSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     if (input.householdId !== null && !viewer.memberships.has(input.householdId)) {

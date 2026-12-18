@@ -348,7 +348,7 @@ export const recipes = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const r = await loadRecipe(db, c.req.param("id"));
     if (!r || !(await loadAccess(db, viewer, ITEM_TYPE, r)).view) return c.json({ error: "Not found" }, 404);
-    if (r.ownerId !== viewer.userId) return c.json({ error: "Only the owner can change sharing" }, 403);
+    if (r.ownerId !== viewer.userId) return c.json({ error: "Only whoever made it can change sharing" }, 403);
     const input = await parse(shareSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     if (input.householdId !== null && !viewer.memberships.has(input.householdId)) {

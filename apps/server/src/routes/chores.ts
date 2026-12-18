@@ -229,7 +229,7 @@ export const chores = new Hono<AppEnv>()
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     const householdId = [...viewer.memberships.keys()][0];
     if (!householdId) return c.json({ error: "Chores need a household" }, 400);
-    if (!manages(viewer.memberships.get(householdId))) return c.json({ error: "Only the owner or an adult can set up chores" }, 403);
+    if (!manages(viewer.memberships.get(householdId))) return c.json({ error: "Only an adult can set up chores" }, 403);
     const problem = await checkPeople(db, householdId, input);
     if (problem) return c.json({ error: problem }, 400);
 
@@ -247,7 +247,7 @@ export const chores = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const before = await loadChore(db, viewer, c.req.param("id"));
     if (!before) return c.json({ error: "Not found" }, 404);
-    if (!manages(viewer.memberships.get(before.householdId))) return c.json({ error: "Only the owner or an adult can change chores" }, 403);
+    if (!manages(viewer.memberships.get(before.householdId))) return c.json({ error: "Only an adult can change chores" }, 403);
     const input = await parse(updateChoreSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     if (before.mealId && Object.keys(input).some((k) => k !== "assigneeId" && k !== "notes")) {
@@ -266,7 +266,7 @@ export const chores = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const row = await loadChore(db, viewer, c.req.param("id"));
     if (!row) return c.json({ error: "Not found" }, 404);
-    if (!manages(viewer.memberships.get(row.householdId))) return c.json({ error: "Only the owner or an adult can remove chores" }, 403);
+    if (!manages(viewer.memberships.get(row.householdId))) return c.json({ error: "Only an adult can remove chores" }, 403);
     if (row.mealId) return c.json({ error: "This chore goes with its meal. Turn meal chores off in household settings, or take the meal off the plan." }, 400);
     // Who does which time, for their calendars, while the rows still exist.
     const times = await db.select().from(choreAssignment).where(eq(choreAssignment.choreId, row.id));
@@ -326,7 +326,7 @@ export const chores = new Hono<AppEnv>()
     const row = await loadChore(db, viewer, c.req.param("id"));
     const day = c.req.param("day");
     if (!row || !daySchema.safeParse(day).success || !choreFallsOn(row, day)) return c.json({ error: "Not found" }, 404);
-    if (!manages(viewer.memberships.get(row.householdId))) return c.json({ error: "Only the owner or an adult can change that" }, 403);
+    if (!manages(viewer.memberships.get(row.householdId))) return c.json({ error: "Only an adult can change that" }, 403);
     const now = await assigneeOn(db, row, day);
     await db.delete(choreAssignment).where(and(eq(choreAssignment.choreId, row.id), eq(choreAssignment.day, day)));
     await announce(db, row.householdId);

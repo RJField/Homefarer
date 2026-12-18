@@ -46,7 +46,7 @@ export const shares = new Hono<AppEnv>()
     const item = await loadItem(db, type, id);
     const access = item && (await loadAccess(db, viewer, ITEM_TYPE[type], item));
     if (!item || !access?.view) return c.json({ error: "Not found" }, 404);
-    if (!access.manage) return c.json({ error: "Only the owner or an adult can share a link" }, 403);
+    if (!access.manage) return c.json({ error: "Only an adult can share a link" }, 403);
     const token = randomBytes(24).toString("base64url");
     const [row] = await db
       .insert(shareLink)

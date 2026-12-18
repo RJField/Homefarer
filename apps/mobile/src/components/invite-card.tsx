@@ -13,12 +13,12 @@ import { serverUrl } from '@/lib/server';
 type MemberKind = 'adult' | 'child' | 'pet';
 
 const KIND_HINT: Record<MemberKind, string> = {
-  adult: 'Adults can manage shared lists and chores. Only you, the owner, invite people, remove them and change household settings.',
+  adult: 'Adults can manage shared lists and chores. Only you invite people, remove them and change household settings.',
   child: 'Children can see shared lists and add to them, but not delete them.',
   pet: "Pets don't get an account or an invite. They're just part of the family.",
 };
 
-const ROLE_WORD: Record<string, string> = { adult: 'Adult', child: 'Child', owner: 'Owner' };
+const ROLE_WORD: Record<string, string> = { adult: 'Adult', child: 'Child', owner: 'Adult' };
 
 export const invitationsKey = (householdId: string) => ['invitations', householdId] as const;
 

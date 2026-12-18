@@ -8,6 +8,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Card, Chip, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { settingsKeeper } from '@/lib/onboarding';
 import { api, type Household, type Me } from '@/lib/api';
 import { SLOT_LABEL } from '@/lib/dates';
 import { keys } from '@/lib/queries';
@@ -86,7 +87,7 @@ export function MealTimesCard({ household }: { household: Household }) {
         </>
       ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          The household owner can change this.
+          {settingsKeeper(household)} can change this.
         </ThemedText>
       )}
       <ErrorText error={error} />

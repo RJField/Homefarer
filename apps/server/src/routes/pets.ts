@@ -24,7 +24,7 @@ export const pets = new Hono<AppEnv>()
     const { householdId, name } = input.data;
     const role = viewer.memberships.get(householdId);
     if (!role) return c.json({ error: "Not found" }, 404);
-    if (role !== "owner") return c.json({ error: "Only the household owner can add pets" }, 403);
+    if (role !== "owner") return c.json({ error: "Only the adult who runs the household can add pets" }, 403);
     const [row] = await db
       .insert(householdPet)
       .values({ householdId, name, addedBy: viewer.userId })
@@ -44,7 +44,7 @@ export const pets = new Hono<AppEnv>()
     if (!pet) return c.json({ error: "Not found" }, 404);
     const role = viewer.memberships.get(pet.householdId);
     if (!role) return c.json({ error: "Not found" }, 404);
-    if (role !== "owner") return c.json({ error: "Only the household owner can change a pet's avatar" }, 403);
+    if (role !== "owner") return c.json({ error: "Only the adult who runs the household can change a pet's avatar" }, 403);
     await db.update(householdPet).set({ avatar: input.data }).where(eq(householdPet.id, id));
     return c.json({ avatar: input.data });
   })
@@ -57,7 +57,7 @@ export const pets = new Hono<AppEnv>()
     if (!pet) return c.json({ error: "Not found" }, 404);
     const role = viewer.memberships.get(pet.householdId);
     if (!role) return c.json({ error: "Not found" }, 404);
-    if (role !== "owner") return c.json({ error: "Only the household owner can remove pets" }, 403);
+    if (role !== "owner") return c.json({ error: "Only the adult who runs the household can remove pets" }, 403);
     await db.delete(householdPet).where(eq(householdPet.id, id));
     return c.body(null, 204);
   });

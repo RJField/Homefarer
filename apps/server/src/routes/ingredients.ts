@@ -42,7 +42,7 @@ export const ingredients = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const householdId = householdOf(viewer);
     if (!householdId) return c.json({ error: "Set up a household first" }, 404);
-    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the household owner can change staples" }, 403);
+    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the adult who runs the household can change staples" }, 403);
     const input = addIngredientCategorySchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Name one or more ingredients" }, 400);
     const byKey = new Map(input.data.names.map((n) => [categoryKey(n), n.charAt(0).toUpperCase() + n.slice(1)]));
@@ -63,7 +63,7 @@ export const ingredients = new Hono<AppEnv>()
     const { db, viewer } = c.var;
     const householdId = householdOf(viewer);
     if (!householdId) return c.json({ error: "Not found" }, 404);
-    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the household owner can change staples" }, 403);
+    if (viewer.memberships.get(householdId) !== "owner") return c.json({ error: "Only the adult who runs the household can change staples" }, 403);
     const key = decodeURIComponent(c.req.param("key"));
     await db.delete(householdIngredient).where(and(eq(householdIngredient.householdId, householdId), eq(householdIngredient.key, key)));
     await tellHousehold(db, householdId);

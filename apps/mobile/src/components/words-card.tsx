@@ -13,7 +13,7 @@ import { keys, useHouseholdWords } from '@/lib/queries';
  * they are. Words also land here when anyone taps "Keep" on a suggestion.
  * Only the owner adds or removes them here; everyone else sees them.
  */
-export function WordsCard({ canChange }: { canChange: boolean }) {
+export function WordsCard({ canChange, keeper }: { canChange: boolean; keeper: string }) {
   const words = useHouseholdWords();
   const qc = useQueryClient();
   const [text, setText] = useState('');
@@ -70,7 +70,7 @@ export function WordsCard({ canChange }: { canChange: boolean }) {
         </View>
       ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          When the spelling check questions a word on a list, tap Keep and it lands here. The household owner can remove
+          When the spelling check questions a word on a list, tap Keep and it lands here. {keeper} can remove
           words.
         </ThemedText>
       )}
