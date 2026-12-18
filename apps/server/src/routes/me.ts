@@ -2,7 +2,7 @@ import { avatarSchema, dietaryNeedsSchema, NO_DIETARY_NEEDS, PERSON_KINDS, type 
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { currentAi } from "../ai/current";
-import { aiEnabledFor } from "../ai/household";
+import { aiEnabledFor, mealTimesFor } from "../ai/household";
 import { notify } from "../live";
 import type { AppEnv } from "../app";
 import { dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
@@ -33,7 +33,7 @@ export const me = new Hono<AppEnv>()
     const ai = aiAvailable && (householdIds.length === 0 || aiSetting.get(householdIds[0]!) !== false);
     if (householdIds.length === 0) return c.json({ user: self, households: [], ai, aiAvailable });
 
-    const [households, members, pets] = await Promise.all([
+    const [households, members, pets, mealTimes] = await Promise.all([
       db
         .select({ id: organization.id, name: organization.name })
         .from(organization)
@@ -53,6 +53,7 @@ export const me = new Hono<AppEnv>()
         .from(householdPet)
         .where(inArray(householdPet.householdId, householdIds))
         .orderBy(householdPet.createdAt),
+      mealTimesFor(db, householdIds),
     ]);
 
     return c.json({
@@ -63,6 +64,8 @@ export const me = new Hono<AppEnv>()
         ...h,
         role: viewer.memberships.get(h.id),
         aiEnabled: aiSetting.get(h.id) ?? true,
+        // Which meals the household plans: days of the week and breakfast, lunch, dinner.
+        mealTimes: mealTimes.get(h.id),
         members: members
           .filter((m) => m.householdId === h.id)
           .map(({ userId, name, role, avatar, dietary }) => ({ userId, name, role, avatar, dietary: dietary ?? NO_DIETARY_NEEDS })),

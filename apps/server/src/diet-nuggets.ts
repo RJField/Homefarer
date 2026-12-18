@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { factNuggets, NUGGET_COUNT, NUGGET_DAYS, nuggetDigest, nuggetHash, type DietNugget, type NuggetMeal } from "@homefarer/shared";
+import { ALL_MEAL_TIMES, factNuggets, NUGGET_COUNT, NUGGET_DAYS, nuggetDigest, nuggetHash, type DietNugget, type MealTimes, type NuggetMeal } from "@homefarer/shared";
 import { and, asc, gte, inArray, lte } from "drizzle-orm";
 
 import { visibleTo } from "./access";
@@ -57,7 +57,7 @@ export async function nuggetMeals(db: Db, viewer: AppEnv["Variables"]["viewer"],
 
 const MAX_ENTRIES = 1000;
 /** Bumped when the prompt changes, so old answers aren't reused. */
-const PROMPT_VERSION = 2;
+const PROMPT_VERSION = 3;
 /** A refresh within this time gives the last answer, so tapping it fast doesn't call the AI each time. */
 const REFRESH_GAP_MS = 15_000;
 /** When the AI failed, the facts are kept this long before trying it again. */
@@ -83,11 +83,14 @@ export function clearNuggetCache() {
 /**
  * Three nuggets about `meals`. With AI on, from the AI, cached per plan;
  * without it, or when it fails, facts from the rules. `fresh` asks for new
- * ones, different from the last.
+ * ones, different from the last. `times` are the meals the household plans,
+ * so nothing nags about a meal it never plans.
  */
-export async function dietNuggets(ai: Ai | null, from: string, meals: NuggetMeal[], fresh = false): Promise<NuggetsResult> {
-  const digest = nuggetDigest(meals);
-  const facts = (seed: number): NuggetsResult => ({ nuggets: factNuggets(meals, seed), source: "facts", meals: meals.length });
+export async function dietNuggets(
+  ai: Ai | null, from: string, meals: NuggetMeal[], fresh = false, times: MealTimes = ALL_MEAL_TIMES,
+): Promise<NuggetsResult> {
+  const digest = `${nuggetDigest(meals)}\n${JSON.stringify(times)}`;
+  const facts = (seed: number): NuggetsResult => ({ nuggets: factNuggets(meals, seed, { from, times }), source: "facts", meals: meals.length });
   if (!meals.length) return { nuggets: [], source: ai ? "ai" : "facts", meals: 0 };
   if (!ai) return facts(fresh ? Date.now() : nuggetHash(digest));
 
@@ -99,10 +102,10 @@ export async function dietNuggets(ai: Ai | null, from: string, meals: NuggetMeal
 
   try {
     const avoid = hit?.source === "ai" ? hit.nuggets.map((n) => n.text) : [];
-    const fromAi = await aiDietNuggets(ai, from, NUGGET_DAYS, meals, avoid);
+    const fromAi = await aiDietNuggets(ai, from, NUGGET_DAYS, meals, avoid, times);
     if (!fromAi.length) throw new Error("The AI gave no nuggets");
     // Topped up from the rules if the AI gave fewer than three.
-    const extra = factNuggets(meals, nuggetHash(digest)).filter((f) => !fromAi.some((n) => n.emoji === f.emoji));
+    const extra = factNuggets(meals, nuggetHash(digest), { from, times }).filter((f) => !fromAi.some((n) => n.emoji === f.emoji));
     const result: NuggetsResult = { nuggets: [...fromAi, ...extra].slice(0, NUGGET_COUNT), source: "ai", meals: meals.length };
     remember(key, { ...result, at: now });
     return result;

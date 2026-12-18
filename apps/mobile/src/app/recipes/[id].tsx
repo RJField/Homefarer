@@ -1,4 +1,4 @@
-import { formatIngredient, householdCast, MEAL_SLOTS, type MealSlot, type Visibility } from '@homefarer/shared';
+import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
@@ -16,7 +16,7 @@ import { api, type Recipe } from '@/lib/api';
 import { downloadCookbook } from '@/lib/cookbook';
 import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
-import { keys, useIsOnline, useMe, useRecipe } from '@/lib/queries';
+import { keys, useIsOnline, useMe, useMealTimes, useRecipe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function RecipeScreen() {
@@ -224,9 +224,12 @@ function MiseEnPlace({ steps, scaledFrom }: { steps: string[]; scaledFrom: numbe
 function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; servings: number; skip: number[]; householdName: string | null }) {
   const qc = useQueryClient();
   const online = useIsOnline();
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i));
+  const times = useMealTimes();
+  // The next two weeks, only the days the household plans.
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i)).filter((d) => plansDay(times, d));
+  const slots = MEAL_SLOTS.filter((s) => times.slots.includes(s));
   const [day, setDay] = useState(days[0]!);
-  const [slot, setSlot] = useState<MealSlot>('dinner');
+  const [slot, setSlot] = useState<MealSlot>(defaultSlot(times));
   const meal = { recipeId: recipe.id, day, slot, servings, skip };
   const suggest = useMutation({
     mutationFn: () => api.suggestMeal(meal),
@@ -248,7 +251,7 @@ function AddToPlan({ recipe, servings, skip, householdName }: { recipe: Recipe; 
         ))}
       </ScrollView>
       <View style={styles.chips}>
-        {MEAL_SLOTS.map((s) => (
+        {slots.map((s) => (
           <Chip key={s} label={SLOT_LABEL[s]} selected={s === slot} onPress={() => setSlot(s)} />
         ))}
       </View>

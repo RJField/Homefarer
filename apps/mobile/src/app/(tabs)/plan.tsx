@@ -1,4 +1,4 @@
-import { DEFAULT_PLAN_VIEW, PLAN_VIEWS, type PlanView } from '@homefarer/shared';
+import { DEFAULT_PLAN_VIEW, mealTimesLabel, PLAN_VIEWS, plansDay, type PlanView } from '@homefarer/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -10,7 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { type FamilyEvent, type Meal, type OwnEvent } from '@/lib/api';
 import { addDays, eventTimeLabel, fromDay, longDay, SLOT_LABEL, today, weekDays, weekStart } from '@/lib/dates';
-import { useCalendarStatus, useEvents, useMealPlan, useOwnEvents } from '@/lib/queries';
+import { useCalendarStatus, useEvents, useMealPlan, useMealTimes, useOwnEvents } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function PlanScreen() {
@@ -39,7 +39,10 @@ function Plan() {
   const events = useEvents(start, end);
   const calendar = useCalendarStatus();
   const own = useOwnEvents(start, end, Boolean(calendar.data?.ownCalendars));
-  const days = weekDays(start);
+  const times = useMealTimes();
+  // The meal plan shows the days the household plans, and any other day that has a meal on it anyway.
+  const days = weekDays(start).filter((d) => !showMeals || plansDay(times, d) || plan.data?.some((m) => m.day === d));
+  const fewer = times.days.length < 7 || times.slots.length < 3;
 
   const label =
     start === weekStart(today())
@@ -63,6 +66,15 @@ function Plan() {
         ))}
       </View>
 
+      {showMeals && fewer ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Planning {mealTimesLabel(times).toLowerCase()}. Change it in{' '}
+          <ThemedText type="small" style={{ color: theme.tint }} onPress={() => router.push('/household')} accessibilityRole="link">
+            Household
+          </ThemedText>
+          .
+        </ThemedText>
+      ) : null}
       {plan.isPending ? <Loading /> : <ErrorText error={plan.error ?? events.error} />}
       {plan.data
         ? days.map((day) => {
