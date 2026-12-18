@@ -25,6 +25,7 @@ export function AppearanceCard() {
         {(Object.keys(Themes) as ThemeName[]).map((name) => {
           const option = Themes[name];
           const colors = option[scheme];
+          const rooms = option.rooms[scheme];
           const selected = appearance.theme === name;
           return (
             <Pressable
@@ -42,7 +43,8 @@ export function AppearanceCard() {
                 },
               ]}>
               <View style={[styles.swatches, { backgroundColor: colors.background, borderColor: theme.border }]}>
-                {[colors.tint, colors.secondary, colors.accent].map((c) => (
+                {/* The house, then the kitchen, pantry, utility room and living room. */}
+                {[colors.tint, rooms.kitchen, rooms.pantry, rooms.utility, rooms.living].map((c) => (
                   <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
                 ))}
               </View>

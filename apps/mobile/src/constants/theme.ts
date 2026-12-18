@@ -28,9 +28,24 @@ export type Palette = {
   danger: string;
 };
 
-export type ThemeName = 'field' | 'inkClay' | 'workshop';
+export type ThemeName = 'field' | 'inkClay' | 'workshop' | 'lantern';
 
-export type Theme = { name: string; description: string; light: Palette; dark: Palette };
+/**
+ * The app's rooms. Home is the house itself; each pillar is a room with its own colour:
+ * the kitchen for food, the pantry for shopping, the utility room for chores and the living room for the household.
+ */
+export type Room = 'house' | 'kitchen' | 'pantry' | 'utility' | 'living';
+
+/** Each room's colour in one mode. It takes the place of the tint in that room, so it meets the same contrast. */
+export type RoomColors = Record<Exclude<Room, 'house'>, string> & { onRoom: string };
+
+export type Theme = {
+  name: string;
+  description: string;
+  light: Palette;
+  dark: Palette;
+  rooms: { light: RoomColors; dark: RoomColors };
+};
 
 /**
  * The colour themes people can pick from in Household › Appearance. Every text colour here reaches 4.5:1 against
@@ -68,6 +83,10 @@ export const Themes: Record<ThemeName, Theme> = {
       onAccent: '#1F1608',
       danger: '#F2766B',
     },
+    rooms: {
+      light: { kitchen: '#974A22', pantry: '#3E5638', utility: '#835411', living: '#7A4A63', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#E39A62', pantry: '#9DBB8C', utility: '#E0A54C', living: '#D58E9E', onRoom: '#14110F' },
+    },
   },
   inkClay: {
     name: 'Ink & Clay',
@@ -100,6 +119,10 @@ export const Themes: Record<ThemeName, Theme> = {
       onAccent: '#1F1608',
       danger: '#F2766B',
     },
+    rooms: {
+      light: { kitchen: '#984829', pantry: '#2D6170', utility: '#7D5A1E', living: '#2C4767', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#E38C64', pantry: '#7FB5C2', utility: '#D9B676', living: '#8FB0D6', onRoom: '#16191D' },
+    },
   },
   workshop: {
     name: 'Workshop',
@@ -131,6 +154,46 @@ export const Themes: Record<ThemeName, Theme> = {
       accent: '#E3AE4A',
       onAccent: '#1F1608',
       danger: '#F58A8A',
+    },
+    rooms: {
+      light: { kitchen: '#A3452A', pantry: '#566131', utility: '#8A5A12', living: '#5A524C', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#E0784F', pantry: '#A8B66A', utility: '#D69A2D', living: '#C9B8A8', onRoom: '#1B1815' },
+    },
+  },
+  lantern: {
+    name: 'Lantern',
+    description: 'Warm lamplight on deep indigo.',
+    light: {
+      text: '#1E1838',
+      textSecondary: '#5B5480',
+      background: '#F1EEFB',
+      backgroundElement: '#FFFFFF',
+      backgroundSelected: '#E4DEFA',
+      border: '#D6CFF2',
+      tint: '#5A3BD6',
+      onTint: '#FFFFFF',
+      secondary: '#B3417A',
+      accent: '#FF8A3D',
+      onAccent: '#2A1505',
+      danger: '#B42318',
+    },
+    dark: {
+      text: '#F1EEFF',
+      textSecondary: '#ABA5CC',
+      background: '#120E24',
+      backgroundElement: '#1C1736',
+      backgroundSelected: '#2A2350',
+      border: '#2F2856',
+      tint: '#FF9F5A',
+      onTint: '#1A1030',
+      secondary: '#7FD8FF',
+      accent: '#FF5FA2',
+      onAccent: '#1A1030',
+      danger: '#FF7A7A',
+    },
+    rooms: {
+      light: { kitchen: '#A83C10', pantry: '#0B6E56', utility: '#7D5503', living: '#7B3FC4', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#FF8A3D', pantry: '#2FD3A6', utility: '#FFC24A', living: '#C77DFF', onRoom: '#14102A' },
     },
   },
 };

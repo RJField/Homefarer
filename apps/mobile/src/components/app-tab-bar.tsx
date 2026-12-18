@@ -5,10 +5,13 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '@/hooks/use-theme';
+import { useRoomColors, useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { authClient } from '@/lib/auth';
 import { keys } from '@/lib/queries';
+import { roomFor, under } from '@/lib/rooms';
+
+export { under };
 
 type Tab = {
   href: Href;
@@ -17,8 +20,6 @@ type Tab = {
   /** Whether a path belongs to this tab, so it stays lit on that tab's own screens too. */
   owns: (path: string) => boolean;
 };
-
-export const under = (path: string, ...prefixes: string[]) => prefixes.some((p) => path === p || path.startsWith(`${p}/`));
 
 const TABS: Tab[] = [
   {
@@ -72,6 +73,7 @@ const TAB_PATHS = new Set(['/', '/lists', '/plan', '/recipes', '/chores', '/chat
  */
 export function AppTabBar() {
   const theme = useTheme();
+  const rooms = useRoomColors();
   const path = usePathname();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -94,7 +96,8 @@ export function AppTabBar() {
       ]}>
       {TABS.map((tab) => {
         const active = tab.owns(path);
-        const color = active ? theme.tint : theme.textSecondary;
+        // Each button lights in its own room's colour, the same colour as the screens behind it.
+        const color = active ? rooms[roomFor(String(tab.href))] : theme.textSecondary;
         return (
           <Pressable
             key={tab.label}
