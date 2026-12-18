@@ -18,6 +18,10 @@ const MEAL_TYPE: Record<HealthMealKind, number> = {
 };
 const SDK_AVAILABLE = 3;
 
+const WRITE = { accessType: 'write', recordType: 'Nutrition' } as const;
+const has = (list: { accessType: string; recordType: string }[]) =>
+  list.some((p) => p.accessType === WRITE.accessType && p.recordType === WRITE.recordType);
+
 async function ready() {
   const HC = await load();
   if ((await HC.getSdkStatus()) !== SDK_AVAILABLE) return null;
@@ -37,15 +41,16 @@ export const healthStore: HealthStore = {
     }
   },
 
+  async authorize() {
+    const HC = await ready();
+    if (!HC) return false;
+    return has(await HC.getGrantedPermissions()) || has(await HC.requestPermission([WRITE]));
+  },
+
   async logMeal(meal: HealthMeal): Promise<LoggedMeal> {
     const HC = await ready();
     if (!HC) throw new Error('Install or update Health Connect from the Play Store first.');
-    const want = { accessType: 'write', recordType: 'Nutrition' } as const;
-    const has = (list: { accessType: string; recordType: string }[]) =>
-      list.some((p) => p.accessType === want.accessType && p.recordType === want.recordType);
-    if (!has(await HC.getGrantedPermissions()) && !has(await HC.requestPermission([want]))) {
-      throw new HealthDeniedError('Health Connect');
-    }
+    if (!has(await HC.getGrantedPermissions())) throw new HealthDeniedError('Health Connect');
 
     const record: Record<string, unknown> = {
       recordType: 'Nutrition',

@@ -2,7 +2,7 @@ import type { HealthMeal } from '@homefarer/shared';
 
 /**
  * Where the phone keeps health data, and whether Homefarer can write a meal to it now.
- * - ready: it can (permission is asked the first time a meal is logged).
+ * - ready: it can (once the person has allowed it with authorize()).
  * - expo-go: the store needs Homefarer's own app build; Expo Go can't reach it.
  * - needs-install: Android without Health Connect installed or up to date.
  * - unavailable: no health store here (the web app, or an iPad without Health).
@@ -18,7 +18,9 @@ export interface HealthStore {
   /** The store's name as people know it, or null where there's none. */
   name: 'Apple Health' | 'Health Connect' | null;
   status(): Promise<HealthStatus>;
-  /** Writes the meal, asking for permission first if needed. Throws HealthDeniedError when it's refused. */
+  /** Asks the person to let Homefarer add nutrition. True when it may. */
+  authorize(): Promise<boolean>;
+  /** Writes the meal. Throws HealthDeniedError when Homefarer isn't allowed to; it never asks by itself. */
   logMeal(meal: HealthMeal): Promise<LoggedMeal>;
   /** Deletes what logMeal wrote. */
   undo(logged: LoggedMeal): Promise<void>;

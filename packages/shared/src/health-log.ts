@@ -3,13 +3,14 @@ import { roundNutrients } from "./nutrition";
 import type { MealSlot } from "./schemas";
 
 /**
- * Logging a meal you ate to a phone's health store (Apple Health on iPhone,
- * Health Connect on Android), so calorie-tracking apps that read it can count
- * it. The numbers are the recipe's nutrition estimate times the portions you
- * ate. Nothing here talks to a server: the phone writes the record itself.
+ * Sending planned meals to a phone's health store (Apple Health on iPhone,
+ * Health Connect on Android) once they've been eaten, so calorie-tracking apps
+ * that read it count them. The numbers are the recipe's nutrition estimate
+ * times the servings eaten. Nothing here talks to a server: the phone writes
+ * the records itself, and keeps the log the person reviews.
  */
 
-/** The meals a health store knows about. Homefarer plans the first three; a snack is anything else. */
+/** The meals a health store knows about. Homefarer plans the first three. */
 export const HEALTH_MEAL_KINDS = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type HealthMealKind = (typeof HEALTH_MEAL_KINDS)[number];
 
@@ -114,24 +115,28 @@ export function healthFieldValue(meal: HealthMeal, field: HealthField): number {
   return field.key === "salt" ? sodiumMg(v) : v;
 }
 
-const KIND_LABEL: Record<HealthMealKind, string> = {
-  breakfast: "Breakfast",
-  lunch: "Lunch",
-  dinner: "Dinner",
-  snack: "Snack",
-};
-
-const portionText = (p: number) => (p === 1 ? "1 serving" : `${p} servings`);
+/** The parts of a planned meal that decide whether it's sent. */
+export interface PlannedMealRef {
+  id: string;
+  day: string;
+  slot: MealSlot;
+  recipeId: string | null;
+}
 
 /**
- * The meal as a line of text to type or paste into an app that can't receive
- * food data, such as Oura's Meals (which takes a typed description).
+ * The planned meals to send to the health store now: from a recipe (so there
+ * is an estimate), at or after `since` (when sending was turned on), whose
+ * usual time has passed, and not already sent or removed by the person.
+ * Oldest first.
  */
-export function mealDescription(meal: HealthMeal): string {
-  const n = meal.nutrients;
-  return (
-    `${KIND_LABEL[meal.kind]}: ${meal.name}, ${portionText(meal.portions)}. ` +
-    `About ${n.kcal} kcal, ${Math.round(n.protein)} g protein, ${Math.round(n.carbs)} g carbs, ${Math.round(n.fat)} g fat ` +
-    `(Homefarer estimate).`
-  );
+export function pastMealsToSend<T extends PlannedMealRef>(
+  meals: readonly T[],
+  opts: { now: Date; since: Date; handled: ReadonlySet<string> },
+): T[] {
+  return meals
+    .filter((m) => m.recipeId && !opts.handled.has(m.id))
+    .map((m) => ({ m, at: plannedMealTime(m.day, m.slot) }))
+    .filter(({ at }) => at <= opts.now && at >= opts.since)
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .map(({ m }) => m);
 }

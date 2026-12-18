@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 
+import { HealthCard } from '@/components/health-card';
 import { MealChoresSettingCard } from '@/components/meal-chores';
 import { MealTimesCard } from '@/components/meal-times-card';
 import { PlanCycleCard } from '@/components/plan-cycle-card';
@@ -19,7 +20,7 @@ export default function MealSettingsScreen() {
 /**
  * The Kitchen's settings tab: how the household plans its meals, all in one place.
  * Which meals and days it plans, when planning starts over, and whether cooking and cleaning up are chores.
- * The owner changes them; everyone sees them.
+ * The owner changes them; everyone sees them. Last, this phone's own setting for sending eaten meals to Health.
  */
 function MealSettings() {
   const me = useMe();
@@ -37,6 +38,7 @@ function MealSettings() {
           <MealTimesCard household={household} />
           <PlanCycleCard household={household} />
           <MealChoresSettingCard household={household} />
+          <HealthCard />
         </>
       ) : (
         <Card>

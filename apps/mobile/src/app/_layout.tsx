@@ -11,6 +11,7 @@ import { RoomTitle } from '@/components/room-header';
 import { roomPalette } from '@/constants/theme';
 import { RoomProvider, useScheme, useTheme } from '@/hooks/use-theme';
 import { AppearanceProvider, useAppearance } from '@/lib/appearance';
+import { useSendPastMeals } from '@/lib/health-log';
 import { useLiveUpdates } from '@/lib/live';
 import { persister, queryClient } from '@/lib/queries';
 import { roomFor } from '@/lib/rooms';
@@ -116,6 +117,7 @@ function Root() {
             <Stack.Screen name="shop/index" options={{ title: "I'm going shopping" }} />
             <Stack.Screen name="shop/[id]" options={{ title: 'Shopping' }} />
             <Stack.Screen name="checkin" options={{ title: "This week's check-in" }} />
+            <Stack.Screen name="plan/health-log" options={{ title: 'Sent to Health' }} />
             <Stack.Screen name="avatar" options={{ title: 'Your avatar' }} />
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
@@ -136,5 +138,6 @@ function Root() {
 function Live() {
   const { signedIn } = useSignedIn();
   useLiveUpdates(signedIn);
+  useSendPastMeals(signedIn);
   return null;
 }

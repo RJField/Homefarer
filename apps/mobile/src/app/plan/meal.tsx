@@ -76,11 +76,7 @@ function MealDetail() {
       ) : null}
 
       {recipe.data ? (
-        <NutritionCard
-          ingredients={recipe.data.ingredients}
-          servings={recipe.data.servings}
-          log={{ name: meal.title, source: `meal:${meal.id}`, planned: { day: meal.day, slot: meal.slot } }}
-        />
+        <NutritionCard ingredients={recipe.data.ingredients} servings={recipe.data.servings} />
       ) : null}
 
       <MealChoresCard meal={meal} />

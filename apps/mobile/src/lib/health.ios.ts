@@ -16,6 +16,10 @@ const WRITES = HEALTH_FIELDS.map(
   (f) => f.healthKit,
 ) as import('@kingstinct/react-native-healthkit').QuantityTypeIdentifierWriteable[];
 
+/** Apple only tells an app whether it may write, never whether it may read. Calories are the one that matters. */
+const allowed = (HK: Awaited<ReturnType<typeof load>>) =>
+  HK.authorizationStatusFor('HKQuantityTypeIdentifierDietaryEnergyConsumed') === HK.AuthorizationStatus.sharingAuthorized;
+
 /**
  * Apple Health on iPhone. A meal is saved as one food entry (a food
  * correlation) holding a sample per nutrient, named after the recipe, so it
@@ -34,12 +38,15 @@ export const healthStore: HealthStore = {
     }
   },
 
-  async logMeal(meal: HealthMeal): Promise<LoggedMeal> {
+  async authorize() {
     const HK = await load();
     await HK.requestAuthorization({ toShare: WRITES });
-    // Apple only tells an app whether it may write, never whether it may read.
-    const energy = HK.authorizationStatusFor('HKQuantityTypeIdentifierDietaryEnergyConsumed');
-    if (energy !== HK.AuthorizationStatus.sharingAuthorized) throw new HealthDeniedError('Apple Health');
+    return allowed(HK);
+  },
+
+  async logMeal(meal: HealthMeal): Promise<LoggedMeal> {
+    const HK = await load();
+    if (!allowed(HK)) throw new HealthDeniedError('Apple Health');
 
     const metadata = { HKFoodType: meal.name, HKFoodMeal: meal.kind };
     const samples = HEALTH_FIELDS.map((f) => ({

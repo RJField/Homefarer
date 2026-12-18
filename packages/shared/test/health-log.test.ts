@@ -5,8 +5,8 @@ import {
   HEALTH_FIELDS,
   healthFieldValue,
   healthMeal,
-  mealDescription,
   mealKindAt,
+  pastMealsToSend,
   plannedMealTime,
   sodiumMg,
 } from "../src/health-log";
@@ -60,10 +60,17 @@ describe("logging a meal to a health store", () => {
     expect([t.getFullYear(), t.getMonth(), t.getDate(), t.getHours(), t.getMinutes()]).toEqual([2026, 11, 18, 12, 30]);
   });
 
-  it("describes the meal for apps that take typed meals, such as Oura", () => {
-    const meal = healthMeal({ name: "Tomato pasta", perServing, portions: 1, kind: "dinner", start: at(19) });
-    expect(mealDescription(meal)).toBe(
-      "Dinner: Tomato pasta, 1 serving. About 517 kcal, 18 g protein, 71 g carbs, 18 g fat (Homefarer estimate).",
-    );
+  it("sends past planned meals from recipes once, oldest first", () => {
+    const meals = [
+      { id: "a", day: "2026-12-18", slot: "dinner" as const, recipeId: "r1" },
+      { id: "b", day: "2026-12-18", slot: "lunch" as const, recipeId: "r2" },
+      { id: "c", day: "2026-12-18", slot: "breakfast" as const, recipeId: null },
+      { id: "d", day: "2026-12-17", slot: "dinner" as const, recipeId: "r3" },
+      { id: "e", day: "2026-12-16", slot: "dinner" as const, recipeId: "r4" },
+      { id: "f", day: "2026-12-17", slot: "lunch" as const, recipeId: "r5" },
+    ];
+    const sent = pastMealsToSend(meals, { now: at(13), since: new Date(2026, 11, 17), handled: new Set(["f"]) });
+    // Not dinner yet, no recipe for breakfast, the 16th is before sending was on, and f was already handled.
+    expect(sent.map((m) => m.id)).toEqual(["d", "b"]);
   });
 });

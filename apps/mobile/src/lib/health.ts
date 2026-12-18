@@ -6,8 +6,9 @@ export * from './health-types';
 export const healthStore: HealthStore = {
   name: null,
   status: async () => 'unavailable',
+  authorize: async () => false,
   logMeal: async () => {
-    throw new Error('Logging meals to a health app needs the Homefarer app on an iPhone or Android phone.');
+    throw new Error('Sending meals to a health app needs the Homefarer app on an iPhone or Android phone.');
   },
   undo: async () => {},
 };
