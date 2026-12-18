@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AvatarView, personKind } from '@/components/avatar';
 import { FamilyScene } from '@/components/family-scene';
+import { RoomBackdrop, useWall } from '@/components/room-backdrop';
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
 import { NeedsYou, useNeeds } from '@/components/needs-you';
 import { RoomDoors } from '@/components/room-doors';
@@ -43,6 +44,8 @@ function Home() {
   const lists = useLists();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
+  const theme = useTheme();
+  const wall = useWall('living');
   const household = me.data?.households[0];
   const target = mainList(lists.data);
 
@@ -66,9 +69,11 @@ function Home() {
   );
 
   return (
-    <ThemedView style={styles.fill}>
+    // The house takes on the living room's wall at the top, stencils and all, fading into the page.
+    <ThemedView style={[styles.fill, { backgroundColor: wall.bottom }]}>
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <RoomBackdrop room="living" from={220} />
           <View style={[styles.page, wide && styles.pageWide]}>
             {header}
             {quickAdd}

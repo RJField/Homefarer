@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { RoomIntro, RoomTabs } from '@/components/room-header';
+import { RoomBackdrop, useSceneHeight, useWall } from '@/components/room-backdrop';
+import { RoomIntro, RoomTabs, SCENE_ASPECT } from '@/components/room-header';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -26,6 +27,10 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
   // A room's own screens open with the room's name, scene and tabs, and draw under the status bar themselves.
   const inRoom = Boolean(useRoomTab());
   if (inRoom) return <RoomScreen scroll={scroll}>{children}</RoomScreen>;
+  return <PlainScreen scroll={scroll}>{children}</PlainScreen>;
+}
+
+function PlainScreen({ children, scroll }: { children: ReactNode; scroll: boolean }) {
   const content = <View style={styles.content}>{children}</View>;
   return (
     <ThemedView style={styles.fill}>
@@ -47,6 +52,10 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
  * the room's name joins the tabs.
  */
 function RoomScreen({ children, scroll }: { children: ReactNode; scroll: boolean }) {
+  const room = useRoomTab()!.room;
+  const theme = useTheme();
+  const wallTop = useWall(room).top;
+  const sceneHeight = useSceneHeight(SCENE_ASPECT);
   const [compact, setCompact] = useState(false);
   const introHeight = useRef(0);
   const onIntroLayout = useCallback((e: LayoutChangeEvent) => {
@@ -58,33 +67,39 @@ function RoomScreen({ children, scroll }: { children: ReactNode; scroll: boolean
     setCompact((was) => (was === next ? was : next));
   }, []);
 
+  // The room's wall runs behind the scene, the name and the top of the page, then fades into it.
+  const backdrop = <RoomBackdrop room={room} from={sceneHeight} />;
   const intro = (
-    <View onLayout={onIntroLayout} style={[styles.content, styles.roomIntro]}>
-      <RoomIntro />
+    <View onLayout={onIntroLayout} style={styles.roomIntro}>
+      <RoomIntro contentStyle={[styles.content, styles.roomName]} />
     </View>
   );
   const body = <View style={[styles.content, styles.roomBody]}>{children}</View>;
 
   return (
-    <ThemedView style={styles.fill}>
+    // Under the status bar, the scene's own wall colour, so the scene runs to the top of the screen.
+    <ThemedView style={[styles.fill, { backgroundColor: compact ? theme.background : wallTop }]}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom', 'left', 'right']}>
         {scroll ? (
           <ScrollView
+            style={{ backgroundColor: theme.background }}
             contentContainerStyle={styles.roomScroll}
-            stickyHeaderIndices={[1]}
+            stickyHeaderIndices={[2]}
             onScroll={onScroll}
             scrollEventThrottle={32}
             keyboardShouldPersistTaps="handled">
+            {backdrop}
             {intro}
             <RoomTabs compact={compact} />
             {body}
           </ScrollView>
         ) : (
-          <>
+          <View style={[styles.fill, { backgroundColor: theme.background }]}>
+            {backdrop}
             {intro}
             <RoomTabs compact={false} />
             {body}
-          </>
+          </View>
         )}
       </SafeAreaView>
     </ThemedView>
@@ -277,7 +292,8 @@ const styles = StyleSheet.create({
   chevron: { width: 16, textAlign: 'center', fontSize: 20 },
   scroll: { flexGrow: 1, alignItems: 'center' },
   roomScroll: { flexGrow: 1 },
-  roomIntro: { alignSelf: 'center', paddingBottom: Spacing.two },
+  roomIntro: { paddingBottom: Spacing.one },
+  roomName: { alignSelf: 'center', paddingBottom: 0 },
   roomBody: { alignSelf: 'center', flexGrow: 1 },
   content: {
     width: '100%',
