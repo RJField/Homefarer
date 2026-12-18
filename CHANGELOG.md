@@ -25,6 +25,10 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   the server (or the people in `SERVER_ADMINS`): version, address, last backup,
   which integrations are on and what each still needs, and buttons to send a
   test email and try the AI.
+- The iOS and Android apps ask which server to use at first launch, and take an
+  address, an invite link, or a QR code from the server's card. A build with
+  `EXPO_PUBLIC_SERVER_URL` uses that server unless the person changes it.
+  `/api/public/server-info` lets the apps check an address is a Homefarer.
 
 - Install from the published image, with no clone and no build: download
   `docker-compose.yml`, run `docker run --rm ghcr.io/rjfield/homefarer setup <address> > .env`,

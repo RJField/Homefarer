@@ -23,6 +23,12 @@ describe("ways to sign in", () => {
     });
   });
 
+  it("tells a phone app it found a Homefarer, without signing in", async () => {
+    const res = await app.request("/api/public/server-info");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ app: "homefarer", version: expect.stringMatching(/^\d+\.\d+\.\d+-dev$/), publicUrl: "http://localhost:3000" });
+  });
+
   it("offers a signed-in person to add a passkey for this server's address", async () => {
     const robin = await signUp("passkey-robin");
     const res = await robin.request("/api/auth/passkey/generate-register-options");

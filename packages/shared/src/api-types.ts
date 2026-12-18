@@ -698,3 +698,11 @@ export interface PersonTimeline {
     ip: string | null;
   }[];
 }
+
+/** GET /api/public/server-info: what the phone apps check before moving to a server. */
+export interface ServerInfo {
+  app: "homefarer";
+  version: string;
+  /** The address the server is set up for (PUBLIC_URL). */
+  publicUrl: string;
+}

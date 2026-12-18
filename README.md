@@ -78,6 +78,8 @@ The web app is a full installable app, and the easiest way onto a phone today.
 
 It then opens as its own app, with its own icon and no browser bars, and it works offline. A service worker keeps the app's own files on the device, so it opens with no connection, on any screen. Lists and other things you've opened show their last copy, and list edits made offline are sent when the connection is back. Nothing from `/api` or shared links goes into the service worker's cache; the household's data is kept only in the app's offline cache, which signing out clears. Notifications on iPhone and iPad need Homefarer added to the Home Screen first.
 
+The iOS and Android apps, when you build them yourself (see [Development](#development)), ask for your server's address the first time they open. Type the address you use in a browser, paste an invite link, or scan the QR code under **Connect a phone** on the server's **This server** card, which opens the app on the right server. Invite links have a QR code too (**Show link** under the invites waiting), and on the web the invite page offers to open the invite in the app. **Change server** on the sign-in screen moves the app to another server; it signs out of the old one and forgets what it kept from it. The phone apps only connect over https, apart from servers on your own network for testing.
+
 ## Self-hosting
 
 Needs Docker on any 64-bit machine: a home server, a NAS, a small VPS, a Raspberry Pi 4 or 5, or your own computer to try it. Homefarer runs as two containers, the app (API and web app on port 3000) and Postgres, from a prebuilt image for Intel/AMD and ARM, so nothing is built on your machine. 1 GB of RAM is enough.
@@ -349,7 +351,7 @@ pnpm demo                # optional: a sample household to click around in
 
 To try the AI features locally, add the AI settings to `apps/server/.env` and restart. With Claude: `AI_PROVIDER=anthropic` and `AI_API_KEY=sk-ant-...`. With a model on your own machine through [Ollama](https://ollama.com): `ollama pull qwen3:8b`, then `AI_PROVIDER=openai-compatible`, `AI_BASE_URL=http://localhost:11434/v1` and `AI_MODEL=qwen3:8b`.
 
-Set `EXPO_PUBLIC_SERVER_URL` when running the app on a phone, so it can reach your computer's server.
+Set `EXPO_PUBLIC_SERVER_URL` when running the app on a phone, so it can reach your computer's server without asking. A build without it asks for the server at first launch.
 
 Tests:
 

@@ -1,4 +1,4 @@
-import type { Viewer } from "@homefarer/shared";
+import type { ServerInfo, Viewer } from "@homefarer/shared";
 import { upgradeWebSocket } from "@hono/node-server";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -84,6 +84,11 @@ app.post("/api/auth/organization/delete", (c) => c.json({ error: "Not found" }, 
 
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
+// The phone apps ask this before they move to a server: is it a Homefarer, which
+// version, and the address it is set up for. Nothing about who uses it.
+app.get("/api/public/server-info", (c) =>
+  c.json({ app: "homefarer", version: serverVersion, publicUrl: new URL(env.PUBLIC_URL).origin } satisfies ServerInfo),
+);
 // The sign-in screen asks which ways in this server offers, who may make an
 // account, and whether this is a new server waiting for its first person.
 app.get("/api/public/sign-in-options", async (c) =>

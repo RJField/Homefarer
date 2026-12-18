@@ -10,7 +10,9 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { QrCode } from '@/components/qr-code';
 import { api } from '@/lib/api';
+import { connectLink } from '@/lib/server-address';
 
 type Row = { title: string; state: 'on' | 'off' | 'warn'; detail: string };
 
@@ -112,6 +114,16 @@ export function ServerCard() {
             </View>
           ))
         : null}
+      {s ? (
+        <View style={styles.phone}>
+          <ThemedText type="small">Connect a phone</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Scan this with the phone&apos;s camera to open this server in the Homefarer app, or type {new URL(s.publicUrl).host}{' '}
+            into the app. Phones only connect over https.
+          </ThemedText>
+          <QrCode value={connectLink(s.publicUrl)} size={160} label="QR code that opens this server in the Homefarer app" />
+        </View>
+      ) : null}
       {s?.email.configured ? (
         <>
           <Button kind="secondary" title="Send me a test email" onPress={() => email.mutate()} busy={email.isPending} />
@@ -133,4 +145,5 @@ export function ServerCard() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.two, paddingVertical: Spacing.one },
   flex: { flex: 1, gap: Spacing.half },
+  phone: { gap: Spacing.one, paddingVertical: Spacing.one },
 });

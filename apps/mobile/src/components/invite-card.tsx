@@ -8,6 +8,7 @@ import { Spacing } from '@/constants/theme';
 import { api, type Household } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
 import { keys } from '@/lib/queries';
+import { QrCode } from '@/components/qr-code';
 import { serverUrl } from '@/lib/server';
 
 type MemberKind = 'adult' | 'child' | 'pet';
@@ -196,9 +197,13 @@ function WaitingToJoin({ household }: { household: Household }) {
             </ThemedText>
           </View>
           {open === i.id ? (
-            <ThemedText type="code" selectable>
-              {`${serverUrl()}/invite/${i.id}`}
-            </ThemedText>
+            <>
+              <ThemedText type="code" selectable>
+                {`${serverUrl()}/invite/${i.id}`}
+              </ThemedText>
+              {/* For someone in the room: their phone's camera opens the invite, in the browser or the app. */}
+              <QrCode value={`${serverUrl()}/invite/${i.id}`} size={160} label={`QR code for the invite to ${i.email}`} />
+            </>
           ) : null}
         </View>
       ))}
