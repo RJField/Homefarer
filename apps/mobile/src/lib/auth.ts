@@ -47,6 +47,8 @@ export interface SignInOptions {
   email: boolean;
   /** Where this server's source code is (AGPL). */
   sourceUrl?: string;
+  /** The server's version, such as 0.2.0. */
+  version?: string;
   apple: boolean;
   /** Who may make an account: everyone, or (the default) only people a household invited. */
   signUps?: 'open' | 'invite';

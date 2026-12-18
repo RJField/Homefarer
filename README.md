@@ -80,31 +80,54 @@ It then opens as its own app, with its own icon and no browser bars, and it work
 
 ## Self-hosting
 
-Needs Docker. Homefarer runs as two containers: the app (API and web app on port 3000) and Postgres.
+Needs Docker on any 64-bit machine: a home server, a NAS, a small VPS, a Raspberry Pi 4 or 5, or your own computer to try it. Homefarer runs as two containers, the app (API and web app on port 3000) and Postgres, from a prebuilt image for Intel/AMD and ARM, so nothing is built on your machine. 1 GB of RAM is enough.
+
+In an empty folder:
 
 ```bash
-git clone https://github.com/RJField/Homefarer.git
-cd Homefarer
-cp .env.example .env    # on Windows: copy .env.example .env
-```
-
-In `.env`, set:
-
-- `POSTGRES_PASSWORD`: anything long and random.
-- `BETTER_AUTH_SECRET`: a random secret, from `openssl rand -base64 32`. On Windows without openssl, in PowerShell: `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`
-- `PUBLIC_URL`: the address people use to reach the app, such as `https://homefarer.example.com`, with no slash at the end. Leave it at `http://localhost:3000` to try it on your own computer.
-
-Then:
-
-```bash
+curl -fsSLO https://raw.githubusercontent.com/RJField/Homefarer/main/docker-compose.yml
+docker run --rm ghcr.io/rjfield/homefarer setup https://homefarer.example.com > .env
 docker compose up -d
 ```
 
-The app is at `PUBLIC_URL` (or http://localhost:3000). Database migrations run on start, and `/api/health` answers `{"ok":true}` when it's up. To update later: `git pull`, then `docker compose up -d --build`.
+The second line writes a ready `.env` with fresh secrets for the address you give it (leave the address out to try it at http://localhost:3000). Open `.env` to set your time zone (`TZ`) and anything optional, such as AI or email. Every setting is explained below.
 
-On a Synology NAS, follow [Hosting Homefarer on a Synology NAS](docs/synology.md): it uses the prebuilt image from GitHub Container Registry (`ghcr.io/rjfield/homefarer`, published by CI from `main` and `v*` tags), with https, backups and updates set up from the DSM web pages.
+The app is at your address once it's up. Database changes run on start, and `/api/health` answers `{"ok":true,"version":"…"}`. The version also shows at the bottom of the Household page.
+
+On a Synology NAS, follow [Hosting Homefarer on a Synology NAS](docs/synology.md) instead, with https, backups and updates set up from the DSM web pages.
 
 To try it with a sample household (grown-ups, a child, pets, recipes, lists, a meal plan, chores, events and chats), run `docker compose exec app pnpm demo` once and sign in with the accounts it prints. Leave this out on a real install: the demo accounts share a known password.
+
+To build the image from a checkout instead of downloading it: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+
+### Updates
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Before an update changes the database, the app saves a backup of it as it was (`backups/homefarer-pre-update-….dump`), so you can always go back. What changed in each release, and anything you need to do, is in the [changelog](CHANGELOG.md).
+
+By default you get the newest image. To stay on a release line and update only within it, set `HOMEFARER_TAG` in `.env` to a version such as `0.2`, or to `0.2.1` to stay on exactly that release.
+
+To go back to the version you had: stop the app, restore the `pre-update` backup (below), set `HOMEFARER_TAG` to that version, and `docker compose up -d`.
+
+### Backups
+
+Everything Homefarer keeps is in its database, so a database backup is a complete backup. The app makes one every night into the `backups` folder next to `docker-compose.yml`, at `BACKUP_HOUR` (3 by default) in your `TZ`. It keeps the last 7 days (`BACKUP_KEEP_DAYS`) and one a week for 4 weeks before that (`BACKUP_KEEP_WEEKS`). If the server was off at that hour, it makes the backup when it's next on.
+
+Those backups are on the same disk as the database, so copy the `backups` folder somewhere else too: a NAS share, a USB disk, or cloud storage with a tool like [rclone](https://rclone.org). The files hold everything in the app, including email addresses and chats, so keep the copies private.
+
+```bash
+docker compose run --rm app backup                 # back up now
+docker compose run --rm app backups                # list the backups
+docker compose stop app                            # restoring: stop the app first
+docker compose run --rm app restore homefarer-2026-12-18_030000.dump
+docker compose start app
+```
+
+A restore replaces everything in the database with the backup. It saves what was there first, as a `pre-restore` backup, in case you picked the wrong one. To move to a new machine, set it up as above with the same `.env`, copy a backup into its `backups` folder, and restore it there.
 
 ### `PUBLIC_URL`: pick your address first
 

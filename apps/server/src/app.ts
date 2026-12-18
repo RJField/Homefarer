@@ -33,6 +33,7 @@ import { myInvitations, publicInvitations } from "./routes/invitations";
 import { adminAnalytics, publicVisits } from "./routes/analytics";
 import { insights } from "./routes/insights";
 import { analyticsConfig, countApiCall } from "./analytics/visitors";
+import { serverVersion } from "./version";
 
 export type AppEnv = {
   Variables: {
@@ -68,7 +69,7 @@ app.use("/api/*", countApiCall);
 app.get("/api/health", async (c) => {
   const ok = await db.execute(sql`select 1`).then(() => true, () => false);
   c.header("Cache-Control", "no-store");
-  return c.json({ ok }, ok ? 200 : 503);
+  return c.json({ ok, version: serverVersion }, ok ? 200 : 503);
 });
 
 // People leave a household only through DELETE /api/household/:id/members/:userId,
@@ -85,7 +86,7 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 // The sign-in screen asks which ways in this server offers, who may make an
 // account, and whether this is a new server waiting for its first person.
 app.get("/api/public/sign-in-options", async (c) =>
-  c.json({ ...signInOptions, email: signInOptions.email, signUps: env.SIGN_UPS, firstAccount: await noAccountsYet(),
+  c.json({ ...signInOptions, email: signInOptions.email, version: serverVersion, signUps: env.SIGN_UPS, firstAccount: await noAccountsYet(),
     visitorAnalytics: analyticsConfig.mode !== "off", analyticsMode: analyticsConfig.mode }),
 );
 // What an invite link is for, so the sign-up screen can say so (see routes/invitations.ts).
