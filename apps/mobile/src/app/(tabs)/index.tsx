@@ -51,7 +51,8 @@ function Home() {
   const target = mainList(lists.data);
 
   const needs = useNeeds();
-  const showNeeds = Boolean(household) && needs.any;
+  // With a household, always: it holds the way into the chats, even when nothing else needs you.
+  const showNeeds = Boolean(household);
 
   if (me.isPending) return <Loading />;
 
