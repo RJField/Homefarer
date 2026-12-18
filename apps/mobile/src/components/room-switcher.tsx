@@ -1,11 +1,10 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { ROOM_SCENES } from '@/constants/room-scenes';
+import { RoomScene } from '@/components/room-scene';
 import { roomPalette, Spacing, type Room } from '@/constants/theme';
 import { useScheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
@@ -60,14 +59,7 @@ export function RoomSwitcher({ visible, current, onClose }: { visible: boolean; 
                     <SymbolView name={{ ios: 'house', android: 'home', web: 'home' }} tintColor={lit.tint} size={24} />
                   </View>
                 ) : (
-                  <Image
-                    source={ROOM_SCENES[theme][scheme][room]}
-                    contentFit="cover"
-                    contentPosition="bottom"
-                    transition={0}
-                    accessible={false}
-                    style={[styles.thumb, { backgroundColor: lit.backgroundSelected }]}
-                  />
+                  <RoomScene room={room} style={[styles.thumb, { backgroundColor: lit.backgroundSelected }]} />
                 )}
                 <View style={styles.flex}>
                   <ThemedText type="smallBold" style={{ color: lit.tint }}>

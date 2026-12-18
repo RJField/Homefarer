@@ -1,11 +1,10 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { RoomSwitcher } from '@/components/room-switcher';
+import { RoomScene } from '@/components/room-scene';
 import { ThemedText } from '@/components/themed-text';
-import { ROOM_SCENES } from '@/constants/room-scenes';
 import { MaxContentWidth, roomPalette, Spacing, type RoomId } from '@/constants/theme';
 import { useRoomTab, useScheme, useTheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
@@ -21,8 +20,6 @@ export const SCENE_ASPECT = 3;
 export function RoomIntro() {
   const at = useRoomTab();
   const theme = useTheme();
-  const scheme = useScheme();
-  const { theme: themeName } = useAppearance();
   const [switching, setSwitching] = useState(false);
   if (!at) return null;
   const info = ROOMS[at.room];
@@ -48,16 +45,7 @@ export function RoomIntro() {
         </View>
       </Pressable>
       <RoomSwitcher visible={switching} current={at.room} onClose={() => setSwitching(false)} />
-      <Image
-        source={ROOM_SCENES[themeName][scheme][at.room]}
-        contentFit="cover"
-        // The floor line always shows; any crop comes off the sky.
-        contentPosition="bottom"
-        transition={0}
-        cachePolicy="memory-disk"
-        accessible={false}
-        style={[styles.scene, { backgroundColor: theme.backgroundSelected }]}
-      />
+      <RoomScene room={at.room} style={[styles.scene, { backgroundColor: theme.backgroundSelected }]} />
     </View>
   );
 }

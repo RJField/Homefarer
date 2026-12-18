@@ -517,3 +517,86 @@ export function familySceneArt(input: {
   nodes.push(...scene.nodes);
   return { tint, nodes, names: scene.names };
 }
+
+// ---------------------------------------------------------------------------
+// The household in the app's rooms
+
+/** The rooms of the app, as painted: each scene is drawn on a 600 × 200 grid with the floor at y = 184. */
+export const ROOM_SCENE_ROOMS = ["kitchen", "pantry", "utility", "living"] as const;
+export type RoomSceneRoom = (typeof ROOM_SCENE_ROOMS)[number];
+export const ROOM_SCENE = { width: 600, height: 200, floor: 184 } as const;
+
+/**
+ * The household's own people and pets in a room's scene, drawn over the painted room (which has no one in it).
+ * Each room has its own cast, picked from the household the same way as Home's scene: everyone fits in the living
+ * room (up to five people and three pets); the kitchen has one cook and a pet watching the pot; the pantry and the
+ * utility room have one person and a pet. When there are more people than places, the household takes turns:
+ * `rotation` (the app passes the date) and the room both feed the seed, so the rooms show different people on the
+ * same day and the same people all day. Nothing here is romantic: there are no hearts, and nobody is paired up.
+ */
+export function roomSceneArt(input: {
+  room: RoomSceneRoom;
+  cast: CastMember[];
+  /** Usually the household id. */
+  seed: string;
+  rotation?: string;
+  /** Small marks such as the steam over the pot. */
+  ink?: string;
+}): { nodes: AvatarNode[]; names: string[] } {
+  const { room, cast } = input;
+  const seed = `${input.seed}:${room}${input.rotation ? `:${input.rotation}` : ""}`;
+  const people = cast.filter((m) => !isPet(m));
+  const pets = cast.filter(isPet);
+  const one = (from: CastMember[], salt: string) => pickCast(from, 1, hash(`${salt}:${seed}`))[0];
+  const tint: RecipeTint = { background: "none", stencil: "none", ink: input.ink ?? "#FFFFFF", ground: "none" };
+  const { floor } = ROOM_SCENE;
+  const tall = floor - 8;
+
+  if (room === "living") {
+    // The whole household on and around the sofa; a big cast spills past its ends.
+    return sceneShapes(cast, { x: 40, y: floor - tall * 0.86, width: 520, height: tall * 0.86 + 2 }, tint, {
+      scene: "hangout",
+      seed,
+      align: "center",
+    });
+  }
+  if (room === "kitchen") {
+    // One cook at the stove, and a pet looking up at the pot.
+    const cook = one(people, "cook");
+    const pet = one(pets, "pet");
+    const kitchenCast = [cook, pet].filter((m): m is CastMember => !!m);
+    return sceneShapes(kitchenCast, { x: 60, y: floor - tall * 0.92, width: 480, height: tall * 0.92 + 2 }, tint, {
+      scene: "stove",
+      cookId: cook?.id ?? null,
+      seed,
+      align: "center",
+    });
+  }
+
+  // The pantry and the utility room: one person by the fridge or the washer, and a pet nearby. Everyone stands
+  // between x = 100 and 500, so a frame cropped to 2:1 still shows them whole.
+  const person = one(people, "person");
+  const pet = one(pets, "pet");
+  const nodes: AvatarNode[] = [];
+  const names: string[] = [];
+  const place = (member: CastMember, left: number, size: number, mood: AvatarMood, pose: AvatarPose, flip: boolean) => {
+    nodes.push({
+      tag: "g",
+      transform: `translate(${round(left)} ${round(floor - size * (116 / 120))}) scale(${round(size / 120, 4)})`,
+      children: avatarShapes(member.avatar, { mood, pose, flip }),
+    });
+    names.push(member.name);
+  };
+  const personSize = tall * 0.86;
+  const petSize = tall * 0.5;
+  if (room === "pantry") {
+    // The fridge is left of centre and the shelves right of it: the person stands past the shelves, pointing back.
+    if (pet) place(pet, 140, petSize, "wow", "down", false);
+    if (person) place(person, 362, personSize, "happy", "point", true);
+  } else {
+    // The washer is left of centre, the basket and broom right of it.
+    if (person) place(person, 185 - personSize * 0.72, personSize, "happy", "point", false);
+    if (pet) place(pet, 400, petSize, "joy", "down", true);
+  }
+  return { nodes, names };
+}

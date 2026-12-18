@@ -13,8 +13,11 @@ import {
   recipeMotifs,
   recipeTint,
   RECIPE_TINTS,
+  ROOM_SCENE_ROOMS,
+  roomSceneArt,
   sceneShapes,
   type CastMember,
+  type RoomSceneRoom,
 } from "../src/recipe-art";
 
 const tint = RECIPE_TINTS.apricot;
@@ -204,5 +207,47 @@ describe("picking who's in a scene", () => {
     expect(picked).toHaveLength(3);
     expect(new Set(picked).size).toBe(3);
     expect(pickCast([1, 2, 3, 4, 5, 6], 3, 7)).toEqual(picked);
+  });
+});
+
+describe("the household in the app's rooms", () => {
+  const household = [person("robin"), pet("powder")];
+  const big = [..."abcdefg"].map((id) => person(id)).concat([pet("p1"), pet("p2"), pet("p3"), pet("p4")]);
+  const paths = (nodes: AvatarNode[]): string[] => nodes.flatMap((n) => (n.tag === "g" ? paths(n.children) : n.tag === "path" ? [n.d] : []));
+
+  it("puts the household's own people and pets in every room", () => {
+    for (const room of ROOM_SCENE_ROOMS) {
+      expect(roomSceneArt({ room, cast: household, seed: "home-1" }).names.sort()).toEqual(["powder", "robin"]);
+    }
+  });
+
+  it("fits everyone in the living room, and one person and a pet elsewhere", () => {
+    const small = [person("a"), person("b"), person("k", "kid"), pet("dog")];
+    expect(roomSceneArt({ room: "living", cast: small, seed: "h" }).names).toHaveLength(4);
+    for (const room of ["kitchen", "pantry", "utility"] as const) {
+      const { names } = roomSceneArt({ room, cast: small, seed: "h" });
+      expect(names.filter((n) => n !== "dog")).toHaveLength(1);
+      expect(names).toContain("dog");
+    }
+  });
+
+  it("draws nobody when the household has nobody in it, and still draws people without pets", () => {
+    expect(roomSceneArt({ room: "kitchen", cast: [], seed: "h" }).nodes).toEqual([]);
+    expect(roomSceneArt({ room: "utility", cast: [person("a")], seed: "h" }).names).toEqual(["a"]);
+  });
+
+  it("takes turns in a big household, the same all day", () => {
+    const day = (room: RoomSceneRoom, rotation: string) => roomSceneArt({ room, cast: big, seed: "home-1", rotation }).names;
+    expect(day("kitchen", "2026-12-18")).toEqual(day("kitchen", "2026-12-18"));
+    const cooks = new Set<string>();
+    for (let d = 1; d <= 28; d++) cooks.add(day("kitchen", `2026-12-${String(d).padStart(2, "0")}`).find((n) => !n.startsWith("p"))!);
+    expect(cooks.size).toBeGreaterThan(3);
+    expect(day("living", "2026-12-18").filter((n) => !n.startsWith("p"))).toHaveLength(5);
+  });
+
+  it("has no hearts", () => {
+    for (const room of ROOM_SCENE_ROOMS) {
+      expect(paths(roomSceneArt({ room, cast: big, seed: "home-1" }).nodes)).not.toContain("M0 3C-6 -2 -5 -8 0 -5C5 -8 6 -2 0 3Z");
+    }
   });
 });
