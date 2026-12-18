@@ -15,7 +15,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 | Room | Pillar | What's there |
 | --- | --- | --- |
 | **Home** | The day at a glance | A greeting with your household's own family scene, a quick add box for the grocery list, a "Needs you" card (the weekly check-in, meal suggestions to vote on), a door into each room with what's waiting there, and "Food for thought" about the week's meals |
-| **Kitchen** | Tonight and the week's meals | The week plan: meals, who cooks, and dietary clashes |
+| **Kitchen** | Tonight and the week's meals | The week plan (meals, who cooks, and dietary clashes) and meal settings: which meals and days the household plans, and whether cooking and cleaning up are chores |
 | **Pantry** | Lists, shopping and recipes | Shopping lists, staples, "I'm going shopping" trips, and the recipe collection |
 | **Utility room** | Chores around the home | Chores and maintenance, by person and by day |
 | **Living room** | Chats, family events and your household | Chats, the family calendar, and the Household page: members, pets, dietary needs, settings, notifications and appearance |
