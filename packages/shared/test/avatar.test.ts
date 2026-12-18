@@ -4,6 +4,7 @@ import {
   AVATAR_KINDS,
   AVATAR_MOODS,
   AVATAR_POSES,
+  PERSON_KINDS,
   avatarColorSlots,
   avatarSchema,
   avatarShapes,
@@ -109,6 +110,22 @@ describe("drawing", () => {
     expect(new Set(drawn).size).toBe(TOP_PATTERNS.length);
     expect(avatarSvg({ ...base, glasses: true })).not.toBe(avatarSvg(base));
     expect(avatarSchema.safeParse({ ...base, pattern: "tartan" }).success).toBe(false);
+  });
+
+  it("draws long hair behind the body, so it can't cover the top like a beard", () => {
+    const a = { ...defaultAvatar("adult", "x"), hairStyle: "long" as const };
+    const order = flatten(avatarShapes(a)).map((s) => (s.tag === "g" ? undefined : s.fill));
+    expect(order.indexOf(a.colors.hair)).toBeLessThan(order.indexOf(a.colors.top));
+  });
+
+  it("turns heads without rotate(a cx cy), which not every renderer reads", () => {
+    const walk = (n: AvatarNode): string[] => (n.tag === "g" ? [n.transform, ...n.children.flatMap(walk)] : []);
+    for (const kind of PERSON_KINDS)
+      for (const mood of AVATAR_MOODS)
+        for (const pattern of TOP_PATTERNS) {
+          const transforms = avatarShapes({ ...defaultAvatar(kind, "x"), pattern }, { mood }).flatMap(walk);
+          for (const t of transforms) expect(t).not.toMatch(/rotate\([^)]*\s[^)]*\)/);
+        }
   });
 
   it("keeps the new look free of soft glows", () => {

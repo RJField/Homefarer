@@ -313,9 +313,9 @@ function hangout(
   const slots = order.map((m, i) => {
     if (m.avatar.kind === "kid") return actor(m, i % 2 ? "joy" : "wow", "up");
     if (i === 0) return actor(m, "happy", "wave");
-    // The one nearest the pets points at them; anyone between holds on.
+    // The one nearest the pets points at them; anyone between holds on, claps or stands hands on hips.
     if (i === last) return actor(m, pets.length ? "joy" : "wink", pets.length ? "point" : "wave");
-    return actor(m, (["wink", "happy"] as const)[(seed + i) % 2]!, "hold");
+    return actor(m, (["wink", "happy"] as const)[(seed + i) % 2]!, (["hold", "clap", "hips"] as const)[(seed + i) % 3]!);
   });
   if (pets.length) slots.push({ kind: "prop", prop: "ball", width: WIDTH.ball });
   pets.forEach((m, i) => slots.push(actor(m, (["joy", "wow", "happy"] as const)[i % 3]!, "down", true)));
