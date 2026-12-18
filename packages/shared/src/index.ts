@@ -14,7 +14,6 @@ export * from "./entry-check";
 export * from "./chat-requests";
 export * from "./diet-nuggets";
 export * from "./recipe-search";
-export * from "./plan-views";
 export * from "./meal-times";
 export * from "./chores";
 export * from "./staples";

@@ -2,13 +2,14 @@ import type { MealSlot } from '@homefarer/shared';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { mealChoresLabel } from '@/components/meal-chores';
 import { ThemedText } from '@/components/themed-text';
 import { RoomScene } from '@/components/room-scene';
 import { roomPalette, Spacing, type RoomId } from '@/constants/theme';
 import { useScheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
-import { addDays, today, weekStart } from '@/lib/dates';
-import { useChats, useChoreDays, useLists, useMe, useMealPlan } from '@/lib/queries';
+import { addDays, fromDay, today } from '@/lib/dates';
+import { useChats, useChoreDays, useEvents, useLists, useMe, useMealPlan, useRecipes } from '@/lib/queries';
 import { ROOM_ORDER, ROOMS, roomHref } from '@/lib/rooms';
 
 /** What a door says: one line on what's happening in the room, and a quieter second line. */
@@ -67,7 +68,7 @@ function Door({ room, status, width }: { room: RoomId; status: Status; width: `$
   );
 }
 
-const SLOT_NOW: Record<MealSlot, string> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner tonight' };
+const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner'];
 
 /** The meal that's next today: breakfast in the morning, lunch around midday, dinner after. */
 function nextSlot(hour: number): MealSlot {
@@ -76,31 +77,51 @@ function nextSlot(hour: number): MealSlot {
   return 'dinner';
 }
 
+/** When a meal is, said the way you'd say it: "tonight", "for lunch", "tomorrow night", "on Sunday for lunch". */
+function whenLabel(day: string, slot: MealSlot, now: string): string {
+  const night = slot === 'dinner';
+  if (day === now) return night ? 'tonight' : `for ${slot}`;
+  const on = day === addDays(now, 1) ? 'tomorrow' : `on ${fromDay(day).toLocaleDateString(undefined, { weekday: 'long' })}`;
+  return night ? (on === 'tomorrow' ? 'tomorrow night' : on) : `${on} for ${slot}`;
+}
+
+/** The next planned meal, from the meal that's on now through the coming week, and who cooks it. Never an empty slot. */
 function useKitchenStatus(): Status {
-  const day = today();
-  const start = weekStart(day);
-  const plan = useMealPlan(start, addDays(start, 6));
-  const slot = nextSlot(new Date().getHours());
+  const me = useMe();
+  const now = today();
+  const plan = useMealPlan(now, addDays(now, 6));
   const meals = plan.data ?? [];
-  const next = meals.filter((m) => m.day === day && m.slot === slot);
-  const week = `${meals.length} ${meals.length === 1 ? 'meal' : 'meals'} planned this week`;
+  const from = SLOTS.indexOf(nextSlot(new Date().getHours()));
+  const upcoming = meals
+    .filter((m) => m.day > now || SLOTS.indexOf(m.slot) >= from)
+    .sort((a, b) => a.day.localeCompare(b.day) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
   if (plan.isPending) return { line: 'Looking at the week…' };
-  if (!next.length) return { line: `Nothing planned for ${SLOT_NOW[slot]}`, detail: week };
-  const label = SLOT_NOW[slot];
-  return { line: `${label[0].toUpperCase()}${label.slice(1)}: ${next.map((m) => m.title).join(' & ')}`, detail: week };
+  const next = upcoming[0];
+  if (!next) return { line: 'Time to plan the week', detail: 'Pick a few meals in here' };
+  const same = upcoming.filter((m) => m.day === next.day && m.slot === next.slot);
+  const title = same.map((m) => m.title).join(' & ');
+  const who = mealChoresLabel(next, me.data?.households[0], me.data?.user.id)?.split(',')[0];
+  const rest = upcoming.length - same.length;
+  return {
+    line: `${title} ${whenLabel(next.day, next.slot, now)}`,
+    detail: who ?? (rest ? `${rest} more planned this week` : undefined),
+  };
 }
 
 function usePantryStatus(): Status {
   const lists = useLists();
+  const recipes = useRecipes();
   const all = lists.data ?? [];
+  const count = recipes.data?.length ?? 0;
+  const shelf = count ? `${count} ${count === 1 ? 'recipe' : 'recipes'} on the shelf` : undefined;
   if (lists.isPending) return { line: 'Checking the lists…' };
-  if (!all.length) return { line: 'No lists yet', detail: 'Start one in here' };
+  if (!all.length) return { line: 'No lists yet', detail: shelf ?? 'Start one in here' };
   const open = all.filter((l) => l.openItems > 0).sort((a, b) => b.openItems - a.openItems);
-  if (!open.length) return { line: 'Everything is got', detail: `${all.length} ${all.length === 1 ? 'list' : 'lists'}` };
+  if (!open.length) return { line: 'Everything is got', detail: shelf ?? `${all.length} ${all.length === 1 ? 'list' : 'lists'}` };
   const [top] = open;
   return {
     line: `${top.name}: ${top.openItems} to get`,
-    detail: open.length > 1 ? `and ${open.length - 1} more ${open.length === 2 ? 'list' : 'lists'}` : undefined,
+    detail: open.length > 1 ? `and ${open.length - 1} more ${open.length === 2 ? 'list' : 'lists'}` : shelf,
   };
 }
 
@@ -123,6 +144,13 @@ function useUtilityStatus(): Status {
 
 function useLivingStatus(): Status {
   const chats = useChats();
+  const day = today();
+  const events = useEvents(day, day);
+  const todays = (events.data ?? []).filter((e) => e.day <= day && day <= (e.endDay ?? e.day));
+  const nextUp = [...todays].sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
+  const happening = nextUp
+    ? `Today: ${nextUp.startTime ? `${nextUp.startTime} ` : ''}${nextUp.title}${todays.length > 1 ? ` and ${todays.length - 1} more` : ''}`
+    : undefined;
   const all = (chats.data ?? []).filter((c) => !c.archivedAt);
   const unread = all.reduce((n, c) => n + c.unread, 0);
   const latest = [...all].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))[0];
@@ -130,7 +158,8 @@ function useLivingStatus(): Status {
     ? `${latest.title}: ${latest.lastMessage.hasAttachment && !latest.lastMessage.body ? 'a photo' : latest.lastMessage.body}`
     : undefined;
   if (chats.isPending) return { line: 'Checking the chats…' };
-  if (unread) return { line: `${unread} new ${unread === 1 ? 'message' : 'messages'}`, detail: preview };
+  if (unread) return { line: `${unread} new ${unread === 1 ? 'message' : 'messages'}`, detail: happening ?? preview };
+  if (happening) return { line: happening, detail: preview ?? 'No new messages' };
   return { line: preview ?? 'All quiet', detail: preview ? 'Nothing new' : undefined };
 }
 

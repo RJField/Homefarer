@@ -32,7 +32,7 @@ export type ThemeName = 'field' | 'inkClay' | 'workshop' | 'lantern';
 
 /**
  * The app's rooms. Home is the house itself; each pillar is a room with its own colour:
- * the kitchen for food, the pantry for shopping, the utility room for chores and the living room for the household.
+ * the kitchen for meals, the pantry for shopping and recipes, the utility room for chores and the living room for the household.
  */
 export type Room = 'house' | 'kitchen' | 'pantry' | 'utility' | 'living';
 
