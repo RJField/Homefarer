@@ -1,4 +1,8 @@
 import type {
+  HouseholdAiMode,
+  HouseholdAiSettings,
+  ManagedModel,
+  SelfAiInput,
   ChapterPlan,
   CookbookRequest,
   Avatar,
@@ -196,6 +200,20 @@ export const api = {
       method: 'POST',
       body: { message, history: history.map(({ from, text }) => ({ from, text })) },
     }),
+  /** The household's advanced AI settings (owner only). The key itself never comes back. */
+  householdAiSettings: (householdId: string) => request<HouseholdAiSettings>(`/api/household/${householdId}/ai`),
+  setHouseholdAiMode: (householdId: string, mode: HouseholdAiMode) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/mode`, { method: 'PUT', body: { mode } }),
+  setManagedModel: (householdId: string, model: ManagedModel) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/managed`, { method: 'PUT', body: { model } }),
+  /** Checks the connection with one small question, then saves it and switches to it. */
+  saveSelfAi: (householdId: string, input: SelfAiInput) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/self`, { method: 'PUT', body: input }),
+  forgetSelfAi: (householdId: string) =>
+    request<HouseholdAiSettings>(`/api/household/${householdId}/ai/self`, { method: 'DELETE' }),
+  /** Where to sign in to OpenRouter to link the household's account. */
+  linkOpenRouter: (householdId: string, model: string, returnTo: string) =>
+    request<{ url: string }>(`/api/household/${householdId}/ai/openrouter`, { method: 'POST', body: { model, returnTo } }),
   setHouseholdAi: (householdId: string, aiEnabled: boolean) =>
     request<{ aiEnabled: boolean }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { aiEnabled } }),
   /** Whether the Home assistant may look through recipes. */

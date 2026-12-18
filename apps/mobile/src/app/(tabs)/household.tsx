@@ -47,7 +47,7 @@ function HouseholdDetail() {
       <ErrorText error={me.error} />
       {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <NoHousehold />}
       {household && household.role === 'owner' ? <InviteCard household={household} /> : null}
-      {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} /> : null}
+      {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} setup={me.data.aiSetup} /> : null}
       {household ? <WordsCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} /> : null}
       {/* Below here is about you and this device, not the household. */}
       <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">

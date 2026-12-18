@@ -217,6 +217,21 @@ What is sent: for recipes, only the recipe's text (plus the tag names already us
 
 If the AI doesn't answer, the Home add box says why, and so does the server log.
 
+#### Homefarer managed or self managed
+
+Each household's owner picks where its AI comes from, under **Advanced AI settings** on the Household page:
+
+- **Homefarer managed** uses the AI this server is set up with. When that's Claude (`AI_PROVIDER=anthropic`), the owner can pick Claude Opus, Sonnet or Haiku; without a pick, the household gets `AI_MODEL`. This is where billing and token use will go later.
+- **Self managed** uses the household's own account, on its own bill: an API key for Claude (Anthropic), OpenAI or Google Gemini, or an [OpenRouter](https://openrouter.ai) account linked by signing in there (OpenRouter makes a key for Homefarer that can be revoked on its site). With `HOUSEHOLD_AI=any`, also a model server of the household's own, such as Ollama at home. The connection is checked with one small question before it's saved.
+
+A household on its own AI never falls back to the server's: if its key stops working, AI features use the rules until the owner fixes it. Keys are stored encrypted with a key made from `BETTER_AUTH_SECRET` (changing that secret means owners add their keys again) and are never sent back to the app, which only shows the last four characters. Everyone in the household sees which AI is in use.
+
+| `HOUSEHOLD_AI` | Households may use |
+| --- | --- |
+| `hosted` (default) | Their own Claude, OpenAI, Gemini or OpenRouter account. The server only ever calls those providers' fixed addresses. |
+| `any` | Also any address they type in. The server calls it, so only use this where you trust everyone who can sign up not to point it at your local network. |
+| `off` | Only the server's AI. |
+
 Each person can make up to 60 AI calls an hour (`AI_LIMIT_PER_HOUR`, 0 for no cap), so a runaway client or a stranger can't run up your AI bill. Over the cap, imports and tags use the simple rules and the chat features say to try again later.
 
 ### Usage analytics (optional)

@@ -2,7 +2,9 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
-import type { Avatar, ChoreRepeat, DietaryNeeds, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, Unit } from "@homefarer/shared";
+import type {
+  Avatar, ChoreRepeat, DietaryNeeds, HouseholdAiMode, ManagedModel, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, SelfProvider, Unit,
+} from "@homefarer/shared";
 import { organization, user } from "./auth";
 
 /**
@@ -564,6 +566,29 @@ export const householdSetting = pgTable("household_setting", {
   mealChores: jsonb("meal_chores").$type<MealChoreSettings>(),
   /** How often, and from which day, planning starts over. Null is every Monday, one list. */
   planCycle: jsonb("plan_cycle").$type<PlanCycle>(),
+  updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Where a household's AI comes from (see @homefarer/shared household-ai.ts).
+ * A household with no row uses Homefarer's AI with the default model. Only
+ * the owner sees or changes it. The API key is encrypted with a key made from
+ * BETTER_AUTH_SECRET (src/ai/secret.ts) and never sent back to anyone.
+ */
+export const householdAi = pgTable("household_ai", {
+  householdId: text("household_id").primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  /** "managed" or "self". */
+  mode: text("mode").$type<HouseholdAiMode>().notNull().default("managed"),
+  /** The Claude model picked on Homefarer's AI. Null is the default. */
+  managedModel: text("managed_model").$type<ManagedModel>(),
+  /** The household's own AI, kept while it's on Homefarer's so switching back is one tap. */
+  provider: text("provider").$type<SelfProvider>(),
+  model: text("model"),
+  baseUrl: text("base_url"),
+  apiKey: text("api_key"),
+  keyHint: text("key_hint"),
+  linked: boolean("linked").notNull().default(false),
   updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

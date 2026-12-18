@@ -18,6 +18,7 @@ import { lists } from "./routes/lists";
 import { me } from "./routes/me";
 import { events } from "./routes/events";
 import { household } from "./routes/household";
+import { householdAiRoutes, publicAiLink } from "./routes/household-ai";
 import { words } from "./routes/words";
 import { ingredients } from "./routes/ingredients";
 import { mealPlan } from "./routes/meal-plan";
@@ -94,6 +95,8 @@ app.route("/api/public/invitations", publicInvitations);
 app.route("/api/public/shares", publicShares);
 // The page a share link opens, with link-preview tags (see routes/share-page.ts).
 app.route("/s", sharePage);
+// Where OpenRouter sends an owner back to after linking the household's account (see routes/household-ai.ts).
+app.route("/api/public/ai-link", publicAiLink);
 // The app reports screens, actions and errors, for usage analytics (a no-op when it's off).
 app.route("/api/public/visits", publicVisits);
 
@@ -108,6 +111,7 @@ const OUTSIDE_TRANSACTION = [
   /^\/api\/meal-plan\/nuggets$/,
   /^\/api\/lists\/[^/]+\/assistant$/,
   /^\/api\/checkins\/[^/]+\/messages$/,
+  /^\/api\/household\/[^/]+\/ai(\/[a-z]+)?$/,
 ];
 const runsOutsideTransaction = (path: string) => OUTSIDE_TRANSACTION.some((re) => re.test(path));
 const noTransaction = new Proxy({} as Db, {
@@ -170,6 +174,7 @@ app.route("/api/chats", chats);
 app.route("/api/shares", shares);
 app.route("/api/push", push);
 app.route("/api/pets", pets);
+app.route("/api/household", householdAiRoutes);
 app.route("/api/household", household);
 app.route("/api/trips", trips);
 app.route("/api/words", words);

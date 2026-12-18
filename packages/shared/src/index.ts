@@ -26,3 +26,4 @@ export * from "./cookbook";
 export * from "./cookbook-cover";
 export * from "./visits";
 export * from "./health-log";
+export * from "./household-ai";

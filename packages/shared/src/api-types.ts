@@ -1,3 +1,4 @@
+import type { HouseholdAiMode, HouseholdAiPolicy } from "./household-ai";
 /**
  * What the server sends back, as the app receives it (JSON: times are ISO
  * strings). One copy for both sides: the app reads these types, and
@@ -311,6 +312,8 @@ export interface Household {
   pets: HouseholdPet[];
   /** The household lets the app use AI (the owner can turn it off). */
   aiEnabled: boolean;
+  /** Where the household's AI text goes, for everyone to see. */
+  aiSource?: { mode: HouseholdAiMode; label: string };
   /** With AI on, the Home assistant may look through the recipes each person can see. */
   aiRecipes: boolean;
   /** Which meals the household plans: days of the week and breakfast, lunch, dinner. */
@@ -326,8 +329,10 @@ export interface Me {
   households: Household[];
   /** Whether AI is on for this person: the server has one and their household hasn't turned it off. */
   ai: boolean;
-  /** Whether the server has an AI set up at all. */
+  /** Whether there's an AI to use: Homefarer's, or the household's own. */
   aiAvailable: boolean;
+  /** What the server offers: its own AI, and whether households may bring theirs (see household-ai.ts). */
+  aiSetup?: { managed: boolean; policy: HouseholdAiPolicy };
   /** Whether this person may see the server's visitor analytics (ANALYTICS_ADMINS). */
   analyticsAdmin?: boolean;
   /** Whether this person turned detailed analytics off for themselves. */
