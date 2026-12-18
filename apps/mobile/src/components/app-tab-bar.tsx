@@ -9,7 +9,7 @@ import { roomPalette, type Room } from '@/constants/theme';
 import { useScheme, useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { useAppearance } from '@/lib/appearance';
-import { authClient } from '@/lib/auth';
+import { useSignedIn } from '@/lib/session';
 import { keys } from '@/lib/queries';
 import { ROOM_TAB_PATHS, ROOMS, rememberTab, roomFor, roomHref, under } from '@/lib/rooms';
 
@@ -46,7 +46,7 @@ export function AppTabBar() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const keyboard = useKeyboardShown();
-  const signedIn = Boolean(authClient.useSession().data);
+  const { signedIn } = useSignedIn();
   const chats = useQuery({ queryKey: keys.chats, queryFn: api.chats, enabled: signedIn });
   const unread = (chats.data ?? []).reduce((n, c) => n + c.unread, 0);
   const here = roomFor(path);

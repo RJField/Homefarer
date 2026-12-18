@@ -23,7 +23,7 @@ import { AiCard } from '@/components/ai-card';
 import { MealTimesCard } from '@/components/meal-times-card';
 import { MealChoresSettingCard } from '@/components/meal-chores';
 import { serverUrl } from '@/lib/server';
-import { RequireSession } from '@/lib/session';
+import { forgetSignedIn, RequireSession } from '@/lib/session';
 
 const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', adult: 'Adult', child: 'Child' };
 
@@ -380,6 +380,7 @@ function Account({ name, email }: { name: string; email: string }) {
           // This device stops getting the account's notifications.
           await turnOffPush().catch(() => undefined);
           await authClient.signOut();
+          forgetSignedIn();
           // Nothing of this account stays on the device after signing out.
           qc.clear();
           await persister.removeClient();

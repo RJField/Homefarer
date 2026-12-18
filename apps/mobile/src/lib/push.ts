@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import { api } from '@/lib/api';
+import { registerServiceWorker } from '@/lib/web-app';
 
 /**
  * Web Push on this device: the browser asks the person, then hands us an
@@ -33,7 +34,7 @@ function deviceName(): string {
 }
 
 async function registration() {
-  return navigator.serviceWorker.register('/push-sw.js', { scope: '/' });
+  return (await registerServiceWorker())!;
 }
 
 /** This browser's subscription, if it has one. */
