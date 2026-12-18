@@ -1,19 +1,36 @@
-# One image: the API server, which also serves the web app.
+# One image: the API server, which also serves the web app, plus the Postgres
+# tools for backups. Published for linux/amd64 and linux/arm64 by CI.
 FROM node:22-slim AS base
-ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
+# pnpm is fetched once at build time into COREPACK_HOME, where the node user
+# can use it too, so `docker compose exec app pnpm demo` needs no download.
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1 COREPACK_HOME=/opt/corepack
 RUN corepack enable
 WORKDIR /repo
 
-FROM base AS deps
+# The web app is the same on every platform, so it's built once, on the
+# machine doing the build, instead of under emulation for each platform.
+FROM --platform=$BUILDPLATFORM node:22-slim AS web-deps
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
+RUN corepack enable
+WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/server/package.json apps/server/
 COPY apps/mobile/package.json apps/mobile/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile
 
-FROM deps AS web
+FROM web-deps AS web
 COPY . .
 RUN pnpm --filter @homefarer/mobile exec expo export --platform web --output-dir dist
+
+# pg_dump and pg_restore for backups, with the libraries they need, from the
+# official Postgres image on the same Debian release as node:22-slim. They
+# stay in their own folder, so the app's own libraries are untouched.
+FROM postgres:17-bookworm AS pgtools
+RUN set -eu; mkdir -p /pgtools/bin /pgtools/lib; \
+    for tool in pg_dump pg_restore; do cp /usr/lib/postgresql/17/bin/$tool /pgtools/bin/; done; \
+    ldd /pgtools/bin/pg_dump /pgtools/bin/pg_restore | awk '/=> \// { print $3 }' | sort -u | \
+      grep -v -E '/(libc|libm|libdl|libpthread|librt|ld-linux[^/]*)\.so' | xargs -I{} cp -L {} /pgtools/lib/
 
 FROM base AS runtime
 ENV NODE_ENV=production
@@ -22,10 +39,23 @@ COPY apps/server/package.json apps/server/
 COPY apps/mobile/package.json apps/mobile/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile --filter @homefarer/server...
+COPY --from=pgtools /pgtools /opt/pgtools
+RUN set -eu; for tool in pg_dump pg_restore; do \
+      printf '#!/bin/sh\nLD_LIBRARY_PATH=/opt/pgtools/lib exec /opt/pgtools/bin/%s "$@"\n' "$tool" > /usr/local/bin/$tool; \
+      chmod +x /usr/local/bin/$tool; \
+    done; \
+    pg_dump --version; \
+    mkdir -p /backups && chown node:node /backups && chmod -R a+rX /opt/corepack
 COPY packages/shared packages/shared
 COPY apps/server apps/server
 COPY --from=web /repo/apps/mobile/dist apps/mobile/dist
+COPY docker-entrypoint.sh /usr/local/bin/homefarer
+# Set by CI from the release tag; shown in the app and in /api/health.
+ARG HOMEFARER_VERSION=""
+ENV HOMEFARER_VERSION=$HOMEFARER_VERSION
 WORKDIR /repo/apps/server
-USER node
 EXPOSE 3000
-CMD ["sh", "-c", "pnpm db:migrate && pnpm start"]
+# The entry point starts as root only to make the backup folder writable,
+# then runs everything as the node user.
+ENTRYPOINT ["homefarer"]
+CMD ["start"]

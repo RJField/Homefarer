@@ -17,7 +17,7 @@ describe("ways to sign in", () => {
     // Tests run with SIGN_UPS=open.
     expect(await res.json()).toEqual({
       password: true, passkey: true, google: false, apple: false, email: false, sourceUrl: "https://github.com/RJField/Homefarer",
-      signUps: "open", firstAccount: false,
+      version: expect.stringMatching(/^\d+\.\d+\.\d+-dev$/), signUps: "open", firstAccount: false,
       // Off unless ANALYTICS=on, so the app sends no screen views.
       visitorAnalytics: false, analyticsMode: "off",
     });
