@@ -8,7 +8,7 @@ import { roomPalette, Spacing, type RoomId } from '@/constants/theme';
 import { useScheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
 import { addDays, today, weekStart } from '@/lib/dates';
-import { useChats, useChoreDays, useLists, useMe, useMealPlan } from '@/lib/queries';
+import { useChats, useChoreDays, useEvents, useLists, useMe, useMealPlan, useRecipes } from '@/lib/queries';
 import { ROOM_ORDER, ROOMS, roomHref } from '@/lib/rooms';
 
 /** What a door says: one line on what's happening in the room, and a quieter second line. */
@@ -92,15 +92,18 @@ function useKitchenStatus(): Status {
 
 function usePantryStatus(): Status {
   const lists = useLists();
+  const recipes = useRecipes();
   const all = lists.data ?? [];
+  const count = recipes.data?.length ?? 0;
+  const shelf = count ? `${count} ${count === 1 ? 'recipe' : 'recipes'} on the shelf` : undefined;
   if (lists.isPending) return { line: 'Checking the lists…' };
-  if (!all.length) return { line: 'No lists yet', detail: 'Start one in here' };
+  if (!all.length) return { line: 'No lists yet', detail: shelf ?? 'Start one in here' };
   const open = all.filter((l) => l.openItems > 0).sort((a, b) => b.openItems - a.openItems);
-  if (!open.length) return { line: 'Everything is got', detail: `${all.length} ${all.length === 1 ? 'list' : 'lists'}` };
+  if (!open.length) return { line: 'Everything is got', detail: shelf ?? `${all.length} ${all.length === 1 ? 'list' : 'lists'}` };
   const [top] = open;
   return {
     line: `${top.name}: ${top.openItems} to get`,
-    detail: open.length > 1 ? `and ${open.length - 1} more ${open.length === 2 ? 'list' : 'lists'}` : undefined,
+    detail: open.length > 1 ? `and ${open.length - 1} more ${open.length === 2 ? 'list' : 'lists'}` : shelf,
   };
 }
 
@@ -123,6 +126,13 @@ function useUtilityStatus(): Status {
 
 function useLivingStatus(): Status {
   const chats = useChats();
+  const day = today();
+  const events = useEvents(day, day);
+  const todays = (events.data ?? []).filter((e) => e.day <= day && day <= (e.endDay ?? e.day));
+  const nextUp = [...todays].sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
+  const happening = nextUp
+    ? `Today: ${nextUp.startTime ? `${nextUp.startTime} ` : ''}${nextUp.title}${todays.length > 1 ? ` and ${todays.length - 1} more` : ''}`
+    : undefined;
   const all = (chats.data ?? []).filter((c) => !c.archivedAt);
   const unread = all.reduce((n, c) => n + c.unread, 0);
   const latest = [...all].sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt))[0];
@@ -130,7 +140,8 @@ function useLivingStatus(): Status {
     ? `${latest.title}: ${latest.lastMessage.hasAttachment && !latest.lastMessage.body ? 'a photo' : latest.lastMessage.body}`
     : undefined;
   if (chats.isPending) return { line: 'Checking the chats…' };
-  if (unread) return { line: `${unread} new ${unread === 1 ? 'message' : 'messages'}`, detail: preview };
+  if (unread) return { line: `${unread} new ${unread === 1 ? 'message' : 'messages'}`, detail: happening ?? preview };
+  if (happening) return { line: happening, detail: preview ?? 'No new messages' };
   return { line: preview ?? 'All quiet', detail: preview ? 'Nothing new' : undefined };
 }
 

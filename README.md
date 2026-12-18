@@ -15,28 +15,27 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 | Room | Pillar | What's there |
 | --- | --- | --- |
 | **Home** | The day at a glance | A greeting with your household's own family scene, a quick add box for the grocery list, a "Needs you" card (the weekly check-in, meal suggestions to vote on), a door into each room with what's waiting there, and "Food for thought" about the week's meals |
-| **Kitchen** | Meals and recipes | The week plan (meals, family events and who cooks), and the recipe collection |
-| **Pantry** | Lists and shopping | Shopping lists, staples, and "I'm going shopping" trips |
+| **Kitchen** | Tonight and the week's meals | The week plan: meals, who cooks, and dietary clashes |
+| **Pantry** | Lists, shopping and recipes | Shopping lists, staples, "I'm going shopping" trips, and the recipe collection |
 | **Utility room** | Chores around the home | Chores and maintenance, by person and by day |
-| **Living room** | Chats and your household | Chats, and the Household page: members, pets, dietary needs, settings, notifications and appearance |
+| **Living room** | Chats, family events and your household | Chats, the family calendar, and the Household page: members, pets, dietary needs, settings, notifications and appearance |
 
-### Kitchen: meals and recipes
+### Kitchen: meals
 
-- **Recipe import** from a web link or a PDF. Every recipe is rewritten into one consistent format with a mise en place section, so all chopping, measuring and prep comes first and the cooking steps use prepared ingredients. Servings scale, and amounts convert between units.
-- **Recipe search** by title, tag or ingredient, with tag suggestions on the check screen.
-- **Cookbook export**: the whole collection, or picked recipes, as a zip with one PDF per recipe. Recipe pages and PDFs draw the ingredients as a stencil pattern.
 - **Week plan** with the meal slots your household uses, at your own meal times. Planning a meal puts its ingredients on the grocery list, minus the staples you always have, and the list shows which recipe each item came from.
 - **Meal suggestions**: suggest a recipe for a day, the family votes yes, meh or no, and you add it to the plan.
 - **Who cooks**: whoever plans a meal cooks it until they hand it on. Cooking (and, if the household wants, cleaning up after) shows up as a chore.
 - **Dietary needs** per person, with warnings on the plan and on recipes when a meal clashes with someone's needs.
-- **Family calendar**: timed, all-day and multi-day events, each visible to the whole household or to picked people (so a surprise party stays a surprise).
 
-### Pantry: lists and shopping
+### Pantry: lists, shopping and recipes
 
 - **Shopping lists** that are private, shared with the household, or shared with picked people. Typing "2 l milk" becomes a proper item. The add box catches typos ("Did you mean …?") and items already on the list.
 - **Staples**: things the household always has at home, like salt or rice. They stay off the grocery list when you plan a meal, and the weekly check-in asks whether any are running low.
 - **Weekly check-in**: one chat a week where everyone says what they need, and their requests land on the week's list.
 - **"I'm going shopping"**: start a trip with the lists you're taking. The household gets a trip chat to ask for something extra, and everyone sees when you're done.
+- **Recipe import** from a web link or a PDF. Every recipe is rewritten into one consistent format with a mise en place section, so all chopping, measuring and prep comes first and the cooking steps use prepared ingredients. Servings scale, and amounts convert between units.
+- **Recipe search** by title, tag or ingredient, with tag suggestions on the check screen.
+- **Cookbook export**: the whole collection, or picked recipes, as a zip with one PDF per recipe. Recipe pages and PDFs draw the ingredients as a stencil pattern.
 - **Read-only share links** for a recipe or a list, for someone outside the household, with an expiry you choose.
 
 ### Utility room: chores
@@ -44,9 +43,10 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 - Repeating chores, assigned by an adult, with a "Mine", "Everyone" and "All chores" view. Missed chores stay visible until someone does them, and anyone can say "I'll do it" for one that still needs someone.
 - Chores can be for a pet (the flea treatment for Biscuit) and show in each person's Google Calendar.
 
-### Living room: chats and household
+### Living room: chats, events and household
 
 - **Chats**: a household chat, direct chats between members, and the check-in and trip chats. Unread counts, sender names, live updates.
+- **Events**: the family calendar, a week at a time from today, showing only days with something on. Timed, all-day and multi-day events, each visible to the whole household or to picked people (so a surprise party stays a surprise).
 - **Household**: owner, adult and child roles, and pets as members. Invite people by email or link. Only the owner changes household settings and removes members.
 - **Appearance**: four themes, each in light and dark. **Field** (moss, ochre and bark on khaki), **Ink & Clay** (navy ink on stone, with terracotta), **Workshop** (rust, olive and charcoal) and **Lantern** (warm lamplight on deep indigo). The choice is per device, and light or dark follows the device unless you pick one.
 
@@ -146,9 +146,9 @@ Everything below starts turned off. The app works fully without any of it.
 
 ### Google sign-in and Calendar
 
-Each person can put the meal plan, the family events they can see and the chores they do into their own Google Calendar. Each chore is one repeating event in the calendar of the person it's assigned to; marking it done happens in the app. Cooking a planned meal is a chore too (and, if the household turns it on, cleaning up after), so whoever cooks gets it in their calendar. By default Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer" calendar it creates, never anyone's own calendars. Changes a person makes to family events in that calendar come back into Homefarer for everyone, when they next open the plan. Disconnecting removes that calendar.
+Each person can put the meal plan, the family events they can see and the chores they do into their own Google Calendar. Each chore is one repeating event in the calendar of the person it's assigned to; marking it done happens in the app. Cooking a planned meal is a chore too (and, if the household turns it on, cleaning up after), so whoever cooks gets it in their calendar. By default Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer" calendar it creates, never anyone's own calendars. Changes a person makes to family events in that calendar come back into Homefarer for everyone, when they next open Events. Disconnecting removes that calendar.
 
-Someone can also choose to see and change their own Google events in their week plan. Only then does Homefarer ask for `calendar.events.owned` (events on calendars they own, not ones only shared with them). Those events are read from Google when the person looks, shown only to them, and never stored by Homefarer. Turning it off in the app stops using the access; the person can remove it entirely in their Google Account.
+Someone can also choose to see and change their own Google events beside the family's in Events. Only then does Homefarer ask for `calendar.events.owned` (events on calendars they own, not ones only shared with them). Those events are read from Google when the person looks, shown only to them, and never stored by Homefarer. Turning it off in the app stops using the access; the person can remove it entirely in their Google Account.
 
 Setting it up, in [Google Cloud Console](https://console.cloud.google.com), with your project picked at the top left:
 
