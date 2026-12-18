@@ -5,8 +5,13 @@ import { z } from "zod";
 
 /** Any of the settings; what isn't given stays as it was. */
 const settingsSchema = z
-  .object({ aiEnabled: z.boolean().optional(), mealTimes: mealTimesSchema.optional(), mealChores: mealChoreSettingsSchema.optional() })
-  .refine((s) => s.aiEnabled !== undefined || s.mealTimes !== undefined || s.mealChores !== undefined);
+  .object({
+    aiEnabled: z.boolean().optional(),
+    aiRecipes: z.boolean().optional(),
+    mealTimes: mealTimesSchema.optional(),
+    mealChores: mealChoreSettingsSchema.optional(),
+  })
+  .refine((s) => s.aiEnabled !== undefined || s.aiRecipes !== undefined || s.mealTimes !== undefined || s.mealChores !== undefined);
 
 import { viewersOf } from "../access";
 import type { AppEnv } from "../app";
@@ -138,9 +143,10 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
     if (role === "child") return c.json({ error: "Only adults can change household settings" }, 403);
     const input = settingsSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Say whether AI is on, which meals to plan, or which meal chores to make" }, 400);
-    const { aiEnabled, mealTimes, mealChores } = input.data;
+    const { aiEnabled, aiRecipes, mealTimes, mealChores } = input.data;
     const changes = {
       ...(aiEnabled === undefined ? {} : { aiEnabled }),
+      ...(aiRecipes === undefined ? {} : { aiRecipes }),
       ...(mealTimes === undefined ? {} : { mealTimes }),
       ...(mealChores === undefined ? {} : { mealChores }),
       updatedBy: viewer.userId,
@@ -160,6 +166,7 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
     }
     return c.json({
       aiEnabled: saved!.aiEnabled,
+      aiRecipes: saved!.aiRecipes,
       mealTimes: saved!.mealTimes ?? ALL_MEAL_TIMES,
       mealChores: saved!.mealChores ?? (await mealChoresFor(db, householdId)),
     });
