@@ -1,0 +1,149 @@
+import { CHORE_STATUS_LABEL, CHORE_STATUSES, choreRepeatLabel } from '@homefarer/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { AvatarView, personKind } from '@/components/avatar';
+import { ThemedText } from '@/components/themed-text';
+import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { api, type ChoreDayDetail } from '@/lib/api';
+import { dayOf, longDay } from '@/lib/dates';
+import { keys, useMe } from '@/lib/queries';
+import { RequireSession } from '@/lib/session';
+
+/** One time a chore comes up (`?id=&day=`): how it went, and comments. */
+export default function ChoreDayScreen() {
+  return (
+    <RequireSession>
+      <ChoreDayLoader />
+    </RequireSession>
+  );
+}
+
+function ChoreDayLoader() {
+  const { id, day } = useLocalSearchParams<{ id: string; day: string }>();
+  const detail = useQuery({ queryKey: keys.choreDay(id, day), queryFn: () => api.choreDay(id, day) });
+  if (detail.isPending) return <Loading />;
+  if (!detail.data) {
+    return (
+      <Screen>
+        <ErrorText error={detail.error ?? 'Chore not found'} />
+      </Screen>
+    );
+  }
+  return <ChoreDayView item={detail.data} />;
+}
+
+function ChoreDayView({ item }: { item: ChoreDayDetail }) {
+  const qc = useQueryClient();
+  const me = useMe();
+  const household = me.data?.households[0];
+  const name = (userId: string | null) => household?.members.find((m) => m.userId === userId)?.name ?? 'Someone';
+  const person = household?.members.find((m) => m.userId === item.assigneeId);
+  const pet = household?.pets.find((p) => p.id === item.petId);
+  const canManage = household?.role !== 'child';
+  const [comment, setComment] = useState('');
+
+  const refresh = (next?: ChoreDayDetail) => {
+    if (next) qc.setQueryData(keys.choreDay(item.choreId, item.day), next);
+    qc.invalidateQueries({ queryKey: keys.chores });
+  };
+  const status = useMutation({ mutationFn: (s: (typeof CHORE_STATUSES)[number]) => api.setChoreStatus(item.choreId, item.day, s), onSuccess: refresh });
+  const add = useMutation({
+    mutationFn: () => api.addChoreComment(item.choreId, item.day, comment.trim()),
+    onSuccess: (next) => {
+      setComment('');
+      refresh(next);
+    },
+  });
+  const remove = useMutation({ mutationFn: (commentId: string) => api.removeChoreComment(item.choreId, item.day, commentId), onSuccess: () => refresh() });
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: item.title }} />
+      <Card>
+        <View style={styles.head}>
+          <View style={styles.flex}>
+            <ThemedText type="smallBold">{pet ? `${item.title} · for ${pet.name}` : item.title}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {longDay(item.day)}
+              {item.time ? ` at ${item.time}` : ''} · {choreRepeatLabel(item)}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {person ? `${person.userId === me.data?.user.id ? 'You do' : `${person.name} does`} this one` : 'Nobody picked yet: anyone can do it'}
+            </ThemedText>
+          </View>
+          {person ? <AvatarView avatar={person.avatar} fallbackKind={personKind(person.role)} seed={person.userId} size={48} /> : null}
+        </View>
+        {item.notes ? <ThemedText type="small">{item.notes}</ThemedText> : null}
+      </Card>
+
+      <Card>
+        <ThemedText type="smallBold">How did it go?</ThemedText>
+        <View style={styles.chips}>
+          {CHORE_STATUSES.map((s) => (
+            <Chip
+              key={s}
+              label={CHORE_STATUS_LABEL[s]}
+              selected={(status.isPending ? status.variables : item.status) === s}
+              onPress={() => status.mutate(s)}
+            />
+          ))}
+        </View>
+        {item.statusBy && item.statusAt ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {CHORE_STATUS_LABEL[item.status]}: {item.statusBy === me.data?.user.id ? 'you' : name(item.statusBy)}, {dayOf(item.statusAt).toLowerCase()}
+          </ThemedText>
+        ) : null}
+        {!item.canSetStatus ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Only {person?.name ?? 'the person doing it'} or an adult can change this. You can still leave a comment.
+          </ThemedText>
+        ) : null}
+        <ErrorText error={status.error} />
+      </Card>
+
+      <Card>
+        <ThemedText type="smallBold">Comments</ThemedText>
+        {item.comments.length === 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            None yet. Note anything the next person should know, like "Out of bin bags".
+          </ThemedText>
+        ) : null}
+        {item.comments.map((c) => (
+          <View key={c.id} style={styles.comment}>
+            <View style={styles.flex}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {c.mine ? 'You' : name(c.authorId)} · {dayOf(c.createdAt)}
+              </ThemedText>
+              <ThemedText type="small">{c.body}</ThemedText>
+            </View>
+            {c.mine ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Remove comment" onPress={() => remove.mutate(c.id)} hitSlop={8}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Remove
+                </ThemedText>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+        <TextField value={comment} onChangeText={setComment} placeholder="Add a comment" multiline />
+        <ErrorText error={add.error ?? remove.error} />
+        <Button kind="secondary" title="Post comment" onPress={() => add.mutate()} busy={add.isPending} disabled={!comment.trim()} />
+      </Card>
+
+      {canManage ? (
+        <Button kind="secondary" title="Change this chore" onPress={() => router.push({ pathname: '/chores/edit', params: { id: item.choreId } })} />
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  flex: { flex: 1, gap: Spacing.half },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  comment: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+});

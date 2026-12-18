@@ -13,7 +13,7 @@ import type { AppEnv } from "../app";
 import { calendarAccessLost } from "../calendar/sync";
 import type { Db } from "../db";
 import { systemDb } from "../db/request";
-import { chat, chatMember, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
+import { chat, chatMember, chore, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
 import { notify } from "../live";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -66,26 +66,31 @@ async function handOver(tx: Tx, householdId: string, removedId: string, ownerId:
     await tx.delete(itemShare).where(and(eq(itemShare.itemType, type), eq(itemShare.userId, removedId), inArray(itemShare.itemId, familyItems)));
   }
 
+  // Their chores wait for someone else to be picked.
+  await tx.update(chore).set({ assigneeId: null }).where(and(eq(chore.householdId, householdId), eq(chore.assigneeId, removedId)));
+
   const chats = tx.select({ id: chat.id }).from(chat).where(eq(chat.householdId, householdId));
   await tx.delete(chatMember).where(and(eq(chatMember.userId, removedId), inArray(chatMember.chatId, chats)));
   await tx.delete(member).where(and(eq(member.organizationId, householdId), eq(member.userId, removedId)));
 }
 
-/** Meals and family events in the household that may be in someone's Google calendar, with who sees them now. */
+/** Meals, family events and chores in the household that may be in someone's Google calendar, with who sees them now. */
 async function calendarItems(db: Db, householdId: string) {
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 7);
   const from = since.toISOString().slice(0, 10);
-  const [meals, events] = await Promise.all([
+  const [meals, events, chores] = await Promise.all([
     db.select().from(mealPlanEntry).where(and(eq(mealPlanEntry.householdId, householdId), gte(mealPlanEntry.day, from))),
     db
       .select()
       .from(householdEvent)
       .where(and(eq(householdEvent.householdId, householdId), or(gte(householdEvent.day, from), gte(householdEvent.endDay, from)))),
+    db.select({ id: chore.id, assigneeId: chore.assigneeId }).from(chore).where(eq(chore.householdId, householdId)),
   ]);
   return {
     meals: await Promise.all(meals.map(async (m) => ({ id: m.id, viewers: await viewersOf(db, "meal_plan", m) }))),
     events: await Promise.all(events.map(async (e) => ({ id: e.id, viewers: await viewersOf(db, "event", e) }))),
+    chores: chores.map((c) => ({ id: c.id, viewers: c.assigneeId ? [c.assigneeId] : [] })),
   };
 }
 

@@ -1,6 +1,6 @@
 # Homefarer
 
-A privacy-first household app for iOS, Android and the web: private and shared shopping lists, recipe import from PDFs and web links, a weekly meal planner, and a weekly family check-in chat.
+A privacy-first household app for iOS, Android and the web: private and shared shopping lists, recipe import from PDFs and web links, a weekly meal planner, a weekly family check-in chat, and chores and maintenance.
 
 Everything is private to its owner until they share it with their household or with picked members. The whole thing can be self-hosted with one command.
 
@@ -31,7 +31,7 @@ Private data is guarded twice: every route checks access, and Postgres row-level
 
 ### Google sign-in and Calendar (optional)
 
-Each person can put the meal plan and the family events they can see into their own Google Calendar. By default Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer" calendar it creates, never anyone's own calendars. Changes a person makes to family events in that calendar come back into Homefarer for everyone, when they next open the plan. Disconnecting removes that calendar.
+Each person can put the meal plan, the family events they can see and the chores they do into their own Google Calendar. Each chore is one repeating event in the calendar of the person it's assigned to; marking it done happens in the app. By default Homefarer asks Google only for the `calendar.app.created` scope, so it can see and change only the "Homefarer" calendar it creates, never anyone's own calendars. Changes a person makes to family events in that calendar come back into Homefarer for everyone, when they next open the plan. Disconnecting removes that calendar.
 
 Someone can also choose to see and change their own Google events in their week plan. Only then does Homefarer ask for `calendar.events.owned` (events on calendars they own, not ones only shared with them). Those events are read from Google when the person looks, shown only to them, and never stored by Homefarer. Turning it off in the app stops using the access; the person can remove it entirely in their Google Account.
 

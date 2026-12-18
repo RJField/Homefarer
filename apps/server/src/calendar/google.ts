@@ -45,6 +45,8 @@ export interface CalendarEvent {
   location?: string;
   start: EventTime;
   end: EventTime;
+  /** iCalendar rules for a repeating event, such as "RRULE:FREQ=WEEKLY;BYDAY=TU". */
+  recurrence?: string[];
 }
 
 export function googleCalendar(base: string, token: () => Promise<string>) {
@@ -64,7 +66,7 @@ export function googleCalendar(base: string, token: () => Promise<string>) {
 
   return {
     async createCalendar(summary: string, timeZone: string): Promise<string> {
-      const res = await ok(await call("POST", "/calendars", { summary, timeZone, description: "Meals and family events from Homefarer." }), "create the calendar");
+      const res = await ok(await call("POST", "/calendars", { summary, timeZone, description: "Meals, family events and chores from Homefarer." }), "create the calendar");
       return ((await res.json()) as { id: string }).id;
     },
     async deleteCalendar(calendarId: string): Promise<void> {
