@@ -330,6 +330,35 @@ export interface Me {
   aiAvailable: boolean;
 }
 
+/**
+ * What an invite link shows before anyone signs in: enough to know it's the
+ * right invite, nothing more. The address it was sent to comes masked.
+ */
+export interface InvitationPreview {
+  householdName: string;
+  inviterName: string;
+  role: Role;
+  /** The invited address with most of its first part hidden, such as "r•••@example.com". */
+  emailHint: string;
+  /** pending: can still be used. expired: past its 7 days. used: accepted, turned down or withdrawn. */
+  status: "pending" | "expired" | "used";
+}
+
+/** An invite waiting for the signed-in person, found by their (verified) email address. */
+export interface WaitingInvitation {
+  id: string;
+  householdName: string;
+  inviterName: string;
+  role: Role;
+  expiresAt: string;
+}
+
+/** Invites waiting for the signed-in person. Only looked up once their email address is verified. */
+export interface WaitingInvitations {
+  emailVerified: boolean;
+  invitations: WaitingInvitation[];
+}
+
 export interface ShoppingListSummary {
   id: string;
   name: string;

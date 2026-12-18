@@ -1,3 +1,4 @@
+import type { Role } from '@homefarer/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -5,7 +6,8 @@ import { useState } from 'react';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { authClient } from '@/lib/auth';
-import { keys } from '@/lib/queries';
+import { ROLE_NAME } from '@/lib/onboarding';
+import { useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function InviteScreen() {
@@ -19,6 +21,7 @@ export default function InviteScreen() {
 function AcceptInvite() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
+  const me = useMe();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,9 +40,12 @@ function AcceptInvite() {
     const result = await authClient.organization.acceptInvitation({ invitationId: id });
     setBusy(false);
     if (result.error) return setError(result.error.message ?? 'Could not join');
-    await qc.invalidateQueries({ queryKey: keys.me });
-    await qc.invalidateQueries({ queryKey: keys.lists });
-    router.replace('/');
+    const firstHousehold = (me.data?.households.length ?? 0) === 0;
+    // Everything the household shares is now theirs to see.
+    await qc.invalidateQueries();
+    // Someone new carries on setting themselves up; someone joining another household goes home.
+    if (firstHousehold) router.replace({ pathname: '/welcome', params: { step: 'you' } });
+    else router.replace('/');
   }
 
   if (invitation.isPending) return <Loading />;
@@ -51,8 +57,8 @@ function AcceptInvite() {
           <>
             <ThemedText type="smallBold">Join {invitation.data.organizationName}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {invitation.data.inviterEmail} invited you. You'll see the lists they share with the household. Your own
-              lists stay private.
+              {invitation.data.inviterEmail} invited you, as {ROLE_NAME[invitation.data.role as Role] ?? 'a member'}. You&apos;ll
+              see what the household shares: lists, meals, chores and chats. What&apos;s yours stays private until you share it.
             </ThemedText>
             <ErrorText error={error} />
             <Button title="Join household" onPress={accept} busy={busy} />
@@ -61,8 +67,9 @@ function AcceptInvite() {
           <>
             <ErrorText error={invitation.error} />
             <ThemedText type="small" themeColor="textSecondary">
-              Invites only work for the email address they were sent to. Check you're signed in with that address.
+              Invites only work for the email address they were sent to. Check you&apos;re signed in with that address.
             </ThemedText>
+            <Button kind="secondary" title="Start or join another way" onPress={() => router.replace({ pathname: '/welcome', params: { step: 'household' } })} />
           </>
         )}
       </Card>

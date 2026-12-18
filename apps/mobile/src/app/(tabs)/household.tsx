@@ -8,10 +8,11 @@ import { AppearanceCard } from '@/components/appearance-card';
 import { AvatarView, personKind } from '@/components/avatar';
 import { CalendarCard } from '@/components/calendar-card';
 import { dietarySummary } from '@/components/dietary';
+import { InviteCard } from '@/components/invite-card';
 import { NotificationsCard } from '@/components/notifications-card';
-import { PasskeysCard } from '@/components/passkeys-card';
+import { SignInMethodsCard } from '@/components/sign-in-methods-card';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
+import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api, type Household } from '@/lib/api';
 import { authClient, signInOptions } from '@/lib/auth';
@@ -19,7 +20,6 @@ import { keys, persister, useMe } from '@/lib/queries';
 import { turnOffPush } from '@/lib/push';
 import { WordsCard } from '@/components/words-card';
 import { AiCard } from '@/components/ai-card';
-import { serverUrl } from '@/lib/server';
 import { forgetSignedIn, RequireSession } from '@/lib/session';
 
 const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', adult: 'Adult', child: 'Child' };
@@ -46,8 +46,8 @@ function HouseholdDetail() {
   return (
     <Screen>
       <ErrorText error={me.error} />
-      {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <CreateHousehold />}
-      {household && household.role === 'owner' ? <Invite household={household} /> : null}
+      {household && me.data ? <Members household={household} selfId={me.data.user.id} /> : <NoHousehold />}
+      {household && household.role === 'owner' ? <InviteCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} /> : null}
       {household ? <WordsCard canChange={household.role === 'owner'} /> : null}
       {/* Below here is about you and this device, not the household. */}
@@ -57,38 +57,22 @@ function HouseholdDetail() {
       {/* Whoever runs the server can set up Google; only the owner needs to hear that it isn't. */}
       {me.data ? <CalendarCard showUnavailable={!household || household.role === 'owner'} /> : null}
       {me.data ? <NotificationsCard /> : null}
-      {me.data ? <PasskeysCard /> : null}
+      {me.data ? <SignInMethodsCard returnTo="/household" /> : null}
       <AppearanceCard />
       {me.data ? <Account name={me.data.user.name} email={me.data.user.email} /> : null}
     </Screen>
   );
 }
 
-function CreateHousehold() {
-  const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function create() {
-    setBusy(true);
-    setError(null);
-    const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Math.random().toString(36).slice(2, 8)}`;
-    const result = await authClient.organization.create({ name: name.trim(), slug });
-    setBusy(false);
-    if (result.error) return setError(result.error.message ?? 'Could not create the household');
-    await qc.invalidateQueries({ queryKey: keys.me });
-  }
-
+/** No household yet: the welcome flow makes one or joins one. */
+function NoHousehold() {
   return (
     <Card>
-      <ThemedText type="smallBold">Create your household</ThemedText>
+      <ThemedText type="smallBold">You're not in a household yet</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        A household is who you share lists with, usually the people you live with. You can invite them next.
+        Start one for the people you live with, or join one with the invite you were sent.
       </ThemedText>
-      <TextField placeholder="e.g. The Field family" value={name} onChangeText={setName} onSubmitEditing={create} />
-      <ErrorText error={error} />
-      <Button title="Create household" onPress={create} busy={busy} disabled={!name.trim()} />
+      <Button title="Start or join a household" onPress={() => router.push({ pathname: '/welcome', params: { step: 'household' } })} />
     </Card>
   );
 }
@@ -242,122 +226,6 @@ function MemberAvatar({
   );
 }
 
-type MemberKind = 'adult' | 'child' | 'pet';
-
-const KIND_HINT: Record<MemberKind, string> = {
-  adult: 'Adults can manage shared lists and chores. Only you, the owner, invite people, remove them and change household settings.',
-  child: 'Children can see shared lists and add to them, but not delete them.',
-  pet: "Pets don't get an account or an invite. They're just part of the family.",
-};
-
-function Invite({ household }: { household: Household }) {
-  const qc = useQueryClient();
-  const [kind, setKind] = useState<MemberKind>('adult');
-  const [email, setEmail] = useState('');
-  const [petName, setPetName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [link, setLink] = useState<string | null>(null);
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [addedPet, setAddedPet] = useState<string | null>(null);
-  const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
-  const emails = options.data?.email ?? false;
-  const isPet = kind === 'pet';
-
-  function pick(next: MemberKind) {
-    setKind(next);
-    setError(null);
-    setAddedPet(null);
-  }
-
-  async function invite() {
-    if (kind === 'pet') return;
-    setBusy(true);
-    setError(null);
-    const result = await authClient.organization.inviteMember({
-      email: email.trim(),
-      role: kind,
-      organizationId: household.id,
-    });
-    setBusy(false);
-    if (result.error || !result.data) return setError(result.error?.message ?? 'Could not create the invite');
-    setLink(`${serverUrl()}/invite/${result.data.id}`);
-    setSentTo(emails ? email.trim() : null);
-    setEmail('');
-  }
-
-  async function addPet() {
-    const name = petName.trim();
-    if (!name) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.addPet(household.id, name);
-      await qc.invalidateQueries({ queryKey: keys.me });
-      setAddedPet(name);
-      setPetName('');
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <ThemedText type="smallBold">{isPet ? 'Add a pet' : 'Invite someone'}</ThemedText>
-      <View style={styles.chips}>
-        <Chip label="Adult" selected={kind === 'adult'} onPress={() => pick('adult')} />
-        <Chip label="Child" selected={kind === 'child'} onPress={() => pick('child')} />
-        <Chip label="Pet" selected={isPet} onPress={() => pick('pet')} />
-      </View>
-      <ThemedText type="small" themeColor="textSecondary">
-        {KIND_HINT[kind]}
-      </ThemedText>
-      {isPet ? (
-        <>
-          <TextField placeholder="Their name" value={petName} onChangeText={setPetName} onSubmitEditing={addPet} />
-          <ErrorText error={error} />
-          <Button title="Add pet" onPress={addPet} busy={busy} disabled={!petName.trim()} />
-          {addedPet ? <ThemedText type="small">{addedPet} is now part of the household.</ThemedText> : null}
-        </>
-      ) : (
-        <>
-          <ThemedText type="small" themeColor="textSecondary">
-            {emails
-              ? "We'll email them a link. They sign in with that address to join. Invites last 7 days."
-              : 'They sign in with this email address and open the link. Invites last 7 days.'}
-          </ThemedText>
-          <TextField
-            placeholder="Their email"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-          <ErrorText error={error} />
-          <Button
-            title={emails ? 'Send invite' : 'Create invite link'}
-            onPress={invite}
-            busy={busy}
-            disabled={!email.includes('@')}
-          />
-          {link ? (
-            <View style={styles.link}>
-              <ThemedText type="small">
-                {sentTo ? `Invite emailed to ${sentTo}. If it doesn't arrive, send them this link:` : 'Send them this link:'}
-              </ThemedText>
-              <ThemedText type="code" selectable>
-                {link}
-              </ThemedText>
-            </View>
-          ) : null}
-        </>
-      )}
-    </Card>
-  );
-}
-
 function Account({ name, email }: { name: string; email: string }) {
   const qc = useQueryClient();
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
@@ -398,8 +266,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   member: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   avatar: { marginRight: Spacing.two },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  link: { gap: Spacing.one },
   linkText: { textDecorationLine: 'underline' },
   remove: { marginRight: Spacing.three, textDecorationLine: 'underline' },
   confirm: { gap: Spacing.two, paddingVertical: Spacing.two },

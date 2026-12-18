@@ -1,30 +1,76 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, ErrorText, Screen, TextField } from '@/components/ui';
+import { Button, Card, Chip, ErrorText, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api } from '@/lib/api';
 import { authClient, passkeysSupported, signInOptions } from '@/lib/auth';
+import { inviteIdInPath, passwordStrength, ROLE_NAME } from '@/lib/onboarding';
 import { serverUrl } from '@/lib/server';
 
 export default function SignInScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<'sign-in' | 'sign-up' | 'forgot'>('sign-in');
+  // What the person picked; until they pick, the screen picks for them (below).
+  const [picked, setMode] = useState<'sign-in' | 'sign-up' | 'forgot' | null>(null);
   const [resetSent, setResetSent] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [signedUp, setSignedUp] = useState(false);
   const session = authClient.useSession();
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
   const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  // Arriving from an invite link: say whose household it is, before there's an account.
+  const inviteId = inviteIdInPath(target);
+  const invite = useQuery({
+    queryKey: ['invitation-preview', inviteId],
+    queryFn: () => api.invitationPreview(inviteId!),
+    enabled: inviteId !== null,
+    retry: false,
+  });
+  const firstAccount = options.data?.firstAccount ?? false;
+  const inviteOnly = options.data?.signUps !== 'open';
 
-  // Once signed in, go back to where the person was headed. Only in-app paths, never a full address.
-  if (session.data) return <Redirect href={target as never} />;
+  // A new server, or a fresh invite, most likely means a new account.
+  const mode = picked ?? (firstAccount || invite.data?.status === 'pending' ? 'sign-up' : 'sign-in');
+
+  const theme = useTheme();
+  // The quicker ways in sit on the card as outlined buttons, so they read as buttons and not as text.
+  const outlined = { borderWidth: 1, borderColor: theme.border };
+  const others = options.data;
+  const passkeyOffered = Boolean(others?.passkey) && passkeysSupported();
+
+  // Where a passkey is saved for this site, the browser offers it right in the email field's suggestions (conditional
+  // UI), so signing in is one tap. Waits quietly in the background until picked; the button below does the same.
+  useEffect(() => {
+    if (mode !== 'sign-in' || !passkeyOffered) return;
+    const pkc = globalThis.PublicKeyCredential as unknown as { isConditionalMediationAvailable?: () => Promise<boolean> };
+    if (!pkc.isConditionalMediationAvailable) return;
+    let live = true;
+    pkc
+      .isConditionalMediationAvailable()
+      .then(async (ok) => {
+        if (!ok || !live) return;
+        const result = await authClient.signIn.passkey({ autoFill: true });
+        if (live && result && !result.error) queryClient.clear();
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [mode, passkeyOffered, queryClient]);
+
+  // Once signed in, go back to where the person was headed. Only in-app paths, never a full address. Someone who just
+  // made an account goes to the welcome flow, unless they came to accept an invite.
+  if (session.data) return <Redirect href={(signedUp && target === '/' ? '/welcome' : target) as never} />;
 
   async function withPasskey() {
     setBusy(true);
@@ -40,13 +86,18 @@ export default function SignInScreen() {
 
   async function withProvider(provider: 'google' | 'apple') {
     setError(null);
-    // Goes to Google or Apple and comes back signed in.
-    const result = await authClient.signIn.social({ provider, callbackURL: target });
+    // Goes to Google or Apple and comes back signed in. A brand-new account goes on to the welcome flow, unless it
+    // came to accept an invite.
+    const result = await authClient.signIn.social({
+      provider,
+      callbackURL: target,
+      newUserCallbackURL: target === '/' ? '/welcome' : target,
+    });
     if (result?.error) setError(result.error.message ?? 'Something went wrong');
   }
 
-  const others = options.data;
-  const showPasskey = mode === 'sign-in' && others?.passkey && passkeysSupported();
+  const showPasskey = mode === 'sign-in' && passkeyOffered;
+  const quickWays = showPasskey || others?.apple || others?.google;
 
   async function sendReset() {
     setBusy(true);
@@ -112,6 +163,7 @@ export default function SignInScreen() {
       setError(result.error.message ?? 'Something went wrong');
       return;
     }
+    if (mode === 'sign-up') setSignedUp(true);
     // The session hook above picks up the new session and redirects.
     queryClient.clear();
   }
@@ -119,11 +171,56 @@ export default function SignInScreen() {
   return (
     <Screen>
       <View style={styles.hero}>
-        <ThemedText type="subtitle">Homefarer</ThemedText>
-        <ThemedText themeColor="textSecondary">Shopping lists, recipes and meal plans for your household.</ThemedText>
+        <ThemedText type="subtitle">{firstAccount ? 'Set up your Homefarer' : 'Homefarer'}</ThemedText>
+        <ThemedText themeColor="textSecondary">
+          {firstAccount
+            ? "Nobody has an account here yet. Yours is the first: you'll start your household and invite everyone else."
+            : 'Meals, shopping, chores and chats for your household.'}
+        </ThemedText>
       </View>
+      {invite.data ? (
+        <Card>
+          <ThemedText type="smallBold">
+            {invite.data.status === 'pending' ? `Join ${invite.data.householdName}` : `Your invite to ${invite.data.householdName}`}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {invite.data.status === 'pending'
+              ? `${invite.data.inviterName} invited you, as ${ROLE_NAME[invite.data.role]}. ${
+                  mode === 'sign-up' ? 'Create your account' : 'Sign in'
+                } with the address the invite went to (${invite.data.emailHint}), then join.`
+              : invite.data.status === 'expired'
+                ? `This invite ran out. Ask ${invite.data.inviterName} to send a new one.`
+                : `This invite has already been used or taken back. If it was yours, sign in. Otherwise ask ${invite.data.inviterName} for a new one.`}
+          </ThemedText>
+        </Card>
+      ) : invite.error ? (
+        <Card>
+          <ErrorText error={invite.error} />
+        </Card>
+      ) : null}
       <Card>
         <ThemedText type="smallBold">{mode === 'sign-in' ? 'Sign in' : 'Create your account'}</ThemedText>
+        {quickWays ? (
+          <>
+            {showPasskey ? <Button kind="secondary" title="Sign in with a passkey" onPress={withPasskey} busy={busy} style={outlined} /> : null}
+            {others?.apple ? <Button kind="secondary" title="Continue with Apple" onPress={() => withProvider('apple')} style={outlined} /> : null}
+            {others?.google ? <Button kind="secondary" title="Continue with Google" onPress={() => withProvider('google')} style={outlined} /> : null}
+            {mode === 'sign-up' && (others?.apple || others?.google) ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {inviteOnly && !firstAccount
+                  ? 'Google and Apple use the email address on that account, so pick the one your invite went to.'
+                  : 'Google and Apple use the email address on that account. No password needed.'}
+              </ThemedText>
+            ) : null}
+            <View style={styles.divider} accessibilityRole="text">
+              <View style={[styles.line, { backgroundColor: theme.border }]} />
+              <ThemedText type="small" themeColor="textSecondary">
+                or with your email
+              </ThemedText>
+              <View style={[styles.line, { backgroundColor: theme.border }]} />
+            </View>
+          </>
+        ) : null}
         {mode === 'sign-up' && (
           <TextField label="Name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
         )}
@@ -132,7 +229,8 @@ export default function SignInScreen() {
           value={email}
           onChangeText={setEmail}
           autoCapitalize="none"
-          autoComplete="email"
+          // On the web, "webauthn" lets the browser offer saved passkeys in this field's suggestions.
+          autoComplete={(Platform.OS === 'web' && mode === 'sign-in' && passkeyOffered ? 'username webauthn' : 'email') as 'email'}
           keyboardType="email-address"
           textContentType="emailAddress"
         />
@@ -140,11 +238,22 @@ export default function SignInScreen() {
           label="Password"
           value={password}
           onChangeText={setPassword}
-          secureTextEntry
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
           autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
           textContentType={mode === 'sign-in' ? 'password' : 'newPassword'}
           onSubmitEditing={submit}
         />
+        <View style={styles.passwordRow}>
+          {mode === 'sign-up' && password ? (
+            <ThemedText type="small" themeColor={passwordStrength(password).ok ? 'textSecondary' : 'danger'} style={styles.flex}>
+              {passwordStrength(password).label}
+            </ThemedText>
+          ) : (
+            <View style={styles.flex} />
+          )}
+          <Chip label="Show password" role="checkbox" selected={showPassword} onPress={() => setShowPassword(!showPassword)} />
+        </View>
         <ErrorText error={error} />
         <Button
           title={mode === 'sign-in' ? 'Sign in' : 'Create account'}
@@ -172,22 +281,21 @@ export default function SignInScreen() {
         ) : null}
         {mode === 'sign-up' && (
           <ThemedText type="small" themeColor="textSecondary">
+            {inviteOnly && !firstAccount && !invite.data
+              ? 'This Homefarer is invite-only: use the email address your invite was sent to. '
+              : ''}
             Passwords need at least 8 characters. Once you&apos;re in, you can add a passkey and skip the password next time.
           </ThemedText>
         )}
       </Card>
-      {showPasskey || others?.apple || others?.google ? (
-        <Card>
-          <ThemedText type="smallBold">Or</ThemedText>
-          {showPasskey ? <Button kind="secondary" title="Sign in with a passkey" onPress={withPasskey} busy={busy} /> : null}
-          {others?.apple ? <Button kind="secondary" title="Continue with Apple" onPress={() => withProvider('apple')} /> : null}
-          {others?.google ? <Button kind="secondary" title="Continue with Google" onPress={() => withProvider('google')} /> : null}
-        </Card>
-      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   hero: { gap: Spacing.two, paddingVertical: Spacing.four },
+  passwordRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  flex: { flex: 1 },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginVertical: Spacing.one },
+  line: { flex: 1, height: StyleSheet.hairlineWidth },
 });
