@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { setAi } from "../src/ai/current";
+import { cookbookPdf } from "../src/recipes/cookbook-book";
 import { fakeAi, household, signUp, type TestUser } from "./helpers";
 
 /** The parts of a PDF this test reads: its pages and its bookmarks, which PDFKit writes as plain text. */
@@ -93,6 +94,25 @@ describe("the cookbook PDF", () => {
       const { res } = await book(robin, { cover, ids: [ids.pasta] });
       expect(res.status).toBe(200);
     }
+  });
+});
+
+describe("calories in the cookbook", () => {
+  it("estimates each recipe, and copes with units and foods it doesn't know", async () => {
+    const r = (title: string, ingredients: { quantity: number | null; unit: string | null; name: string }[]) => ({
+      title, description: null, servings: 2, prepMinutes: null, cookMinutes: null, tags: [], sourceUrl: null, prepSteps: [], steps: ["Cook."],
+      ingredients: ingredients.map((i) => ({ ...i, note: null, group: null })),
+    });
+    const pdf = await cookbookPdf({
+      title: "Test", cover: "stove", palette: "field", chaptered: false, seed: "x",
+      family: { householdName: null, cast: [] },
+      chapters: [{ title: "Recipes", recipes: [
+        r("Porridge", [{ quantity: 80, unit: "g", name: "oats" }, { quantity: 250, unit: "ml", name: "milk" }]),
+        r("Mystery", [{ quantity: 2, unit: "handful", name: "moon dust" }]),
+        r("Nothing", []),
+      ] }],
+    });
+    expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-");
   });
 });
 

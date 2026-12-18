@@ -160,8 +160,8 @@ function Cookbook() {
         </View>
         <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
           {inBook.length} {inBook.length === 1 ? 'recipe' : 'recipes'}
-          {mode === 'none' ? '' : ` in ${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}`}, each on its own page, with
-          contents, a page for everyone in the household, and a back cover.
+          {mode === 'none' ? '' : ` in ${chapters.length} ${chapters.length === 1 ? 'chapter' : 'chapters'}`}, each on its own page with an
+          estimate of what's in a serving, plus contents with calories, a page for everyone in the household, and a back cover.
         </ThemedText>
       </View>
 

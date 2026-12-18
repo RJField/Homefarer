@@ -57,10 +57,12 @@ export function withPreview(html: string, p: Preview): string {
     `<meta property="og:image:alt" content="${SITE}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ].join("\n    ");
+  // Replacements are functions so a "$" in a title ("$5 dinners") is kept as
+  // it is, not read as a replacement pattern such as $' or $&.
   const titled = /<title>[\s\S]*?<\/title>/i.test(html)
-    ? html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${t}</title>`)
-    : html.replace(/<\/head>/i, `<title>${t}</title></head>`);
-  return titled.replace(/<\/head>/i, `    ${tags}\n  </head>`);
+    ? html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${t}</title>`)
+    : html.replace(/<\/head>/i, () => `<title>${t}</title></head>`);
+  return titled.replace(/<\/head>/i, () => `    ${tags}\n  </head>`);
 }
 
 export const sharePage = new Hono().get("/:token", async (c) => {
