@@ -15,7 +15,7 @@ const KEEP = [SHELL, CODE];
 // Pages are tried on the network first, but a shop's weak signal shouldn't keep the app from opening.
 const NETWORK_WAIT_MS = 4000;
 
-const ICONS = ['/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/favicon.ico'];
+const ICONS = ['/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/badge-96.png', '/favicon.ico'];
 
 /** Paths the worker leaves alone: the API, and shared links, which are rendered per link by the server. */
 function passThrough(url) {
@@ -169,7 +169,7 @@ self.addEventListener('push', (event) => {
       body: data.body || '',
       tag: data.tag,
       icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      badge: '/badge-96.png',
       data: { url: typeof data.url === 'string' ? data.url : '/' },
     }),
   );
