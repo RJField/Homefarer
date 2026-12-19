@@ -23,6 +23,7 @@ export function AvatarView({
   size = 40,
   label,
   style,
+  viewBox = AVATAR_VIEWBOX,
   ...pose
 }: AvatarPoseOptions & {
   avatar: Avatar | null | undefined;
@@ -34,6 +35,8 @@ export function AvatarView({
   /** Read out by screen readers. Leave out when a name is shown next to it. */
   label?: string;
   style?: StyleProp<ViewStyle>;
+  /** Part of the 120 × 120 drawing to show, to crop in on a head or a top. The whole drawing when left out. */
+  viewBox?: string;
 }) {
   const shown = avatar ?? defaultAvatar(fallbackKind, seed);
   const shapes = useMemo(
@@ -49,7 +52,7 @@ export function AvatarView({
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
       importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}>
-      <Svg width={size} height={size} viewBox={AVATAR_VIEWBOX}>
+      <Svg width={size} height={size} viewBox={viewBox}>
         {shapes.map((node, i) => (
           <Shape key={i} node={node} />
         ))}
