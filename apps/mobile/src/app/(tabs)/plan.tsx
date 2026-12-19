@@ -220,9 +220,16 @@ function DayCard({ day, meals, now, household, myId }: { day: string; meals: Mea
   const qc = useQueryClient();
   const online = useIsOnline();
   const past = day < now;
+  // The meal leaves the card as soon as the server has removed it; the plan and the grocery list refresh behind it.
+  // Waiting on that refresh here kept the meal dimmed with "…" on iPhone, for as long as a refetch hung.
   const remove = useMutation({
     mutationFn: (id: string) => api.removeMeal(id),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]),
+    onSuccess: (_, id) => {
+      // Only the plan's day ranges: food for thought sits under the same key, and isn't a list of meals.
+      qc.setQueriesData<unknown>({ queryKey: keys.plan }, (old: unknown) => (Array.isArray(old) ? (old as Meal[]).filter((m) => m.id !== id) : old));
+      void qc.invalidateQueries({ queryKey: keys.plan });
+      void qc.invalidateQueries({ queryKey: keys.lists });
+    },
   });
   const removing = (id: string) => remove.isPending && remove.variables === id;
   return (
