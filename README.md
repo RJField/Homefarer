@@ -157,6 +157,10 @@ Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating ste
 pnpm stencil:coverage    # add a number for more rows, e.g. pnpm stencil:coverage 50
 ```
 
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose a change. Before your first pull request is merged, you sign the [Contributor License Agreement](CLA.md) once, by replying to the pull request.
+
 ## Roadmap
 
 Ideas and planned work, such as choosing how chores are assigned (turns, fair share), chore reminders and history, picking an AI model per kind of task, and controlling the home through Home Assistant, are in [docs/ROADMAP.md](docs/ROADMAP.md).
