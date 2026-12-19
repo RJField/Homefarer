@@ -35,6 +35,11 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   and Docker starts it again. Postgres also ends any query or idle transaction
   of the server's that runs over a minute, `/api/health` answers 503 within 5
   seconds instead of hanging, and requests over 20 seconds are logged.
+- Opening the plan or calendar with Google Calendar on no longer ties up a
+  database connection while Google answers. Several devices opening the plan
+  at once could use up all of them for up to a minute, and `/api/health`
+  answered `{"ok":false}` meanwhile. Google's changes are now taken in just
+  after the plan shows, and the app updates when they arrive.
 - CI installs every change the way the README says (`deploy/test/install-test.sh`):
   setup, sign-in, backup, restore, and an upgrade from the last published
   image. An image is only published after that passes.
@@ -93,6 +98,14 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Recipes
 
+- Add a recipe from photos of a printed page (cookbook, magazine,
+  printout): scan up to 10 pages in a row with the phone's document scanner,
+  or choose photos already taken, then crop, turn or reorder them. The
+  household's AI reads them into the usual format with grocery amounts,
+  leaves out pages of ads or comments, and flags anything it couldn't read
+  clearly on the check screen, next to the photos. The photos aren't kept:
+  the server reads them in memory, and the phone deletes them once the
+  recipe is saved. Needs AI, and a model that can read pictures.
 - Imported recipes now keep the language they were written in. Before, the AI
   quietly translated them into English. The household owner can choose a
   language to translate imports into instead, under Household, AI,

@@ -1,5 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { household, signUp, type TestUser } from "./helpers";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { BASE_STAPLES } from "@homefarer/shared";
+import { setAi } from "../src/ai/current";
+import { fakeAi, household, signUp, type TestUser } from "./helpers";
 
 let robin: TestUser, kid: TestUser, outsider: TestUser;
 let homeId: string;
@@ -64,6 +66,14 @@ describe("staples", () => {
     expect(await categories()).toHaveLength(2);
   });
 
+  it("match only their own names: Pepper isn't Black pepper", async () => {
+    const list = await freshList();
+    await addStaples(["Pepper"]);
+    const steak = await makeRecipe("Steak", ["steak", "black pepper", "pepper", "extra virgin olive oil"]);
+    await robin.request("/api/meal-plan", { method: "POST", body: { day: "2027-03-03", recipeId: steak.id, servings: 2 } });
+    expect((await items(list.id)).map((i) => i.text).sort()).toEqual(["black pepper", "extra virgin olive oil", "steak"]);
+  });
+
   it("stay off the grocery list when a meal is planned, unless picked to buy", async () => {
     const list = await freshList();
     const pasta = await makeRecipe("Pasta", ["spaghetti", "olive oil", "garlic cloves", "tomatoes"]);
@@ -118,5 +128,128 @@ describe("the weekly check-in", () => {
   it("only lets the household answer", async () => {
     const c = await json<Checkin>(robin.request(`/api/checkins/current?week=${week}`));
     expect((await outsider.request(`/api/checkins/${c.id}/staples`, { method: "POST", body: { low: [] } })).status).toBe(404);
+  });
+});
+
+interface ToConfirm {
+  canAnswer: boolean;
+  known: string[];
+  rows: { key: string; name: string; answer: "staple" | "not_staple" | null }[];
+  more: number;
+  suggestedWith: "ai" | "none";
+}
+
+describe("the staples sheet", () => {
+  let cook: TestUser, child: TestUser, home: string;
+  beforeAll(async () => {
+    [cook, child] = await Promise.all([signUp("cook"), signUp("child")]);
+    home = await household([[cook, "owner"], [child, "child"]]);
+  });
+  afterEach(() => setAi(null));
+
+  const recipeFor = (ingredients: string[]) =>
+    json<{ id: string }>(
+      cook.request("/api/recipes", {
+        method: "POST",
+        body: { title: "Pasta", servings: 2, steps: ["Cook."], householdId: home, visibility: "household", ingredients: ingredients.map((name) => ({ name, quantity: 1, unit: null })) },
+      }),
+    );
+  const toConfirm = (user: TestUser, recipeId?: string) =>
+    json<ToConfirm>(user.request(`/api/ingredients/to-confirm${recipeId ? `?recipeId=${recipeId}` : ""}`));
+  const answer = (body: { staple?: string[]; notStaple?: string[] }, user = cook) => user.request("/api/ingredients/answers", { method: "POST", body });
+
+  it("without AI, lists every new ingredient on Ignore, and stops asking once answered", async () => {
+    await cook.request("/api/ingredients", { method: "POST", body: { names: ["Garlic"] } });
+    const pasta = await recipeFor(["spaghetti", "garlic cloves", "black pepper", "parsley", "Black peppers"]);
+    const sheet = await toConfirm(cook, pasta.id);
+    expect(sheet).toEqual({
+      canAnswer: true,
+      known: ["Garlic"],
+      rows: [
+        { key: "spaghetti", name: "Spaghetti", answer: "not_staple" },
+        { key: "black pepper", name: "Black pepper", answer: "not_staple" },
+        { key: "parsley", name: "Parsley", answer: "not_staple" },
+      ],
+      more: 0,
+      suggestedWith: "none",
+    });
+
+    expect((await answer({ staple: ["Black pepper"], notStaple: ["Spaghetti", "Parsley", "Black pepper"] }, child)).status).toBe(403);
+    expect((await answer({})).status).toBe(400);
+    const saved = await json<{ key: string; category: string }[]>(answer({ staple: ["Black pepper"], notStaple: ["Spaghetti", "Parsley"] }));
+    expect(saved.map((e) => [e.key, e.category])).toEqual([
+      ["black pepper", "staple"],
+      ["garlic", "staple"],
+      ["parsley", "not_staple"],
+      ["spaghetti", "not_staple"],
+    ]);
+    const after = await toConfirm(cook, pasta.id);
+    expect(after.rows).toEqual([]);
+    expect(after.known).toEqual(["Garlic", "Black pepper"]);
+  });
+
+  it("with AI, starts on the AI's picks and leaves the ones it isn't sure of blank", async () => {
+    const seen: string[] = [];
+    setAi(fakeAi(async (text) => (seen.push(text), { staple: ["Cumin", "Made up"], notStaple: ["Lamb", "Cumin"] })));
+    const stew = await recipeFor(["lamb", "cumin", "black pepper", "quince"]);
+    const sheet = await toConfirm(cook, stew.id);
+    // Only the unanswered names go to the AI.
+    expect(seen).toEqual(["Lamb\nCumin\nQuince"]);
+    expect(sheet.suggestedWith).toBe("ai");
+    expect(sheet.rows).toEqual([
+      { key: "lamb", name: "Lamb", answer: "not_staple" },
+      { key: "cumin", name: "Cumin", answer: null },
+      { key: "quince", name: "Quince", answer: null },
+    ]);
+  });
+
+  it("falls back to Ignore for everything when the AI fails", async () => {
+    setAi(fakeAi(async () => { throw new Error("down"); }));
+    const stew = await recipeFor(["rabbit"]);
+    const sheet = await toConfirm(cook, stew.id);
+    expect(sheet.suggestedWith).toBe("none");
+    expect(sheet.rows).toEqual([{ key: "rabbit", name: "Rabbit", answer: "not_staple" }]);
+  });
+
+  it("asks nobody but the owner, and only about recipes they can see", async () => {
+    const pasta = await recipeFor(["tagliatelle"]);
+    const sheet = await toConfirm(child, pasta.id);
+    expect(sheet.canAnswer).toBe(false);
+    expect(sheet.rows).toEqual([]);
+    expect((await outsider.request(`/api/ingredients/to-confirm?recipeId=${pasta.id}`)).status).toBe(404);
+    expect((await cook.request("/api/ingredients/to-confirm?recipeId=nope")).status).toBe(404);
+  });
+
+  it("reviews every recipe at once when no recipe is named", async () => {
+    const sheet = await toConfirm(cook);
+    expect(sheet.known).toEqual([]);
+    expect(sheet.rows.map((r) => r.name)).toEqual(["Lamb", "Cumin", "Quince", "Rabbit", "Tagliatelle"]);
+  });
+});
+
+describe("base staples", () => {
+  it("are given to a new household, and follow its recipe language", async () => {
+    const founder = await signUp("founder");
+    const res = await founder.request("/api/auth/organization/create", { method: "POST", body: { name: "Founders", slug: `founders-${founder.id}` } });
+    expect(res.status).toBe(200);
+    const homeId = ((await res.json()) as { id: string }).id;
+    const names = async () => (await categories(founder)).filter((c) => c.category === "staple").map((c) => c.name).sort();
+    expect(await names()).toEqual([...BASE_STAPLES.en].sort());
+
+    // Remove one and add one of their own: those stay as they are.
+    await founder.request("/api/ingredients/garlic", { method: "DELETE" });
+    await addStaples(["Cumin"], founder);
+    const set = await founder.request(`/api/household/${homeId}/settings`, { method: "PUT", body: { recipeLanguage: "de" } });
+    expect(set.status).toBe(200);
+    const german = await names();
+    expect(german).toContain("Salz");
+    expect(german).toContain("Cumin");
+    expect(german).not.toContain("Knoblauch");
+    expect(german).not.toContain("Salt");
+    expect(german).toHaveLength(BASE_STAPLES.en.length);
+  });
+
+  it("aren't given to households made any other way", async () => {
+    expect((await categories(outsider)).filter((c) => c.category === "staple")).toEqual([]);
   });
 });

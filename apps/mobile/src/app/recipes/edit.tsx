@@ -4,12 +4,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { PhotoCheck } from '@/components/photo-check';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { takeDraft, type ImportedDraft } from '@/lib/draft';
 import { keys, useMe, useRecipe } from '@/lib/queries';
+import { discardPhotos } from '@/lib/recipe-photos';
 import { ingredientsToText, linesToList, textToIngredients } from '@/lib/recipe-text';
 import { RequireSession } from '@/lib/session';
 
@@ -53,6 +55,9 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
+  // Photos of a recipe are never kept: saving (or leaving) deletes them from the device.
+  useEffect(() => (start.photos ? discardPhotos : undefined), [start.photos]);
+
   async function save() {
     setBusy(true);
     setError(null);
@@ -80,7 +85,8 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
             visibility: share && household ? 'household' : 'private',
           });
       await qc.invalidateQueries({ queryKey: keys.recipes });
-      router.dismissTo({ pathname: '/recipes/[id]', params: { id: saved.id } });
+      // The recipe page then asks about any ingredients the household hasn't said are staples or not.
+      router.dismissTo({ pathname: '/recipes/[id]', params: { id: saved.id, staples: '1' } });
     } catch (e) {
       setError(e);
     } finally {
@@ -92,10 +98,15 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
     <Screen>
       {start.importedWith ? (
         <ThemedText type="small" themeColor="textSecondary">
-          {start.sourceUrl ? `Imported from ${new URL(start.sourceUrl).hostname}` : 'Imported from your PDF'}
-          {start.importedWith === 'ai' ? ', with the prep moved up front by AI' : ''}. Check it over, then save.
+          {start.sourceUrl
+            ? `Imported from ${new URL(start.sourceUrl).hostname}`
+            : start.photos
+              ? `Read from your ${start.photos.pages === 1 ? 'photo' : `${start.photos.pages} photos`} by AI`
+              : 'Imported from your PDF'}
+          {start.importedWith === 'ai' ? ', with the prep moved up front' : ''}. Check it over, then save.
         </ThemedText>
       ) : null}
+      {start.photos ? <PhotoCheck draft={start} photos={start.photos} /> : null}
       {start.notice ? <ErrorText error={new Error(start.notice)} /> : null}
       <Card>
         <TextField label="Title" value={title} onChangeText={setTitle} />

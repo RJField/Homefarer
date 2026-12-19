@@ -679,12 +679,13 @@ export const choreComment = pgTable(
   (t) => [index("chore_comment_chore_day_idx").on(t.choreId, t.day, t.createdAt)],
 );
 
-export const ingredientCategory = pgEnum("ingredient_category", ["staple"]);
+export const ingredientCategory = pgEnum("ingredient_category", ["staple", "not_staple"]);
 
 /**
- * What a household says about an ingredient once, for every recipe: for now,
- * that it's a staple the household always keeps. Matched by key
- * (categoryKey in @homefarer/shared), so "garlic cloves" and "Garlic" are one.
+ * What a household says about an ingredient once, for every recipe: that
+ * it's a staple the household always keeps, or that it isn't (so the app
+ * stops asking). Matched by key (categoryKey in @homefarer/shared), so
+ * "garlic cloves" and "Garlic" are one; every other name is its own item.
  * Everyone in the household sees and changes them.
  */
 export const householdIngredient = pgTable(

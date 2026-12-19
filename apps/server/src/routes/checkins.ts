@@ -1,4 +1,4 @@
-import { checkStaplesSchema, cycleEnd, cycleStart, matchesStaple, weekStaples, type WeekStaple, withoutCycleSpan } from "@homefarer/shared";
+import { categoryKey, checkStaplesSchema, cycleEnd, cycleStart, weekStaples, type WeekStaple, withoutCycleSpan } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -101,7 +101,7 @@ async function view(db: Db, viewer: Viewer, c: Checkin) {
     })),
     /** Staples this week's meals use, which the household confirms are stocked. */
     staples: {
-      items: (await stapleCheck(db, viewer, c)).map((st) => ({ ...st, onList: open.some((text) => matchesStaple(st.key, text)) })),
+      items: (await stapleCheck(db, viewer, c)).map((st) => ({ ...st, onList: open.some((text) => categoryKey(text) === st.key) })),
       checkedBy: c.staplesCheckedBy ? (names.get(c.staplesCheckedBy) ?? "Former member") : null,
       checkedAt: c.staplesCheckedAt,
     },
@@ -306,7 +306,7 @@ export const checkins = new Hono<AppEnv>()
     const low = [...new Set(input.data.low)].flatMap((key) => staples.filter((st) => st.key === key && st.category === "staple"));
     const onList = (await db.select({ text: listItem.text }).from(listItem).where(and(eq(listItem.listId, list.id), eq(listItem.checked, false))))
       .map((i) => i.text);
-    const adding = low.filter((st) => !onList.some((text) => matchesStaple(st.key, text)));
+    const adding = low.filter((st) => !onList.some((text) => categoryKey(text) === st.key));
     const people = await members(db, row.householdId);
     const names = (items: { name: string }[]) => listNames(items.map((i) => i.name.toLowerCase()));
 

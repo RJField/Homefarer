@@ -47,6 +47,7 @@ import type {
   PersonTimeline,
   WaitingInvitations,
   IngredientCategoryEntry,
+  StaplesToConfirm,
   ListItem,
   Me,
   Meal,
@@ -100,6 +101,7 @@ export type {
   HouseholdMember,
   HouseholdPet,
   IngredientCategoryEntry,
+  StaplesToConfirm,
   ItemSource,
   ListItem,
   Me,
@@ -133,6 +135,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** What went wrong, for the few answers the app treats differently, such as "ai_off". */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -267,6 +271,16 @@ export const api = {
   addStaples: (names: string[]) =>
     request<IngredientCategoryEntry[]>('/api/ingredients', { method: 'POST', body: { names, category: 'staple' } }),
   removeIngredientCategory: (key: string) => request<void>(`/api/ingredients/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+  /** Ingredients the household hasn't said are staples or not: one recipe's, or every recipe's without an id. */
+  staplesToConfirm: (recipeId?: string) =>
+    request<StaplesToConfirm>(`/api/ingredients/to-confirm${recipeId ? `?recipeId=${encodeURIComponent(recipeId)}` : ''}`),
+  /** How many ingredients across every recipe are still to answer, without asking the AI. */
+  staplesLeftToReview: async () => {
+    const sheet = await request<StaplesToConfirm>('/api/ingredients/to-confirm?ai=0');
+    return sheet.rows.length + sheet.more;
+  },
+  answerStaples: (answers: { staple: string[]; notStaple: string[] }) =>
+    request<IngredientCategoryEntry[]>('/api/ingredients/answers', { method: 'POST', body: answers }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
   archivedLists: () => request<ShoppingListSummary[]>('/api/lists/archived'),
   setListArchived: (id: string, archived: boolean) =>
@@ -304,6 +318,31 @@ export const api = {
     });
     const body = (await res.json().catch(() => ({}))) as ImportedDraft & { error?: unknown };
     if (!res.ok) throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Upload failed (${res.status})`);
+    return body;
+  },
+  /** Reads a recipe from photos of its pages, in order. The photos aren't kept on the server. */
+  importRecipePhotos: async (pages: { uri: string }[]): Promise<ImportedDraft> => {
+    const form = new FormData();
+    for (const [n, page] of pages.entries()) {
+      const name = `page-${n + 1}.jpg`;
+      if (Platform.OS === 'web') form.append('page', new File([await (await fetch(page.uri)).blob()], name, { type: 'image/jpeg' }));
+      // React Native's FormData takes a file by its uri.
+      else form.append('page', { uri: page.uri, name, type: 'image/jpeg' } as unknown as Blob);
+    }
+    const res = await fetch(`${serverUrl()}/api/recipes/import/photos`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: form,
+      credentials: Platform.OS === 'web' ? 'include' : 'omit',
+    });
+    const body = (await res.json().catch(() => ({}))) as ImportedDraft & { error?: unknown; code?: unknown };
+    if (!res.ok) {
+      throw new ApiError(
+        res.status,
+        typeof body.error === 'string' ? body.error : `Upload failed (${res.status})`,
+        typeof body.code === 'string' ? body.code : undefined,
+      );
+    }
     return body;
   },
   createRecipe: (body: Partial<RecipeInput> & { title: string }) =>

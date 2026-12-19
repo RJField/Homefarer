@@ -6,6 +6,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { organization } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { appleClientSecret } from "./auth-providers/apple";
+import { seedBaseStaples } from "./base-staples";
 import { db } from "./db";
 import * as schema from "./db/schema";
 import { env } from "./env";
@@ -155,6 +156,10 @@ export const auth = betterAuth({
       organizationHooks: {
         beforeCreateOrganization: async ({ user }) => {
           await oneHousehold(user.id);
+        },
+        // A new household starts with the common staples, so its first recipes ask about less.
+        afterCreateOrganization: async ({ organization, user }) => {
+          await seedBaseStaples(db, organization.id, user.id, null);
         },
         beforeAcceptInvitation: async ({ user }) => {
           await oneHousehold(user.id);

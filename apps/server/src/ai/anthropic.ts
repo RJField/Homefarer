@@ -1,10 +1,17 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 
-import { AiUnavailable, chatDeadline, type Ai } from "./provider";
+import { AiUnavailable, chatDeadline, type Ai, type AiImage } from "./provider";
 
 /** Models that take the server-side refusal fallback. */
 const FALLBACK_MODELS = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
+
+function imageBlock(image: AiImage) {
+  return {
+    type: "image" as const,
+    source: { type: "base64" as const, media_type: image.mediaType, data: Buffer.from(image.data).toString("base64") },
+  };
+}
 
 /** Claude through the Anthropic API. The key comes from AI_API_KEY or ANTHROPIC_API_KEY. */
 export function anthropicAi(options: { model: string; apiKey?: string; baseURL?: string }): Ai {
@@ -13,7 +20,7 @@ export function anthropicAi(options: { model: string; apiKey?: string; baseURL?:
 
   return {
     name: `anthropic:${options.model}`,
-    async structured({ system, text, schema, chat }) {
+    async structured({ system, text, schema, chat, images }) {
       let response;
       try {
         response = await client.beta.messages.parse(
@@ -24,7 +31,7 @@ export function anthropicAi(options: { model: string; apiKey?: string; baseURL?:
             // A chat reply is short and someone is waiting: low effort answers sooner.
             output_config: { effort: chat ? "low" : "medium", format: betaZodOutputFormat(schema) },
             system,
-            messages: [{ role: "user", content: text }],
+            messages: [{ role: "user", content: images?.length ? [...images.map(imageBlock), { type: "text" as const, text }] : text }],
           },
           chat ? { timeout: chatDeadline(), maxRetries: 0 } : undefined,
         );

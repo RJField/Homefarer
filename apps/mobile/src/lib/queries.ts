@@ -61,6 +61,8 @@ export const keys = {
   lists: ['lists'] as const,
   words: ['words'] as const,
   ingredientCategories: ['ingredientCategories'] as const,
+  staplesToConfirm: ['staplesToConfirm'] as const,
+  staplesToConfirmFor: (recipeId: string | null) => ['staplesToConfirm', recipeId ?? 'all'] as const,
   list: (id: string) => ['lists', id] as const,
   archivedLists: ['lists', 'archived'] as const,
   plan: ['plan'] as const,
@@ -129,6 +131,17 @@ export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn:
 /** The household's staples and other ingredient categories. Kept on the device, so recipes know them offline. */
 export const useIngredientCategories = (enabled = true) =>
   useQuery({ queryKey: keys.ingredientCategories, queryFn: api.ingredientCategories, enabled, staleTime: 5 * 60_000 });
+/** The "staples in this recipe" sheet for one recipe, or for every recipe with null. May wait on the AI. */
+export const useStaplesToConfirm = (recipeId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: keys.staplesToConfirmFor(recipeId),
+    queryFn: () => api.staplesToConfirm(recipeId ?? undefined),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+/** How many ingredients across every recipe the household hasn't answered for, for the Review staples card. */
+export const useStaplesLeftToReview = (enabled = true) =>
+  useQuery({ queryKey: [...keys.staplesToConfirm, 'left'], queryFn: api.staplesLeftToReview, enabled, staleTime: 5 * 60_000 });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
 /** Lists put away once they were done, most recently archived first. */
 export const useArchivedLists = () => useQuery({ queryKey: keys.archivedLists, queryFn: api.archivedLists });
