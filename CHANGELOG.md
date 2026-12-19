@@ -85,6 +85,11 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   "Bald". The Pocket pattern is gone (dungarees and hoodies have pockets);
   avatars saved with it show a plain top. Saved avatars otherwise look the
   same.
+- The avatar editor fits on one screen. Your avatar stands in a new dressing
+  room, painted in your theme like the other rooms, with faces at the side
+  to try each mood. Below it, tabs pick what to change, each option is a
+  little picture of you wearing it in a strip you swipe, and the colours for
+  that tab sit underneath. Pets get the same editor.
 
 ### Recipes
 

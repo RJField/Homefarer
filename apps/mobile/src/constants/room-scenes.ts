@@ -320,6 +320,26 @@ export const PLACE_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<Sce
   },
 };
 
+/** The dressing room behind the avatar editor, in every theme: 600 by 200 like the rooms, with the middle left clear for whoever is being dressed. */
+export const DRESSING_SCENES: Record<ThemeName, Record<'light' | 'dark', number>> = {
+  field: {
+    light: require('../../assets/images/scenes/dressing/field-light.webp'),
+    dark: require('../../assets/images/scenes/dressing/field-dark.webp'),
+  },
+  inkClay: {
+    light: require('../../assets/images/scenes/dressing/inkClay-light.webp'),
+    dark: require('../../assets/images/scenes/dressing/inkClay-dark.webp'),
+  },
+  workshop: {
+    light: require('../../assets/images/scenes/dressing/workshop-light.webp'),
+    dark: require('../../assets/images/scenes/dressing/workshop-dark.webp'),
+  },
+  lantern: {
+    light: require('../../assets/images/scenes/dressing/lantern-light.webp'),
+    dark: require('../../assets/images/scenes/dressing/lantern-dark.webp'),
+  },
+};
+
 /** The colours each extra place is painted with, like `ROOM_WALLS`: worked out by `placeWall` in `scripts/scenes/paint.ts`. */
 export const PLACE_WALLS: Record<ThemeName, Record<'light' | 'dark', Record<ScenePlace, { top: string; bottom: string; glow: string }>>> = {
   field: {
