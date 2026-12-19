@@ -90,3 +90,35 @@ export const planCycleSchema = z
     list: z.enum(PLAN_CYCLE_LIST_MODES),
   })
   .transform((c): PlanCycle => ({ ...c, anchor: lastWeekDay(c.anchor, c.startDay) }));
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function dayMonth(day: string): [number, string] {
+  const [, m, d] = day.split("-").map(Number);
+  return [d!, MONTHS[m! - 1]!];
+}
+
+/** The days a cycle covers, for a list's name: "14–20 Dec", or "29 Dec – 4 Jan" across months. */
+export function cycleSpanLabel(cycle: PlanCycle, start: string): string {
+  const [d1, m1] = dayMonth(start);
+  const [d2, m2] = dayMonth(cycleEnd(cycle, start));
+  return m1 === m2 ? `${d1}–${d2} ${m2}` : `${d1} ${m1} – ${d2} ${m2}`;
+}
+
+/** A " · 14–20 Dec" span, or the " · from 14 Dec" older lists were given, at the end of a list's name. */
+const SPAN_SUFFIX = / · (?:from \d{1,2} [A-Z][a-z]{2}|\d{1,2}(?: [A-Z][a-z]{2})?(?: – |–)\d{1,2} [A-Z][a-z]{2})$/;
+
+/** Whether a list's name ends with the cycle's days, so it's one to keep up to date. */
+export function hasCycleSpan(name: string): boolean {
+  return SPAN_SUFFIX.test(name);
+}
+
+/** A list's name without the days it was for: "Weekly groceries · 14–20 Dec" is "Weekly groceries". */
+export function withoutCycleSpan(name: string): string {
+  return name.replace(SPAN_SUFFIX, "");
+}
+
+/** A weekly list's name with the days of the cycle it's for: "Weekly groceries · 14–20 Dec". */
+export function withCycleSpan(name: string, cycle: PlanCycle, start: string): string {
+  return `${withoutCycleSpan(name)} · ${cycleSpanLabel(cycle, start)}`;
+}

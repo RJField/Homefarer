@@ -114,6 +114,9 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   put on the list, so fresh food can wait for a later shop. Anything typed
   in or asked for still comes along, and the other days' lines are one tap
   away on the trip.
+- A new weekly grocery list is named for the days it covers, such as
+  "Weekly groceries · 14–20 Dec". A list that carries on into the next
+  planning cycle takes the new cycle's days.
 
 ### When you update
 

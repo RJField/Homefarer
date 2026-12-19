@@ -221,7 +221,7 @@ describe("meal plan", () => {
       bob.request("/api/meal-plan", { method: "POST", body: { day: "2027-06-16", recipeId: stew.id, servings: 2, shared: false } }),
     );
     const lists = await json<{ id: string; name: string; visibility: string; ownerId: string }[]>(alice.request("/api/lists"));
-    expect(lists.find((l) => l.id === shared.listId)).toMatchObject({ name: "Weekly groceries", visibility: "household" });
+    expect(lists.find((l) => l.id === shared.listId)).toMatchObject({ name: "Weekly groceries · 14–20 Jun", visibility: "household" });
     // Alice doesn't see Bob's private list at all.
     expect(lists.find((l) => l.id === mine.listId)).toBeUndefined();
     expect(await amounts(mine.listId, bob)).toEqual({ beef: "500 g" });

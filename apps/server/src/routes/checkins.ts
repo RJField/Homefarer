@@ -1,4 +1,4 @@
-import { categoryKey, checkStaplesSchema, cycleEnd, cycleStart, weekStaples, type WeekStaple } from "@homefarer/shared";
+import { categoryKey, checkStaplesSchema, cycleEnd, cycleStart, weekStaples, type WeekStaple, withoutCycleSpan } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -158,7 +158,7 @@ export const checkins = new Hono<AppEnv>()
     // The app peeks (create=0) to show a summary without starting the week's chat.
     if (!row && c.req.query("create") === "0") return c.json(null);
     if (!row) {
-      const list = cycleList ?? (await weeklyList(db, householdId, viewer.userId));
+      const list = cycleList ?? (await weeklyList(db, householdId, viewer.userId, week.data));
       const [created] = await db
         .insert(checkin)
         .values({ householdId, weekStart: week.data, listId: list.id })
@@ -204,7 +204,7 @@ export const checkins = new Hono<AppEnv>()
       // The list may have been deleted since the week started: pick or make another.
       let list = row.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, row.listId) }) : undefined;
       if (!list) {
-        list = await weeklyList(db, row.householdId, viewer.userId);
+        list = await weeklyList(db, row.householdId, viewer.userId, row.weekStart);
         await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
       }
 
@@ -301,7 +301,7 @@ export const checkins = new Hono<AppEnv>()
 
     let list = row.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, row.listId) }) : undefined;
     if (!list) {
-      list = await weeklyList(db, row.householdId, viewer.userId);
+      list = await weeklyList(db, row.householdId, viewer.userId, row.weekStart);
       await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
     }
     const staples = await householdCategories(db, row.householdId);
@@ -325,9 +325,11 @@ export const checkins = new Hono<AppEnv>()
         added: adding.map((st) => ({ text: st.name, quantity: null, unit: null })),
       });
       const already = low.filter((st) => onList.has(st.key));
+      // "Weekly groceries", not "Weekly groceries · 14–20 Dec": it's this week's list.
+      const listName = withoutCycleSpan(list.name);
       const reply = [
-        adding.length ? `Put ${names(adding)} on ${list.name}.` : null,
-        already.length ? `${names(already).replace(/^./, (ch) => ch.toUpperCase())} ${already.length > 1 ? "are" : "is"} on ${list.name} already.` : null,
+        adding.length ? `Put ${names(adding)} on ${listName}.` : null,
+        already.length ? `${names(already).replace(/^./, (ch) => ch.toUpperCase())} ${already.length > 1 ? "are" : "is"} on ${listName} already.` : null,
         low.length ? null : "Thanks, nothing to add.",
       ].filter(Boolean).join(" ");
       await tx.insert(checkinMessage).values({ checkinId: row.id, authorId: null, body: reply, createdAt: new Date(Date.now() + 1) });

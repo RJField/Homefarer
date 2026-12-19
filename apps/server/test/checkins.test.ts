@@ -33,7 +33,7 @@ describe("weekly check-in", () => {
     const a = await json<View>(alice.request("/api/checkins/current?week=2027-01-04"));
     const b = await json<View>(bob.request("/api/checkins/current?week=2027-01-04"));
     expect(b.id).toBe(a.id);
-    expect(a.list?.name).toBe("Weekly groceries");
+    expect(a.list?.name).toBe("Weekly groceries · 4–10 Jan");
     expect(a.messages).toHaveLength(1);
     expect(a.messages[0]!.body).toMatch(/What do we need this week\?.*alice, bob and kid/);
     expect((await outsider.request("/api/checkins/current?week=2027-01-04")).status).toBe(404);
