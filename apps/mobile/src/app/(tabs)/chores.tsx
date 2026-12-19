@@ -9,6 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { AddButton, Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import type { ChoreDay, Household } from '@/lib/api';
+import { doneLast } from '@/lib/chore-order';
 import { useNow } from '@/hooks/use-now';
 import { addDays, longDay, shortDay, today } from '@/lib/dates';
 import { useChoreDays, useChores, useMe } from '@/lib/queries';
@@ -109,7 +110,7 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
 
   const shown = mine ? days.data.filter((d) => d.assigneeId === myId) : days.data;
   const late = missed(shown, now);
-  const todays = shown.filter((d) => d.day === now);
+  const todays = doneLast(shown.filter((d) => d.day === now));
   const ahead = shown.filter((d) => d.day > now);
   const aheadDays = [...new Set(ahead.map((d) => d.day))];
 
@@ -146,11 +147,9 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
       </Section>
       {aheadDays.map((day) => (
         <Section key={day} title={day === addDays(now, 1) ? 'Tomorrow' : longDay(day)}>
-          {ahead
-            .filter((d) => d.day === day)
-            .map((d) => (
-              <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showWho={!mine} offerTake={!mine} />
-            ))}
+          {doneLast(ahead.filter((d) => d.day === day)).map((d) => (
+            <ChoreRow key={`${d.choreId}/${d.day}`} item={d} household={household} showWho={!mine} offerTake={!mine} />
+          ))}
         </Section>
       ))}
     </>
