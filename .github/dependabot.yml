@@ -33,6 +33,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Node major versions are moved by hand, and only to long-term support
+      # (even-numbered) releases. Odd releases like 25 are short-lived and can
+      # drop things the image needs (25 no longer ships corepack). Change the
+      # Dockerfile and .nvmrc together when moving.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker-compose
     directory: /
