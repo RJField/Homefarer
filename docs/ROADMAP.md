@@ -2,6 +2,12 @@
 
 Ideas and planned work that aren't built yet. Each item says what it is, why, and roughly how it could work. Nothing here is a promise or a date.
 
+## Meals
+
+### No-brain meals
+
+Functionality to define and track stock of fallback and low effort meals beyond planned recipes. Keep it small: this is an easy place for a household app to grow without end.
+
 ## Chores and maintenance
 
 ### Choose how chores are assigned
