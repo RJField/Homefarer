@@ -1,5 +1,5 @@
 import { eventTimesProblem } from "@homefarer/shared";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lt, or } from "drizzle-orm";
 
 import { loadAccess, loadViewer, viewersOf } from "../access";
 import type { Db } from "../db";
@@ -94,10 +94,23 @@ const PULL_EVERY_MS = 30_000;
  * event in Google doesn't remove it for the family; it comes back with the
  * next change. Meals and anything else in that calendar are left alone.
  * Returns how many events changed.
+ *
+ * It waits on Google, so never call it inside a request's transaction: that
+ * would hold one of the server's few database connections for the whole wait,
+ * and the Google sign-in token is read on a second one. Give it `systemDb`,
+ * where each query takes a connection only for as long as it runs.
  */
 export async function pullFamilyChanges(db: Db, link: Link, opts: { force?: boolean } = {}): Promise<number> {
   if (!opts.force && link.lastPulledAt && Date.now() - link.lastPulledAt.getTime() < PULL_EVERY_MS) return 0;
-  await db.update(calendarLink).set({ lastPulledAt: new Date() }).where(eq(calendarLink.userId, link.userId));
+  // Claim this pull in one step, so that several devices opening the plan at once ask Google only once.
+  const due = opts.force
+    ? eq(calendarLink.userId, link.userId)
+    : and(
+        eq(calendarLink.userId, link.userId),
+        or(isNull(calendarLink.lastPulledAt), lt(calendarLink.lastPulledAt, new Date(Date.now() - PULL_EVERY_MS))),
+      );
+  const claimed = await db.update(calendarLink).set({ lastPulledAt: new Date() }).where(due).returning({ userId: calendarLink.userId });
+  if (claimed.length === 0) return 0;
 
   const google = clientFor(link);
   let page = await google.listEvents(link.googleCalendarId, { syncToken: link.syncToken });

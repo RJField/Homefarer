@@ -8,13 +8,15 @@ import { calendarIdle, choreEventId, choreTimeEventId, eventId, familyEventId, s
 import { db } from "../src/db";
 import { eq } from "drizzle-orm";
 
-import { account } from "../src/db/schema";
+import { account, calendarLink } from "../src/db/schema";
 import { household, signUp, type TestUser } from "./helpers";
 
 /** A stand-in for the Google Calendar API that keeps events in memory. */
 const calendars = new Map<string, Map<string, Record<string, unknown>>>();
 const calls: string[] = [];
 let failNext = 0;
+/** While set, Google's answer to listing a calendar's changes waits for this. */
+let holdChanges: Promise<void> | null = null;
 let version = 0;
 let server: Server;
 
@@ -50,6 +52,7 @@ beforeAll(async () => {
       const cal = calendars.get(m[1]!);
       if (!cal) return send(404);
       if (req.method === "GET" && !m[2]) {
+        if (holdChanges && !query.has("timeMin")) await holdChanges;
         const since = query.get("syncToken");
         if (since === "gone") return send(410);
         const items = [...cal.values()].filter((e) => !since || Number(e._v) > Number(since));
@@ -230,6 +233,33 @@ describe("Google Calendar", () => {
     });
     // Nothing more to take in a second time.
     expect(await json(alice.request("/api/calendar/pull", { method: "POST" }))).toEqual({ changed: 0 });
+  });
+
+  it("shows the plan without waiting on Google, and takes in Google's changes after", async () => {
+    const ev = await json<{ id: string }>(bob.request("/api/events", { method: "POST", body: { title: "Swimming", day: "2027-04-13" } }));
+    await calendarIdle();
+    const gid = familyEventId(ev.id);
+    await new Promise((r) => setTimeout(r, 20));
+    aliceCal.set(gid, { ...aliceCal.get(gid)!, summary: "Swimming (early)", updated: new Date().toISOString(), _v: ++version });
+    await db.update(calendarLink).set({ lastPulledAt: null }).where(eq(calendarLink.userId, alice.id));
+    let release!: () => void;
+    holdChanges = new Promise((r) => (release = r));
+    calls.length = 0;
+    try {
+      // Google hasn't answered, and the plan still comes back, to several devices at once.
+      const seen = await Promise.all(
+        [1, 2, 3].map(() => json<{ id: string; title: string }[]>(alice.request("/api/events?from=2027-04-13&to=2027-04-13"))),
+      );
+      for (const events of seen) expect(events.find((e) => e.id === ev.id)?.title).toBe("Swimming");
+    } finally {
+      release();
+      holdChanges = null;
+    }
+    await calendarIdle();
+    // Asked Google once for all three.
+    expect(calls.filter((c) => c.startsWith("GET ") && /\/events[? ]/.test(c) && !c.includes("timeMin"))).toHaveLength(1);
+    const after = await json<{ id: string; title: string }[]>(bob.request("/api/events?from=2027-04-13&to=2027-04-13"));
+    expect(after.find((e) => e.id === ev.id)?.title).toBe("Swimming (early)");
   });
 
   it("ignores Google's copy when Homefarer's is newer, and changes to meals", async () => {

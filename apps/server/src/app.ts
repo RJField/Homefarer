@@ -172,6 +172,7 @@ const OUTSIDE_TRANSACTION = [
   /^\/api\/lists\/[^/]+\/assistant$/,
   /^\/api\/checkins\/[^/]+\/messages$/,
   /^\/api\/household\/[^/]+\/ai(\/[a-z]+)?$/,
+  /^\/api\/calendar\/(pull|own\/events(\/[^/]+)?)$/,
 ];
 const runsOutsideTransaction = (path: string) => OUTSIDE_TRANSACTION.some((re) => re.test(path));
 const noTransaction = new Proxy({} as Db, {

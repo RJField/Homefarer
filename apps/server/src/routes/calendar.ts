@@ -7,6 +7,7 @@ import type { AppEnv } from "../app";
 import { CALENDAR_SCOPE, GoogleError, OWN_EVENTS_SCOPE, type GoogleEvent } from "../calendar/google";
 import { fromGoogle, pullFamilyChanges, toGoogle } from "../calendar/two-way";
 import { backfill, clientFor, SLOT_TIMES } from "../calendar/sync";
+import { asUser, systemDb } from "../db/request";
 import { account, calendarLink } from "../db/schema";
 import { env } from "../env";
 
@@ -41,9 +42,18 @@ function presentOwn(e: GoogleEvent, timeZone: string) {
 const NOT_ON = { error: "Your own calendars aren't turned on" };
 
 /** The person's calendar link, if they turned on their own calendars. */
-async function ownLink({ db, viewer }: AppEnv["Variables"]): Promise<Link | null> {
-  const link = await db.query.calendarLink.findFirst({ where: eq(calendarLink.userId, viewer.userId) });
+async function ownLink({ viewer }: AppEnv["Variables"]): Promise<Link | null> {
+  const link = await linkOf(viewer.userId);
   return link?.ownCalendars ? link : null;
+}
+
+/**
+ * The person's calendar link, read in a short transaction of its own. The
+ * routes that wait on Google run outside the request's transaction (see
+ * OUTSIDE_TRANSACTION in app.ts), so the wait holds no database connection.
+ */
+async function linkOf(userId: string): Promise<Link | undefined> {
+  return asUser(userId, (tx) => tx.query.calendarLink.findFirst({ where: eq(calendarLink.userId, userId) }));
 }
 
 function googleFailure(e: unknown) {
@@ -156,11 +166,10 @@ export const calendar = new Hono<AppEnv>()
 
   /** Brings back changes made in Google to family events now, rather than on the next look at the plan. */
   .post("/pull", async (c) => {
-    const { db, viewer } = c.var;
-    const link = await db.query.calendarLink.findFirst({ where: eq(calendarLink.userId, viewer.userId) });
+    const link = await linkOf(c.var.viewer.userId);
     if (!link) return c.json({ changed: 0 });
     try {
-      return c.json({ changed: await pullFamilyChanges(db, link, { force: true }) });
+      return c.json({ changed: await pullFamilyChanges(systemDb, link, { force: true }) });
     } catch (e) {
       const f = googleFailure(e);
       return c.json({ error: f.error }, f.status);
