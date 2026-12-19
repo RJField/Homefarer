@@ -95,7 +95,7 @@ describe("drawing", () => {
 
   it("shows only the color slots a kind uses", () => {
     expect(avatarColorSlots("adult").map((s) => s.label)).toEqual(["Skin", "Hair", "Top", "Bottom", "Accent"]);
-    expect(avatarColorSlots("dog").map((s) => s.label)).toEqual(["Coat", "Markings", "Collar"]);
+    expect(avatarColorSlots("dog").map((s) => s.label)).toEqual(["Coat", "Markings", "Accessory"]);
   });
 
   it("makes a standalone SVG with a label", () => {

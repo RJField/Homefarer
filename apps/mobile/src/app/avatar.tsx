@@ -1,6 +1,14 @@
 import {
   AVATAR_MOODS,
   avatarColorSlots,
+  CAT_EARS,
+  CAT_SHAPES,
+  type CatShape,
+  COAT_PATTERNS,
+  type CoatPattern,
+  coatOf,
+  DOG_EARS,
+  DOG_SHAPES,
   defaultAvatar,
   type Avatar,
   type AvatarKind,
@@ -16,6 +24,14 @@ import {
   type HairStyle,
   HATS,
   type Hat,
+  PET_HEADWEAR,
+  PET_NECKWEAR,
+  PET_TAILS,
+  type PetEars,
+  petFeatures,
+  type PetHeadwear,
+  type PetNeckwear,
+  type PetTail,
   PICKABLE_TOP_PATTERNS,
   TOP_STYLES,
   type TopPattern,
@@ -66,7 +82,32 @@ const GLASSES_LABEL: Record<Glasses, string> = { none: 'None', round: 'Round', s
 const HAT_LABEL: Record<Hat, string> = { none: 'None', beanie: 'Beanie', cap: 'Cap', sunhat: 'Sun hat', headscarf: 'Headscarf', headband: 'Headband' };
 const FACIAL_HAIR_LABEL: Record<FacialHair, string> = { none: 'None', moustache: 'Moustache', beard: 'Beard' };
 const EXTRA_LABEL: Record<Extra, string> = { earrings: 'Earrings', headphones: 'Headphones', scarf: 'Scarf', freckles: 'Freckles' };
-const DOG_LABEL: Record<DogShape, string> = { classic: 'Classic', doberman: 'Doberman' };
+const DOG_LABEL: Record<DogShape, string> = {
+  classic: 'Classic',
+  doberman: 'Doberman',
+  long: 'Long & low',
+  fluffy: 'Fluffy',
+  curly: 'Curly',
+  stocky: 'Stocky',
+};
+const CAT_LABEL: Record<CatShape, string> = { classic: 'Shorthair', fluffy: 'Fluffy', slim: 'Slim', round: 'Round' };
+const EARS_LABEL: Record<PetEars, string> = { floppy: 'Floppy', pointy: 'Pointy', tipped: 'Tipped', folded: 'Folded', tufted: 'Tufted' };
+const TAIL_LABEL: Record<PetTail, string> = { long: 'Long', curled: 'Curled', short: 'Short', fluffy: 'Fluffy' };
+const COAT_LABEL: Record<CoatPattern, string> = {
+  plain: 'Plain',
+  patches: 'Patches',
+  spots: 'Spots',
+  stripes: 'Stripes',
+  tuxedo: 'Tuxedo',
+  socks: 'Socks',
+  points: 'Points',
+  saddle: 'Saddle',
+  tricolour: 'Tricolour',
+};
+const NECKWEAR_LABEL: Record<PetNeckwear, string> = { none: 'None', collar: 'Collar', tag: 'Collar & tag', bell: 'Bell collar', bandana: 'Bandana', bowtie: 'Bow tie' };
+const HEADWEAR_LABEL: Record<PetHeadwear, string> = { none: 'None', bow: 'Bow', flower: 'Flower', beanie: 'Beanie' };
+/** What pets saved before the second colour existed have in that slot. Picking Tricolour swaps it for white. */
+const UNUSED_PET_BOTTOM = '#2E3A59';
 const PATTERN_LABEL: Record<TopPattern, string> = {
   plain: 'Plain',
   stripes: 'Stripes',
@@ -185,24 +226,10 @@ function AvatarEditor({
         <ThemedText type="smallBold">{isPet ? 'Animal' : 'Shape'}</ThemedText>
         <View style={styles.row}>
           {kinds.map((k) => (
-            <Chip key={k} label={KIND_LABEL[k]} selected={avatar.kind === k} onPress={() => setAvatar({ ...avatar, kind: k })} />
+            <Chip key={k} label={KIND_LABEL[k]} selected={avatar.kind === k} onPress={() => setAvatar({ ...avatar, kind: k, ears: undefined })} />
           ))}
         </View>
-        {avatar.kind === 'dog' ? (
-          <>
-            <ThemedText type="smallBold">Dog shape</ThemedText>
-            <View style={styles.row}>
-              {(['classic', 'doberman'] as const).map((s) => (
-                <Chip
-                  key={s}
-                  label={DOG_LABEL[s]}
-                  selected={avatar.dogShape === s}
-                  onPress={() => setAvatar({ ...avatar, dogShape: s })}
-                />
-              ))}
-            </View>
-          </>
-        ) : null}
+        {isPet ? <PetOptions avatar={avatar} setAvatar={setAvatar} /> : null}
         {!isPet ? (
           <>
             <ThemedText type="smallBold">Hair</ThemedText>
@@ -283,7 +310,7 @@ function AvatarEditor({
       </Card>
 
       <Card>
-        {avatarColorSlots(avatar.kind).map(({ slot, label, palette }) => (
+        {avatarColorSlots(avatar.kind, avatar).map(({ slot, label, palette }) => (
           <View key={slot} style={styles.slot}>
             <ThemedText type="smallBold">{label}</ThemedText>
             <View style={styles.row}>
@@ -304,6 +331,67 @@ function AvatarEditor({
       <ErrorText error={error} />
       <Button title="Save" onPress={onSave} busy={busy} />
     </Screen>
+  );
+}
+
+/** Shape, ears, tail, coat and accessories for a cat or dog. Changing the shape goes back to that shape's own ears and tail. */
+function PetOptions({ avatar, setAvatar }: { avatar: Avatar; setAvatar: (a: Avatar) => void }) {
+  const { ears, tail } = petFeatures(avatar);
+  const coat = coatOf(avatar);
+  const pickCoat = (c: CoatPattern) =>
+    setAvatar({
+      ...avatar,
+      coat: c,
+      colors: c === 'tricolour' && avatar.colors.bottom.toUpperCase() === UNUSED_PET_BOTTOM ? { ...avatar.colors, bottom: '#FFFFFF' } : avatar.colors,
+    });
+  return (
+    <>
+      <ThemedText type="smallBold">{avatar.kind === 'dog' ? 'Dog shape' : 'Cat shape'}</ThemedText>
+      <View style={styles.row}>
+        {avatar.kind === 'dog'
+          ? DOG_SHAPES.map((s) => (
+              <Chip key={s} label={DOG_LABEL[s]} selected={avatar.dogShape === s} onPress={() => setAvatar({ ...avatar, dogShape: s, ears: undefined, tail: undefined })} />
+            ))
+          : CAT_SHAPES.map((s) => (
+              <Chip
+                key={s}
+                label={CAT_LABEL[s]}
+                selected={(avatar.catShape ?? 'classic') === s}
+                onPress={() => setAvatar({ ...avatar, catShape: s, ears: undefined, tail: undefined })}
+              />
+            ))}
+      </View>
+      <ThemedText type="smallBold">Ears</ThemedText>
+      <View style={styles.row}>
+        {(avatar.kind === 'dog' ? DOG_EARS : CAT_EARS).map((e) => (
+          <Chip key={e} label={EARS_LABEL[e]} selected={ears === e} onPress={() => setAvatar({ ...avatar, ears: e })} />
+        ))}
+      </View>
+      <ThemedText type="smallBold">Tail</ThemedText>
+      <View style={styles.row}>
+        {PET_TAILS.map((t) => (
+          <Chip key={t} label={TAIL_LABEL[t]} selected={tail === t} onPress={() => setAvatar({ ...avatar, tail: t })} />
+        ))}
+      </View>
+      <ThemedText type="smallBold">Coat</ThemedText>
+      <View style={styles.row}>
+        {COAT_PATTERNS.map((c) => (
+          <Chip key={c} label={COAT_LABEL[c]} selected={coat === c} onPress={() => pickCoat(c)} />
+        ))}
+      </View>
+      <ThemedText type="smallBold">Neck</ThemedText>
+      <View style={styles.row}>
+        {PET_NECKWEAR.map((n) => (
+          <Chip key={n} label={NECKWEAR_LABEL[n]} selected={(avatar.neckwear ?? 'collar') === n} onPress={() => setAvatar({ ...avatar, neckwear: n })} />
+        ))}
+      </View>
+      <ThemedText type="smallBold">Head</ThemedText>
+      <View style={styles.row}>
+        {PET_HEADWEAR.map((h) => (
+          <Chip key={h} label={HEADWEAR_LABEL[h]} selected={(avatar.headwear ?? 'none') === h} onPress={() => setAvatar({ ...avatar, headwear: h })} />
+        ))}
+      </View>
+    </>
   );
 }
 
