@@ -98,6 +98,11 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   language to translate imports into instead, under Household, AI,
   "Language of imported recipes".
 
+### Chores
+
+- Chores you tick off move to the bottom of their day under Mine and
+  Everyone, so what is still left to do stays at the top.
+
 ### When you update
 
 - If you installed from a git checkout, `git pull` then `docker compose up -d --build`
