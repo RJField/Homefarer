@@ -163,6 +163,7 @@ function Root() {
             }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
             <Stack.Screen name="lists/[id]" options={{ title: 'List' }} />
+            <Stack.Screen name="lists/archived" options={{ title: 'Archived lists' }} />
             <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
             <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
             <Stack.Screen name="recipes/cookbook" options={{ title: 'Make a cookbook' }} />

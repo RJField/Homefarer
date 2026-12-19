@@ -62,6 +62,7 @@ export const keys = {
   words: ['words'] as const,
   ingredientCategories: ['ingredientCategories'] as const,
   list: (id: string) => ['lists', id] as const,
+  archivedLists: ['lists', 'archived'] as const,
   plan: ['plan'] as const,
   events: ['events'] as const,
   eventRange: (from: string, to: string) => ['events', from, to] as const,
@@ -129,6 +130,8 @@ export const useHouseholdWords = () => useQuery({ queryKey: keys.words, queryFn:
 export const useIngredientCategories = (enabled = true) =>
   useQuery({ queryKey: keys.ingredientCategories, queryFn: api.ingredientCategories, enabled, staleTime: 5 * 60_000 });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+/** Lists put away once they were done, most recently archived first. */
+export const useArchivedLists = () => useQuery({ queryKey: keys.archivedLists, queryFn: api.archivedLists });
 /** Shopping trips going on in the household. */
 export const useTrips = () => useQuery({ queryKey: keys.trips, queryFn: api.trips });
 export const useTrip = (id: string) => useQuery({ queryKey: keys.trip(id), queryFn: () => api.trip(id) });
@@ -188,6 +191,15 @@ export function useDeleteList() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.deleteList,
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.lists }),
+  });
+}
+
+/** Archives a list, or brings it back. The Lists tab, the archive and the list itself all refresh. */
+export function useArchiveList() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) => api.setListArchived(id, archived),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.lists }),
   });
 }

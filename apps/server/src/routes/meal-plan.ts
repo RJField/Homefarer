@@ -11,6 +11,7 @@ import type { Db } from "../db";
 import { chore, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
 import { ensureMealChores } from "../chores/meal-chores";
 import { addIngredientsToList, type IngredientBatch } from "../lists/add-ingredients";
+import { restoreForAdding } from "../lists/archive";
 import { addMealToList, removeMealFromList } from "../lists/meal-groceries";
 import { asUser } from "../db/request";
 import { notify } from "../live";
@@ -216,6 +217,7 @@ export const mealPlan = new Hono<AppEnv>()
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, input.listId) });
     if (!list || !(await loadAccess(db, viewer, "shopping_list", list)).edit) return c.json({ error: "List not found" }, 404);
+    await restoreForAdding(db, list);
 
     const result = await db.transaction(async (tx) => {
       const entries = await tx

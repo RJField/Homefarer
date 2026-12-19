@@ -12,7 +12,7 @@ import { visibilityLabel } from '@/components/visibility-label';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Household, ShoppingListSummary, ShoppingTrip } from '@/lib/api';
-import { useCreateList, useIsOnline, useLists, useMe, useTrips } from '@/lib/queries';
+import { useArchiveList, useArchivedLists, useCreateList, useIsOnline, useLists, useMe, useTrips } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function ListsScreen() {
@@ -29,9 +29,12 @@ const STARTERS = ['Weekly groceries', 'Hardware store', 'Pharmacy'];
 /**
  * The Pantry's lists. Each list is a card you open, with what's on it at a glance and a cart button that starts a
  * trip with that list. A trip going on now shows above them. New lists come from the add button, bottom right.
+ * A list with everything ticked off can be archived from its card; the archive is linked at the bottom.
  */
 function Lists() {
   const lists = useLists();
+  const archived = useArchivedLists();
+  const archivedCount = archived.data?.length ?? 0;
   const me = useMe();
   const trips = useTrips();
   const household = me.data?.households[0];
@@ -83,6 +86,14 @@ function Lists() {
         />
       ))}
 
+      {archivedCount > 0 ? (
+        <Pressable accessibilityRole="link" onPress={() => router.push('/lists/archived')} style={styles.archived}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {archivedCount} archived {archivedCount === 1 ? 'list' : 'lists'} ›
+          </ThemedText>
+        </Pressable>
+      ) : null}
+
       <NewListSheet
         name={creating}
         onClose={() => setCreating(null)}
@@ -104,6 +115,7 @@ function previewLine(list: ShoppingListSummary): string {
 /**
  * One list: tap anywhere to open it. Its name, who it's shared with, the first few things on it and who added
  * the latest. With things ticked off, a bar shows how far along it is. The cart button starts a trip with this list.
+ * Once everything on it is ticked off, an Archive button puts it away.
  */
 function ListCard({
   list,
@@ -126,6 +138,10 @@ function ListCard({
   const who = list.lastAdded ? `${list.lastAdded.name || 'Someone'} added ${sinceLabel(list.lastAdded.at)}` : '';
   const shopper = trip ? (trip.shopper.userId === myId ? "You're shopping" : `${trip.shopper.name} is shopping`) : null;
   const count = list.openItems === 0 ? 'All done' : `${list.openItems} to get`;
+  const archive = useArchiveList();
+  const online = useIsOnline();
+  // Done means something was bought: an empty new list isn't offered for the archive. Not mid-trip either.
+  const canArchive = list.openItems === 0 && checked > 0 && !trip;
 
   return (
     <Pressable
@@ -185,6 +201,22 @@ function ListCard({
             <ThemedText type="smallBold" themeColor="tint">
               Shop
             </ThemedText>
+          </Pressable>
+        ) : null}
+        {canArchive ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Archive ${list.name}`}
+            accessibilityState={{ disabled: !online || archive.isPending }}
+            disabled={!online || archive.isPending}
+            hitSlop={6}
+            onPress={() => archive.mutate({ id: list.id, archived: true })}
+            style={({ pressed }) => [
+              styles.cart,
+              { backgroundColor: theme.backgroundSelected, borderColor: theme.border, opacity: !online ? 0.5 : pressed ? 0.8 : 1 },
+            ]}>
+            <SymbolView name={{ ios: 'archivebox', android: 'archive', web: 'archive' }} tintColor={theme.text} size={20} />
+            <ThemedText type="smallBold">{archive.isPending ? 'Archiving…' : 'Archive'}</ThemedText>
           </Pressable>
         ) : null}
       </View>
@@ -298,6 +330,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   progress: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  archived: { alignSelf: 'center', paddingVertical: Spacing.two },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.45)' },
   anchor: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },

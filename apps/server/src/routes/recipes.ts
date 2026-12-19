@@ -25,6 +25,7 @@ import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
 import { structureRecipe, toDraft } from "../ai/recipe-format";
 import { addIngredientsToList } from "../lists/add-ingredients";
+import { restoreForAdding } from "../lists/archive";
 import { aiTagSuggestions } from "../ai/recipe-tags";
 
 const ITEM_TYPE = "recipe";
@@ -403,6 +404,7 @@ export const recipes = new Hono<AppEnv>()
     if (!list || !(await loadAccess(db, viewer, "shopping_list", list)).edit) {
       return c.json({ error: "List not found" }, 404);
     }
+    await restoreForAdding(db, list);
 
     const ingredients = await db
       .select()
