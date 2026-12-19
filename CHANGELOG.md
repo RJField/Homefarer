@@ -98,10 +98,11 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Recipes
 
-- Turning the oven on is part of the mise en place. A "preheat the oven"
-  sentence in the cooking steps moves to the end of the prep, and a recipe
-  that bakes at a temperature but never says to heat the oven gets "Heat
-  the oven to 200°C." as its last prep step. Imports do this, the AI is
+- Turning the oven on is the first step of the mise en place, since it
+  takes the longest. A "preheat the oven" step moves to the top of the
+  prep, from further down it or from the cooking steps, and a recipe that
+  bakes at a temperature but never says to heat the oven starts its prep
+  with "Heat the oven to 200°C.". Imports do this, the AI is
   asked to, and recipes already saved show it that way on the recipe page
   and in cook mode.
 - Cook mode timers are named after what's cooking ("Potatoes", "Oven").

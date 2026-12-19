@@ -64,7 +64,8 @@ async function members(db: Db, householdId: string) {
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(eq(member.organizationId, householdId))
-    .orderBy(asc(member.createdAt));
+    // Members added in the same instant (a seeded household) fall back to their name.
+    .orderBy(asc(member.createdAt), asc(user.name));
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
