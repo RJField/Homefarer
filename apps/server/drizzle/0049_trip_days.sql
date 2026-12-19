@@ -1,0 +1,1 @@
+ALTER TABLE "shopping_trip" ADD COLUMN "days" date[];
