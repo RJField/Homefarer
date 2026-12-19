@@ -86,7 +86,10 @@ export function RoomTabs({ compact }: { compact: boolean }) {
         ) : null}
         <RoomSwitcher visible={switching} current={at.room} onClose={() => setSwitching(false)} />
         {/* Every room has the bar, so it sits in the same place everywhere; a room with one screen shows just that. */}
-        <View accessibilityRole="tablist" style={styles.tabs}>
+        {/* Open over the wall, a faint line inset to the content's edges closes the tabs off from what's below. */}
+        <View
+          accessibilityRole="tablist"
+          style={[styles.tabs, compact ? null : [styles.tabsOpen, { borderBottomColor: `${theme.text}1F` }]]}>
           {info.tabs.map((tab) => {
             const selected = tab.href === at.tab.href;
             return (
@@ -139,7 +142,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 28, lineHeight: 34 },
   chevron: { fontSize: 22, lineHeight: 26, marginTop: -6 },
   bar: { width: '100%', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
-  barOpen: { backgroundColor: 'transparent', borderBottomColor: 'transparent' },
+  barOpen: { backgroundColor: 'transparent', borderBottomColor: 'transparent', marginBottom: Spacing.two },
   barInner: {
     width: '100%',
     maxWidth: MaxContentWidth,
@@ -151,8 +154,9 @@ const styles = StyleSheet.create({
   },
   compactName: { flexShrink: 1, minHeight: 44, justifyContent: 'center' },
   tabs: { flexDirection: 'row', gap: Spacing.four },
+  tabsOpen: { flex: 1, borderBottomWidth: 1 },
   // 44 points tall, so the tabs are easy to hit.
-  tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 3, marginBottom: -StyleSheet.hairlineWidth },
+  tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 3, marginBottom: -1 },
   title: { alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' },
   titleRoom: { fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
   titleText: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
