@@ -18,6 +18,20 @@ export const ROOM_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<Room
       living: require('../../assets/images/rooms/heather-living-dark.webp'),
     },
   },
+  field: {
+    light: {
+      kitchen: require('../../assets/images/rooms/field-kitchen-light.webp'),
+      pantry: require('../../assets/images/rooms/field-pantry-light.webp'),
+      utility: require('../../assets/images/rooms/field-utility-light.webp'),
+      living: require('../../assets/images/rooms/field-living-light.webp'),
+    },
+    dark: {
+      kitchen: require('../../assets/images/rooms/field-kitchen-dark.webp'),
+      pantry: require('../../assets/images/rooms/field-pantry-dark.webp'),
+      utility: require('../../assets/images/rooms/field-utility-dark.webp'),
+      living: require('../../assets/images/rooms/field-living-dark.webp'),
+    },
+  },
   inkClay: {
     light: {
       kitchen: require('../../assets/images/rooms/inkClay-kitchen-light.webp'),
@@ -83,6 +97,20 @@ export const ROOM_SCENE_STYLES: Record<RoomStyle, Record<ThemeName, Record<'ligh
         living: require('../../assets/images/rooms/cosy/heather-living-dark.webp'),
       },
     },
+    field: {
+      light: {
+        kitchen: require('../../assets/images/rooms/cosy/field-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/cosy/field-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/cosy/field-utility-light.webp'),
+        living: require('../../assets/images/rooms/cosy/field-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/cosy/field-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/cosy/field-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/cosy/field-utility-dark.webp'),
+        living: require('../../assets/images/rooms/cosy/field-living-dark.webp'),
+      },
+    },
     inkClay: {
       light: {
         kitchen: require('../../assets/images/rooms/cosy/inkClay-kitchen-light.webp'),
@@ -141,6 +169,20 @@ export const ROOM_SCENE_STYLES: Record<RoomStyle, Record<ThemeName, Record<'ligh
         living: require('../../assets/images/rooms/busy/heather-living-dark.webp'),
       },
     },
+    field: {
+      light: {
+        kitchen: require('../../assets/images/rooms/busy/field-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/busy/field-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/busy/field-utility-light.webp'),
+        living: require('../../assets/images/rooms/busy/field-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/busy/field-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/busy/field-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/busy/field-utility-dark.webp'),
+        living: require('../../assets/images/rooms/busy/field-living-dark.webp'),
+      },
+    },
     inkClay: {
       light: {
         kitchen: require('../../assets/images/rooms/busy/inkClay-kitchen-light.webp'),
@@ -197,6 +239,20 @@ export const ROOM_SCENE_STYLES: Record<RoomStyle, Record<ThemeName, Record<'ligh
         pantry: require('../../assets/images/rooms/tidy/heather-pantry-dark.webp'),
         utility: require('../../assets/images/rooms/tidy/heather-utility-dark.webp'),
         living: require('../../assets/images/rooms/tidy/heather-living-dark.webp'),
+      },
+    },
+    field: {
+      light: {
+        kitchen: require('../../assets/images/rooms/tidy/field-kitchen-light.webp'),
+        pantry: require('../../assets/images/rooms/tidy/field-pantry-light.webp'),
+        utility: require('../../assets/images/rooms/tidy/field-utility-light.webp'),
+        living: require('../../assets/images/rooms/tidy/field-living-light.webp'),
+      },
+      dark: {
+        kitchen: require('../../assets/images/rooms/tidy/field-kitchen-dark.webp'),
+        pantry: require('../../assets/images/rooms/tidy/field-pantry-dark.webp'),
+        utility: require('../../assets/images/rooms/tidy/field-utility-dark.webp'),
+        living: require('../../assets/images/rooms/tidy/field-living-dark.webp'),
       },
     },
     inkClay: {
@@ -264,6 +320,24 @@ export const PLACE_SCENES: Record<ThemeName, Record<'light' | 'dark', Record<Sce
       bedroom: require('../../assets/images/scenes/places/heather-bedroom-dark.webp'),
     },
   },
+  field: {
+    light: {
+      hallway: require('../../assets/images/scenes/places/field-hallway-light.webp'),
+      dining: require('../../assets/images/scenes/places/field-dining-light.webp'),
+      garden: require('../../assets/images/scenes/places/field-garden-light.webp'),
+      market: require('../../assets/images/scenes/places/field-market-light.webp'),
+      study: require('../../assets/images/scenes/places/field-study-light.webp'),
+      bedroom: require('../../assets/images/scenes/places/field-bedroom-light.webp'),
+    },
+    dark: {
+      hallway: require('../../assets/images/scenes/places/field-hallway-dark.webp'),
+      dining: require('../../assets/images/scenes/places/field-dining-dark.webp'),
+      garden: require('../../assets/images/scenes/places/field-garden-dark.webp'),
+      market: require('../../assets/images/scenes/places/field-market-dark.webp'),
+      study: require('../../assets/images/scenes/places/field-study-dark.webp'),
+      bedroom: require('../../assets/images/scenes/places/field-bedroom-dark.webp'),
+    },
+  },
   inkClay: {
     light: {
       hallway: require('../../assets/images/scenes/places/inkClay-hallway-light.webp'),
@@ -326,6 +400,10 @@ export const DRESSING_SCENES: Record<ThemeName, Record<'light' | 'dark', number>
     light: require('../../assets/images/scenes/dressing/heather-light.webp'),
     dark: require('../../assets/images/scenes/dressing/heather-dark.webp'),
   },
+  field: {
+    light: require('../../assets/images/scenes/dressing/field-light.webp'),
+    dark: require('../../assets/images/scenes/dressing/field-dark.webp'),
+  },
   inkClay: {
     light: require('../../assets/images/scenes/dressing/inkClay-light.webp'),
     dark: require('../../assets/images/scenes/dressing/inkClay-dark.webp'),
@@ -358,6 +436,24 @@ export const PLACE_WALLS: Record<ThemeName, Record<'light' | 'dark', Record<Scen
       market: { top: '#302413', bottom: '#503e1f', glow: '#e5b358' },
       study: { top: '#252023', bottom: '#393843', glow: '#b6a59f' },
       bedroom: { top: '#281f23', bottom: '#403443', glow: '#c49e9f' },
+    },
+  },
+  field: {
+    light: {
+      hallway: { top: '#c9baab', bottom: '#e5d3ca', glow: '#f3dfd9' },
+      dining: { top: '#d5b2a7', bottom: '#eacfc8', glow: '#f5ded9' },
+      garden: { top: '#c1beab', bottom: '#e2d5ca', glow: '#f2e0d9' },
+      market: { top: '#d5baa4', bottom: '#ead3c7', glow: '#f5dfd8' },
+      study: { top: '#c0b2bc', bottom: '#e1cfd1', glow: '#f2dedc' },
+      bedroom: { top: '#c4adb9', bottom: '#e3cdd0', glow: '#f2dddc' },
+    },
+    dark: {
+      hallway: { top: '#1c1511', bottom: '#2e281f', glow: '#c4ac6c' },
+      dining: { top: '#21110f', bottom: '#37211a', glow: '#e0965e' },
+      garden: { top: '#191511', bottom: '#27291f', glow: '#b0b06c' },
+      market: { top: '#21140d', bottom: '#372716', glow: '#dfa852' },
+      study: { top: '#191219', bottom: '#27222e', glow: '#b09b99' },
+      bedroom: { top: '#1b1119', bottom: '#2b202e', glow: '#bd9499' },
     },
   },
   inkClay: {
@@ -447,6 +543,20 @@ export const ROOM_STENCILS: Record<ThemeName, Record<'light' | 'dark', Record<Ro
       living: require('../../assets/images/rooms/stencils/heather-living-dark.webp'),
     },
   },
+  field: {
+    light: {
+      kitchen: require('../../assets/images/rooms/stencils/field-kitchen-light.webp'),
+      pantry: require('../../assets/images/rooms/stencils/field-pantry-light.webp'),
+      utility: require('../../assets/images/rooms/stencils/field-utility-light.webp'),
+      living: require('../../assets/images/rooms/stencils/field-living-light.webp'),
+    },
+    dark: {
+      kitchen: require('../../assets/images/rooms/stencils/field-kitchen-dark.webp'),
+      pantry: require('../../assets/images/rooms/stencils/field-pantry-dark.webp'),
+      utility: require('../../assets/images/rooms/stencils/field-utility-dark.webp'),
+      living: require('../../assets/images/rooms/stencils/field-living-dark.webp'),
+    },
+  },
   inkClay: {
     light: {
       kitchen: require('../../assets/images/rooms/stencils/inkClay-kitchen-light.webp'),
@@ -505,6 +615,20 @@ export const ROOM_WALLS: Record<ThemeName, Record<'light' | 'dark', Record<RoomI
       pantry: { top: '#2c2718', bottom: '#47452a', glow: '#d3c16e' },
       utility: { top: '#232521', bottom: '#35433d', glow: '#afbc94' },
       living: { top: '#2c2227', bottom: '#483b4b', glow: '#d5acb0' },
+    },
+  },
+  field: {
+    light: {
+      kitchen: { top: '#dcafa5', bottom: '#edcec7', glow: '#f6ddd9' },
+      pantry: { top: '#c2b9a5', bottom: '#e2d2c7', glow: '#f2dfd9' },
+      utility: { top: '#c4b3be', bottom: '#e3d0d2', glow: '#f2dedc' },
+      living: { top: '#d5b69f', bottom: '#ead1c5', glow: '#f5ded8' },
+    },
+    dark: {
+      kitchen: { top: '#221111', bottom: '#3a211e', glow: '#e89669' },
+      pantry: { top: '#1d1611', bottom: '#2f2b1e', glow: '#c9b469' },
+      utility: { top: '#1c131a', bottom: '#2e2531', glow: '#c5a4a0' },
+      living: { top: '#21140e', bottom: '#392717', glow: '#e4a857' },
     },
   },
   inkClay: {
