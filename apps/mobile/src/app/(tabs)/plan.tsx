@@ -62,6 +62,18 @@ function Plan() {
       {/* Notes on the coming week's food. Only from today on, so this week only. */}
       {start === weekStart(now) ? <DietNuggetsCard household={household} /> : null}
       <WeekBar start={start} onChange={changeWeek} range={range} />
+      {/* Planning starts on the week's first open day from today on; a week already gone has nothing left to plan. */}
+      {end >= now ? (
+        <Button
+          title="Plan menu"
+          onPress={() =>
+            router.push({
+              pathname: '/plan/add',
+              params: { day: days.find((d) => d >= now && mealsOn(d).length === 0) ?? (day && day >= now ? day : now) },
+            })
+          }
+        />
+      ) : null}
 
       {plan.isPending ? <Loading /> : <ErrorText error={plan.error} />}
       {plan.data && days.length === 0 ? (
