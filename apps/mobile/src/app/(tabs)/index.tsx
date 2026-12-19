@@ -289,34 +289,38 @@ function Conversation({ turns, thinking, onClear }: { turns: AssistantTurn[]; th
             {t.text}
           </ThemedText>
         ) : (
-          <View key={kept.length - shown.length + i} style={[styles.chatBubble, bubble]}>
-            {i === tailAt ? <View style={[styles.chatTail, bubble]} /> : null}
-            <ThemedText type="small">{t.text}</ThemedText>
-            {t.recipes?.length ? (
-              <View style={styles.quickRecipes}>
-                {t.recipes.map((r) => (
-                  <Pressable
-                    key={r.id}
-                    onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
-                    accessibilityRole="link"
-                    accessibilityLabel={`Open recipe ${r.title}`}
-                    style={[styles.quickRecipe, { borderColor: theme.border }]}>
-                    <ThemedText type="smallBold" themeColor="tint" numberOfLines={1}>
-                      {r.title}
-                    </ThemedText>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
+          <View key={kept.length - shown.length + i} style={styles.chatBubbleRow}>
+            <View style={[styles.chatBubble, bubble]}>
+              {i === tailAt ? <View style={[styles.chatTail, bubble]} /> : null}
+              <ThemedText type="small">{t.text}</ThemedText>
+              {t.recipes?.length ? (
+                <View style={styles.quickRecipes}>
+                  {t.recipes.map((r) => (
+                    <Pressable
+                      key={r.id}
+                      onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Open recipe ${r.title}`}
+                      style={[styles.quickRecipe, { borderColor: theme.border }]}>
+                      <ThemedText type="smallBold" themeColor="tint" numberOfLines={1}>
+                        {r.title}
+                      </ThemedText>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
           </View>
         ),
       )}
       {thinking ? (
-        <View style={[styles.chatBubble, bubble]}>
-          {tailAt < 0 ? <View style={[styles.chatTail, bubble]} /> : null}
-          <ThemedText type="small" themeColor="textSecondary">
-            Thinking…
-          </ThemedText>
+        <View style={styles.chatBubbleRow}>
+          <View style={[styles.chatBubble, bubble]}>
+            {tailAt < 0 ? <View style={[styles.chatTail, bubble]} /> : null}
+            <ThemedText type="small" themeColor="textSecondary">
+              Thinking…
+            </ThemedText>
+          </View>
         </View>
       ) : null}
     </View>
@@ -356,14 +360,17 @@ const styles = StyleSheet.create({
   scene: { width: '100%', overflow: 'hidden' },
   quickAddWrap: { gap: Spacing.one },
   quickRecipes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
-  quickRecipe: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '100%' },
+  quickRecipe: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.two, paddingVertical: 4, maxWidth: '100%', flexShrink: 1 },
   chat: { gap: Spacing.two },
   chatBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   chatToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   chatClear: { minHeight: 44, justifyContent: 'center', paddingLeft: Spacing.two },
   chevronUp: { transform: [{ rotate: '180deg' }] },
   chatMine: { alignSelf: 'flex-end', textAlign: 'right', maxWidth: '85%', paddingHorizontal: Spacing.one },
-  chatBubble: { alignSelf: 'flex-start', maxWidth: 560, borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, gap: Spacing.two },
+  // The bubble hugs short answers but never grows past the column (or 560 on wide screens). Its cap is a percentage of a
+  // row with a definite width: a fixed 560 alone let long recipe names push the bubble past the edge of a phone screen.
+  chatBubbleRow: { width: '100%', maxWidth: 560, alignItems: 'flex-start' },
+  chatBubble: { maxWidth: '100%', borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, gap: Spacing.two },
   // A small square turned on its corner, its top half showing above the bubble with the bubble's own border.
   chatTail: { position: 'absolute', top: -7, left: 28, width: 12, height: 12, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 0, borderBottomWidth: 0, transform: [{ rotate: '45deg' }] },
   pressed: { opacity: 0.6 },
