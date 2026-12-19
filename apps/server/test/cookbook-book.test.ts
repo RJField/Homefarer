@@ -1,3 +1,4 @@
+import { unzipSync } from "fflate";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { setAi } from "../src/ai/current";
@@ -11,6 +12,10 @@ function read(pdf: ArrayBuffer) {
     pages: (text.match(/\/Type \/Page\b(?!s)/g) ?? []).length,
     bookmarks: [...text.matchAll(/\/Title \(([^)]*)\)/g)].map((m) => m[1]!),
     head: text.slice(0, 5),
+    size: /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(text)!.slice(1, 3).map((n) => Math.round(Number(n) * 100) / 100),
+    trimBoxes: (text.match(/\/TrimBox \[/g) ?? []).length,
+    links: (text.match(/\/Subtype \/Link/g) ?? []).length,
+    outputIntent: /\/S \/GTS_PDFX/.test(text),
   };
 }
 
@@ -51,7 +56,7 @@ async function book(who: TestUser, body: unknown) {
 }
 
 describe("the cookbook PDF", () => {
-  it("binds every recipe into one book: cover, by, contents, a page per chapter and recipe, back cover", async () => {
+  it("binds every recipe into one A5 book: cover, by, contents, chapters opening on the right, two pages a recipe, back cover", async () => {
     const { res, pdf } = await book(robin, {});
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/pdf");
@@ -59,14 +64,16 @@ describe("the cookbook PDF", () => {
     expect(pdf!.head).toBe("%PDF-");
     // Breakfast, Soups, Mains, Desserts: four chapters of one recipe each.
     expect(pdf!.bookmarks).toEqual(expect.arrayContaining(["By", "Breakfast & brunch", "Saturday pancakes", "Soups & salads", "Pea soup", "Mains", "Tomato pasta", "Baking & desserts", "Grandma's secret cake"]));
-    expect(pdf!.pages).toBe(1 + 1 + 1 + 4 + 4 + 1);
+    expect(pdf!.size).toEqual([419.53, 595.28]);
+    // Each chapter: its opener on a right-hand page, the recipe's spread, and a Notes page so the next chapter opens on the right too.
+    expect(pdf!.pages).toBe(1 + 1 + 1 + 4 * (1 + 2 + 1) + 1);
   });
 
   it("only has what the person can see", async () => {
     const { pdf } = await book(sam, { chapters: "none" });
     expect(pdf!.bookmarks).not.toContain("Grandma's secret cake");
-    // No chapters: no chapter pages.
-    expect(pdf!.pages).toBe(1 + 1 + 1 + 3 + 1);
+    // No chapters: no chapter pages. Recipes start on a left-hand page, so a Notes page follows the contents, and one ends the book.
+    expect(pdf!.pages).toBe(1 + 1 + 1 + 1 + 3 * 2 + 1 + 1);
     const { res } = await book(sam, { ids: [ids.secret] });
     expect(res.status).toBe(404);
   });
@@ -81,12 +88,38 @@ describe("the cookbook PDF", () => {
       title: "Our kitchen",
     });
     expect(pdf!.bookmarks).toEqual(expect.arrayContaining(["Sunday best", "Pea soup", "Saturday pancakes", "Tomato pasta"]));
-    expect(pdf!.pages).toBe(1 + 1 + 1 + 1 + 3 + 1);
+    expect(pdf!.pages).toBe(1 + 1 + 1 + 1 + 3 * 2 + 1 + 1);
   });
 
   it("turns down a custom book without chapters, and covers it doesn't have", async () => {
     expect((await book(robin, { chapters: "custom" })).res.status).toBe(400);
     expect((await book(robin, { cover: "poster" })).res.status).toBe(400);
+  });
+
+  it("makes the print files: inside pages and a cover with its spine, with bleed and no links", async () => {
+    const res = await robin.request("/api/recipes/cookbook", { method: "POST", body: { print: true } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/zip");
+    const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    expect(Object.keys(files).sort()).toEqual(["README.txt", "cookbook-cover.pdf", "cookbook-interior.pdf"]);
+    const inside = read(files["cookbook-interior.pdf"]!.buffer as ArrayBuffer);
+    const bleed = 3 * 72 / 25.4;
+    // No covers inside, and an even number of pages.
+    expect(inside.pages).toBe(1 + 1 + 4 * (1 + 2 + 1));
+    expect(inside.size[0]).toBeCloseTo(419.53 + 2 * bleed, 1);
+    expect(inside.size[1]).toBeCloseTo(595.28 + 2 * bleed, 1);
+    expect(inside.trimBoxes).toBe(inside.pages);
+    expect(inside.links).toBe(0);
+    expect(inside.outputIntent).toBe(true);
+    const cover = read(files["cookbook-cover.pdf"]!.buffer as ArrayBuffer);
+    expect(cover.pages).toBe(1);
+    const spine = (inside.pages / 444 + 0.06) * 72;
+    expect(cover.size[0]).toBeCloseTo(2 * 419.53 + spine + 2 * bleed, 1);
+    expect(new TextDecoder().decode(files["README.txt"])).toContain(`Pages: ${inside.pages}`);
+
+    const given = await robin.request("/api/recipes/cookbook", { method: "POST", body: { print: true, spineMm: 10 } });
+    const wide = read(unzipSync(new Uint8Array(await given.arrayBuffer()))["cookbook-cover.pdf"]!.buffer as ArrayBuffer);
+    expect(wide.size[0]).toBeCloseTo(2 * 419.53 + 10 * 72 / 25.4 + 2 * bleed, 1);
   });
 
   it("draws every cover", async () => {

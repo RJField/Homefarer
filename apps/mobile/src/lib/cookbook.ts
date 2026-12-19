@@ -33,6 +33,21 @@ export async function downloadCookbookPdf(request: CookbookRequest): Promise<voi
   await Sharing.shareAsync(target.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: 'Save your cookbook' });
 }
 
+/** Makes the print-ready files (inside pages and cover, zipped) and saves them like the PDF. */
+export async function downloadCookbookPrint(request: CookbookRequest): Promise<void> {
+  const name = `homefarer-cookbook-print-${today()}.zip`;
+  const bytes = await api.cookbookPrint(request);
+  if (Platform.OS === 'web') {
+    save(new Blob([bytes], { type: 'application/zip' }), name);
+    return;
+  }
+  const target = new File(new Directory(Paths.cache), name);
+  if (target.exists) target.delete();
+  target.create();
+  await target.write(new Uint8Array(bytes));
+  await Sharing.shareAsync(target.uri, { mimeType: 'application/zip', dialogTitle: 'Save the files for the printer' });
+}
+
 /** Saves the recipes as a zip with one PDF each. */
 export async function downloadCookbook(ids?: string[]): Promise<void> {
   const name = `homefarer-cookbook-${today()}.zip`;

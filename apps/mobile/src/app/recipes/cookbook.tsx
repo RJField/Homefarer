@@ -13,7 +13,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
-import { downloadCookbook, downloadCookbookPdf } from '@/lib/cookbook';
+import { downloadCookbook, downloadCookbookPdf, downloadCookbookPrint } from '@/lib/cookbook';
 import { useMe, useRecipes } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -68,6 +68,7 @@ function Cookbook() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [zipBusy, setZipBusy] = useState(false);
+  const [printBusy, setPrintBusy] = useState(false);
 
   const shownTitle = title.trim() || defaultCookbookTitle(household?.name ?? null);
   const onCover = useMemo(() => coverCast(cast, cast.filter((m) => !left.includes(m.id)).map((m) => m.id)), [cast, left]);
@@ -99,8 +100,10 @@ function Cookbook() {
     setMode(next);
   }
 
-  async function make() {
-    setBusy(true);
+  /** The book as one PDF, or with `print` the files for a print shop. */
+  async function make(print = false) {
+    const setWorking = print ? setPrintBusy : setBusy;
+    setWorking(true);
     setError(null);
     const custom = mode === 'ai' || mode === 'custom';
     const request: CookbookRequest = {
@@ -114,11 +117,11 @@ function Cookbook() {
       castIds: left.length ? onCover.map((m) => m.id) : undefined,
     };
     try {
-      await downloadCookbookPdf(request);
+      await (print ? downloadCookbookPrint : downloadCookbookPdf)(request);
     } catch (e) {
       setError(e);
     } finally {
-      setBusy(false);
+      setWorking(false);
     }
   }
 
@@ -263,7 +266,11 @@ function Cookbook() {
         ) : null}
       </Section>
 
-      <Button title="Make the cookbook" onPress={make} busy={busy} />
+      <Button title="Make the cookbook" onPress={() => make()} busy={busy} />
+      <Button kind="secondary" title="Files for a print shop" onPress={() => make(true)} busy={printBusy} />
+      <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+        A5 pages with bleed and a cover with its spine, ready to upload to Lulu, Blurb and the like.
+      </ThemedText>
       <ErrorText error={error} />
       <Pressable
         accessibilityRole="button"

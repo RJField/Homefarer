@@ -4,6 +4,7 @@ import {
   type RecipeDraft, MAX_PHOTO_BYTES, MAX_PHOTO_PAGES, MAX_PHOTOS_BYTES,
 } from "@homefarer/shared";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { strToU8, zipSync } from "fflate";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
@@ -15,7 +16,7 @@ import { asUser } from "../db/request";
 import { notify } from "../live";
 import { FetchRefused, safeFetchText } from "../recipes/safe-fetch";
 import { cookbookZip } from "../recipes/cookbook";
-import { cookbookPdf } from "../recipes/cookbook-book";
+import { cookbookPdf, cookbookPrint, printNotes } from "../recipes/cookbook-book";
 import { aiChapters } from "../ai/cookbook-chapters";
 import { exportFamilies } from "../recipes/family";
 import { recipeFromHtml } from "../recipes/schema-org";
@@ -134,8 +135,9 @@ export const recipes = new Hono<AppEnv>()
   })
 
   /**
-   * The cookbook as one PDF: a cover with the household drawn in, a page of
-   * who's in the household today, contents, chapters and a back cover. The
+   * The cookbook as one A5 PDF: a cover with the household drawn in, a page of
+   * who's in the household today, contents, chapters and a back cover. With
+   * `print`, a zip of the files a print-on-demand printer asks for instead. The
    * recipes are the ones picked (or every recipe the person can see), or,
    * with custom chapters, the ones the chapters name. Recipes the person
    * can't see are skipped.
@@ -160,7 +162,7 @@ export const recipes = new Hono<AppEnv>()
     // The book belongs to the viewer's own household, whoever added each recipe.
     const family = familyOf({ householdId: null });
     const householdId = [...viewer.memberships.keys()][0] ?? viewer.userId;
-    const pdf = await cookbookPdf({
+    const book = {
       title: input.title || defaultCookbookTitle(family.householdName),
       subtitle: input.subtitle || null,
       cover: input.cover,
@@ -170,8 +172,21 @@ export const recipes = new Hono<AppEnv>()
       family,
       coverCast: coverCast(family.cast, input.castIds),
       seed: householdId,
-    });
+    };
     const date = new Date().toISOString().slice(0, 10);
+    if (input.print) {
+      const files = await cookbookPrint(book, { spineMm: input.spineMm });
+      const zip = zipSync({
+        "cookbook-interior.pdf": files.interior,
+        "cookbook-cover.pdf": files.cover,
+        "README.txt": strToU8(printNotes(files.pages, files.spineMm, input.spineMm !== undefined)),
+      }, { level: 0 });
+      return c.body(zip as Uint8Array<ArrayBuffer>, 200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="homefarer-cookbook-print-${date}.zip"`,
+      });
+    }
+    const pdf = await cookbookPdf(book);
     return c.body(pdf as Uint8Array<ArrayBuffer>, 200, {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="homefarer-cookbook-${date}.pdf"`,
