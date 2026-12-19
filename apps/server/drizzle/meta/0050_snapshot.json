@@ -1,6 +1,6 @@
 {
-  "id": "bebf4595-fe8c-46d2-9616-77b0bbe3768e",
-  "prevId": "6579c4bf-fdea-4142-aa1b-46bbcb4275c8",
+  "id": "fc9e4905-23fc-4e39-af05-8520b9c145a9",
+  "prevId": "26f56dc6-e057-46e9-91da-b49efdc8e5fb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1791,6 +1791,12 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "assignee_id": {
+          "name": "assignee_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "pet_id": {
           "name": "pet_id",
           "type": "uuid",
@@ -1836,6 +1842,21 @@
           "columns": [
             {
               "expression": "household_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "chore_assignee_idx": {
+          "name": "chore_assignee_idx",
+          "columns": [
+            {
+              "expression": "assignee_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1897,6 +1918,19 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "chore_assignee_id_user_id_fk": {
+          "name": "chore_assignee_id_user_id_fk",
+          "tableFrom": "chore",
+          "tableTo": "user",
+          "columnsFrom": [
+            "assignee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
         "chore_pet_id_household_pet_id_fk": {
           "name": "chore_pet_id_household_pet_id_fk",
           "tableFrom": "chore",
@@ -1953,6 +1987,12 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "assignee_id": {
+          "name": "assignee_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "assigned_by": {
           "name": "assigned_by",
           "type": "text",
@@ -1968,6 +2008,21 @@
         }
       },
       "indexes": {
+        "chore_assignment_assignee_idx": {
+          "name": "chore_assignment_assignee_idx",
+          "columns": [
+            {
+              "expression": "assignee_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "chore_assignment_assignee_ids_idx": {
           "name": "chore_assignment_assignee_ids_idx",
           "columns": [
@@ -1996,6 +2051,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "chore_assignment_assignee_id_user_id_fk": {
+          "name": "chore_assignment_assignee_id_user_id_fk",
+          "tableFrom": "chore_assignment",
+          "tableTo": "user",
+          "columnsFrom": [
+            "assignee_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "chore_assignment_assigned_by_user_id_fk": {
@@ -4470,6 +4538,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "days": {
+          "name": "days",
+          "type": "date[]",
+          "primaryKey": false,
+          "notNull": false
         },
         "started_at": {
           "name": "started_at",

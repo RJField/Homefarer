@@ -1,4 +1,4 @@
-import { AISLES, aisleOf, formatAmount, parseQuickEntry, requestedItems, type Aisle } from '@homefarer/shared';
+import { AISLES, aisleOf, forTripDays, formatAmount, parseQuickEntry, requestedItems, type Aisle } from '@homefarer/shared';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -14,6 +14,7 @@ import { Button, Card, Chip, CollapsibleSection, ErrorText, Loading, Screen, Tex
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChatMessage, type ListItem, type ShoppingList } from '@/lib/api';
+import { shortDay } from '@/lib/dates';
 import { keys, useAddItem, useChat, useChats, useIsOnline, useMe, useTickItem, useTrip } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -55,6 +56,8 @@ function Trip() {
   });
   // The footer floats above the menu, so the list pads by its height too and its last row can scroll clear of both.
   const [footerHeight, setFooterHeight] = useState(0);
+  // Shopping for some days' meals: the other days' lines can be brought back for a look.
+  const [allDays, setAllDays] = useState(false);
   const onFooterLayout = useCallback((e: LayoutChangeEvent) => {
     const next = Math.ceil(e.nativeEvent.layout.height);
     setFooterHeight((was) => (was === next ? was : next));
@@ -83,7 +86,11 @@ function Trip() {
   const names = new Map(me.data?.households.flatMap((h) => h.members.map((m) => [m.userId, m.name] as const)));
 
   const loaded = lists.map((q) => q.data).filter((l): l is ShoppingList => Boolean(l));
-  const rows: Row[] = loaded.flatMap((list) => list.items.map((item) => ({ item, list })));
+  const everything: Row[] = loaded.flatMap((list) => list.items.map((item) => ({ item, list })));
+  const days = t.days ?? null;
+  const forDays = everything.filter((r) => forTripDays(r.item.sources, days));
+  const rows = allDays ? everything : forDays;
+  const otherDays = everything.length - forDays.length;
   const done = rows.filter((r) => r.item.checked).length;
   // Still to get, by store section. What's in the basket folds away at the end, so the list gets shorter as you go.
   const groups = new Map<Aisle, Row[]>();
@@ -121,6 +128,11 @@ function Trip() {
                 {done} of {rows.length}
               </ThemedText>
             </View>
+            {days ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                For the meals on {days.map(shortDay).join(', ')}, and everything else on the {loaded.length === 1 ? 'list' : 'lists'}.
+              </ThemedText>
+            ) : null}
             {t.otherLists ? (
               <ThemedText type="small" themeColor="textSecondary">
                 And {t.otherLists} of {t.shopper.name}&apos;s own {t.otherLists === 1 ? 'list' : 'lists'}, which only they see.
@@ -168,6 +180,15 @@ function Trip() {
                 ))}
               </Card>
             </CollapsibleSection>
+          ) : null}
+          {otherDays ? (
+            <Pressable accessibilityRole="button" onPress={() => setAllDays((a) => !a)} style={styles.otherDays}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+                {allDays
+                  ? `Showing ${otherDays} ${otherDays === 1 ? 'line' : 'lines'} for other days' meals. Hide them`
+                  : `${otherDays} ${otherDays === 1 ? 'line is' : 'lines are'} for other days' meals. Show them`}
+              </ThemedText>
+            </Pressable>
           ) : null}
           <ErrorText error={finish.error} />
         </Screen>
@@ -418,4 +439,5 @@ const styles = StyleSheet.create({
   },
   addBox: { gap: Spacing.two },
   center: { textAlign: 'center' },
+  otherDays: { minHeight: 44, justifyContent: 'center' },
 });

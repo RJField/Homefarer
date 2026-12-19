@@ -73,6 +73,8 @@ export interface ShoppingTrip {
   chatId: string;
   /** The shopper let the household know. */
   announce: boolean;
+  /** Shopping only for the meals planned on these days; null for every meal. Counts here leave the other days' lines out. */
+  days?: string[] | null;
   lists: { id: string; name: string; visibility: Visibility; total: number; done: number }[];
   /** Lists on the trip this person can't open, such as the shopper's own. */
   otherLists: number;

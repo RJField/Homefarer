@@ -239,6 +239,11 @@ export const startShoppingTripSchema = z.object({
   listIds: z.array(z.uuid()).min(1).max(20),
   /** Send the rest of the household a notification. The trip's chat is made either way. */
   announce: z.boolean().default(true),
+  /**
+   * Shop only for the meals planned on these days ("2026-12-21"), in the shopper's own calendar. Lines that planned
+   * meals on other days put on the list are left off the trip; everything else stays. Null: every meal.
+   */
+  days: z.array(daySchema).min(1).max(14).nullable().default(null),
 });
 export type StartShoppingTrip = z.infer<typeof startShoppingTripSchema>;
 

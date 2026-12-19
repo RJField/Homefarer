@@ -107,6 +107,14 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   Chores tabs and Google calendars, and when any of them ticks it off it's
   done for everyone. Meal slots work the same way ("Sam and Alex cook").
 
+### Shopping
+
+- Going shopping, you can pick which of the next 7 days' meals you're
+  shopping for. The trip then leaves off lines that only other days' meals
+  put on the list, so fresh food can wait for a later shop. Anything typed
+  in or asked for still comes along, and the other days' lines are one tap
+  away on the trip.
+
 ### When you update
 
 - If you installed from a git checkout, `git pull` then `docker compose up -d --build`
