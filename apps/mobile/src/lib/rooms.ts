@@ -24,7 +24,7 @@ export const ROOMS: Record<RoomId, RoomInfo> = {
     name: 'Kitchen',
     pillar: "Tonight and the week's meals",
     tabs: [
-      { href: '/plan', label: 'Week plan' },
+      { href: '/plan', label: 'Weekly menu' },
       { href: '/meal-settings', label: 'Meal settings' },
     ],
   },

@@ -15,14 +15,14 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 | Room | Pillar | What's there |
 | --- | --- | --- |
 | **Home** | The day at a glance | A greeting with your household's own family scene, a quick add box for the grocery list (with AI on, a short chat with the assistant), a "Needs you" card (the weekly check-in, meal suggestions to vote on), a door into each room with what's waiting there, and "Food for thought" about the week's meals |
-| **Kitchen** | Tonight and the week's meals | The week plan (meals, who cooks, and dietary clashes) and meal settings: which meals and days the household plans, and whether cooking and cleaning up are chores |
+| **Kitchen** | Tonight and the week's meals | The weekly menu (meals, who cooks, and dietary clashes) and meal settings: which meals and days the household plans, and whether cooking and cleaning up are chores |
 | **Pantry** | Lists, shopping and recipes | Shopping lists, staples, "I'm going shopping" trips, and the recipe collection |
 | **Utility room** | Chores around the home | Chores and maintenance, by person and by day |
 | **Living room** | Chats, family events and your household | Chats, the family calendar, and the Household page: members, pets, dietary needs, settings, notifications, appearance and your data |
 
 ### Kitchen: meals
 
-- **Week plan** with the meal slots your household uses, at your own meal times. Planning a meal puts its ingredients on the grocery list, minus the staples you always have, and the list shows which recipe each item came from.
+- **Weekly menu** with the meal slots your household uses, at your own meal times. Planning a meal puts its ingredients on the grocery list, minus the staples you always have, and the list shows which recipe each item came from.
 - **Meal suggestions**: suggest a recipe for a day, the family votes yes, meh or no, and you add it to the plan.
 - **Who cooks**: whoever plans a meal cooks it until they hand it on. Cooking (and, if the household wants, cleaning up after) shows up as a chore.
 - **Dietary needs** per person, with warnings on the plan and on recipes when a meal clashes with someone's needs.

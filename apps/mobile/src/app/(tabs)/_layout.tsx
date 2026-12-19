@@ -13,7 +13,7 @@ export default function TabsLayout() {
       screenLayout={({ route, children }) => <RoomProvider route={route.name}>{children}</RoomProvider>}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="lists" options={{ title: 'Shopping lists' }} />
-      <Tabs.Screen name="plan" options={{ title: 'Week plan' }} />
+      <Tabs.Screen name="plan" options={{ title: 'Weekly menu' }} />
       <Tabs.Screen name="meal-settings" options={{ title: 'Meal settings' }} />
       <Tabs.Screen name="recipes" options={{ title: 'Recipes' }} />
       <Tabs.Screen name="staples" options={{ title: 'Staples' }} />

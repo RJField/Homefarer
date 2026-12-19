@@ -36,7 +36,7 @@ export function RoomProvider({ route, children }: { route: string; children: Rea
   return createElement(RoomContext.Provider, { value }, children);
 }
 
-/** The room of the screen this is drawn in: the kitchen on the week plan, the pantry on a list, and so on. */
+/** The room of the screen this is drawn in: the kitchen on the weekly menu, the pantry on a list, and so on. */
 export function useRoom(): Room {
   return useContext(RoomContext).room;
 }
