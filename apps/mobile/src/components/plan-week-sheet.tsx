@@ -11,7 +11,7 @@ import { Button, Chip, ErrorText, Loading, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type Meal, type RecipeSummary } from '@/lib/api';
-import { addDays, fromDay, longDay, today } from '@/lib/dates';
+import { addDays, fromDay, longDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
 import { keys, useIsOnline, useMealPlan, useMealTimes, useRecipes } from '@/lib/queries';
 
@@ -23,8 +23,8 @@ const FILTERS = [
 ] as const;
 type Filter = (typeof FILTERS)[number]['key'];
 
-/** A meal on a day, as the strip needs it. */
-type Planned = { title: string; recipeId: string | null };
+/** A meal on a day, as the strip and the day's list need it. */
+type Planned = Pick<Meal, 'id' | 'slot' | 'title' | 'recipeId'>;
 
 const minutes = (r: RecipeSummary) => (r.prepMinutes ?? 0) + (r.cookMinutes ?? 0);
 const weekday = (day: string) => fromDay(day).toLocaleDateString(undefined, { weekday: 'short' });
@@ -33,6 +33,7 @@ const weekday = (day: string) => fromDay(day).toLocaleDateString(undefined, { we
  * "Plan menu": fill the week's days with recipes, one tap each. A tap puts the recipe on the day in focus, then
  * focus moves to the next day with nothing planned; tapping a day picks where the next one goes. Each meal is
  * planned as it's tapped, in the household's usual meal (dinner, for most), with its groceries on the list.
+ * The day in focus lists what's already on it, each with an × to take it off again.
  */
 export function PlanWeekSheet({
   visible,
@@ -59,29 +60,28 @@ export function PlanWeekSheet({
 
   // What was added here, day by day, so the strip shows it straight away.
   const [added, setAdded] = useState<Record<string, Planned[]>>({});
+  // Meals taken off here, so they leave the strip before the plan catches up.
+  const [removed, setRemoved] = useState<string[]>([]);
   const [target, setTarget] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  /** The day's meals: what the plan has, plus what was added here that the plan hasn't caught up with yet. */
+  /** The day's meals: what the plan has, plus what was added here that it hasn't caught up with, less what was removed here. */
   const plannedOn = (d: string): Planned[] => {
-    const have = meals(d).map((m) => ({ title: m.title, recipeId: m.recipeId }));
-    const waiting = [...have];
-    for (const a of added[d] ?? []) {
-      const i = waiting.findIndex((m) => m.recipeId === a.recipeId);
-      if (i >= 0) waiting.splice(i, 1);
-      else have.push(a);
-    }
-    return have;
+    const have: Planned[] = meals(d);
+    const fresh = (added[d] ?? []).filter((a) => !have.some((m) => m.id === a.id));
+    return [...have, ...fresh].filter((m) => !removed.includes(m.id));
   };
   const isOpen = (d: string) => plannedOn(d).length === 0;
   const recipeById = (id: string | null) => (id ? recipes.data?.find((r) => r.id === id) : undefined);
   /** The first open day from `from` on, else from the start of the week. */
   const nextOpen = (from: string | null) => days.find((d) => (from === null || d >= from) && isOpen(d)) ?? days.find(isOpen) ?? null;
   const focus = target ?? nextOpen(null);
-  const count = Object.values(added).reduce((n, t) => n + t.length, 0);
+  const count = Object.values(added).reduce((n, t) => n + t.filter((m) => !removed.includes(m.id)).length, 0);
+  const changed = count > 0 || removed.length > 0;
+  const focusMeals = focus ? plannedOn(focus) : [];
 
   // Recipes cooked in the last four weeks, latest first.
   const lately = useMemo(() => {
@@ -103,8 +103,8 @@ export function PlanWeekSheet({
     setBusy(recipe.id);
     setError(null);
     try {
-      await api.planMeal({ day, slot, recipeId: recipe.id, servings: recipe.servings, shared: true });
-      setAdded((a) => ({ ...a, [day]: [...(a[day] ?? []), { title: recipe.title, recipeId: recipe.id }] }));
+      const meal = await api.planMeal({ day, slot, recipeId: recipe.id, servings: recipe.servings, shared: true });
+      setAdded((a) => ({ ...a, [day]: [...(a[day] ?? []), meal] }));
       // On to the next day with nothing on it, now that this one has something.
       setTarget(days.find((d) => d > day && isOpen(d)) ?? days.find((d) => d !== day && isOpen(d)) ?? null);
     } catch (e) {
@@ -114,12 +114,29 @@ export function PlanWeekSheet({
     }
   }
 
+  /** Takes a meal off its day, and its groceries off the list. Focus stays on the day, so it can be refilled. */
+  async function remove(meal: Planned) {
+    if (busy) return;
+    setBusy(meal.id);
+    setError(null);
+    try {
+      await api.removeMeal(meal.id);
+      setRemoved((r) => [...r, meal.id]);
+      if (focus) setTarget(focus);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function close() {
-    if (count) {
+    if (changed) {
       void qc.invalidateQueries({ queryKey: keys.plan });
       void qc.invalidateQueries({ queryKey: keys.lists });
     }
     setAdded({});
+    setRemoved([]);
     setTarget(null);
     setSearch('');
     onClose();
@@ -194,6 +211,26 @@ export function PlanWeekSheet({
               'Every day has a meal. Tap a day to add another to it.'
             )}
           </ThemedText>
+          {focusMeals.length ? (
+            <View style={styles.dayMeals}>
+              {focusMeals.map((m) => (
+                <View key={m.id} style={[styles.dayMeal, { backgroundColor: theme.backgroundElement, opacity: busy === m.id ? 0.6 : 1 }]}>
+                  <ThemedText type="small" numberOfLines={1} style={styles.flex}>
+                    <ThemedText type="smallBold">{SLOT_LABEL[m.slot]}:</ThemedText> {m.title}
+                  </ThemedText>
+                  <Pressable
+                    onPress={() => remove(m)}
+                    disabled={!online || Boolean(busy)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${m.title} from ${focus ? longDay(focus) : 'the plan'}`}
+                    style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
+                    <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{busy === m.id ? '…' : '×'}</ThemedText>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          ) : null}
 
           <TextField placeholder="Search recipes" value={search} onChangeText={setSearch} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} style={styles.filterRow}>
@@ -282,6 +319,10 @@ const styles = StyleSheet.create({
   markText: { fontSize: 10, lineHeight: 13, fontWeight: 700 },
   slotDay: { fontSize: 11, lineHeight: 14 },
   slotMeal: { fontSize: 10, lineHeight: 13, maxWidth: '100%' },
+  dayMeals: { gap: Spacing.one },
+  dayMeal: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderRadius: 10, paddingLeft: Spacing.three, paddingRight: Spacing.one, minHeight: 36 },
+  remove: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  removeText: { fontSize: 20, lineHeight: 22, fontWeight: 700 },
   filterRow: { flexGrow: 0 },
   filters: { gap: Spacing.two },
   scroll: { flex: 1 },
