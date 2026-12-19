@@ -767,3 +767,79 @@ export function nightstand(x: number, floorY: number, wood: string, dark: boolea
   s += r(x + 14, floorY - 56, 4, 16, 2, "#4A4038") + lit(pth(`M${x + 6} ${floorY - 56}L${x + 10} ${floorY - 72}H${x + 22}L${x + 26} ${floorY - 56}Z`, dark ? "#FFE3A3" : A.paper));
   return s;
 }
+
+// ---------------------------------------------------------------------------
+// The dressing room, behind the avatar editor
+
+/** An open wardrobe: a rail of hanging clothes, folded jumpers on a shelf below, and doors standing open. */
+export function wardrobe(x: number, floorY: number, w: number, h: number, wood: string, wood2: string, dark: boolean) {
+  const top = floorY - h;
+  const inside = dark ? "#2A2230" : "#5A4636";
+  let s = lit(r(x, top, w, h, 6, wood));
+  s += r(x + 6, top + 8, w - 12, h - 22, 3, inside);
+  // The doors, swung open at each side.
+  s += lit(pth(`M${x} ${top + 4}L${x - 14} ${top + 12}V${floorY - 14}L${x} ${floorY - 8}Z`, wood2));
+  s += lit(pth(`M${x + w} ${top + 4}L${x + w + 14} ${top + 12}V${floorY - 14}L${x + w} ${floorY - 8}Z`, wood2));
+  s += c(x - 9, top + h * 0.5, 1.8, "#E9D9B8") + c(x + w + 9, top + h * 0.5, 1.8, "#E9D9B8");
+  // The rail and what hangs on it: shirts, a dress and a jacket.
+  const railY = top + 18;
+  s += r(x + 10, railY, w - 20, 3, 1.5, "#C9B08A");
+  const clothes: [string, number, number][] = [[A.red, 0.2, 46], [A.yellow, 0.4, 58], [A.blue, 0.6, 44], [A.purple, 0.8, 62]];
+  for (const [col, at, len] of clothes) {
+    const cx = x + w * at;
+    const hw = (w - 20) / 10 + 3;
+    s += ln(`M${n(cx - 4)} ${railY + 9}L${n(cx)} ${railY + 4}L${n(cx + 4)} ${railY + 9}`, "#8A7A6A", 1.4);
+    s += lit(pth(`M${n(cx - 4)} ${railY + 8}L${n(cx - hw)} ${railY + 13}L${n(cx - hw + 2)} ${railY + len}H${n(cx + hw - 2)}L${n(cx + hw)} ${railY + 13}L${n(cx + 4)} ${railY + 8}Z`, col));
+  }
+  // A shelf of folded jumpers.
+  const shelfY = floorY - 30;
+  s += r(x + 6, shelfY, w - 12, 4, 1, wood2);
+  const folds = [A.orange, A.teal, A.green];
+  folds.forEach((col, i) => (s += lit(r(x + 12 + i * ((w - 24) / 3), shelfY - 12, (w - 24) / 3 - 4, 12, 3, col))));
+  s += lit(r(x - 4, top - 6, w + 8, 8, 3, wood2));
+  s += r(x + 8, floorY - 6, 6, 6, 1, wood2) + r(x + w - 14, floorY - 6, 6, 6, 1, wood2);
+  return s;
+}
+
+/** A tall mirror on a stand, ringed with little bulbs that light up after dark. */
+export function dressingMirror(x: number, floorY: number, w: number, h: number, frame: string, dark: boolean, id: string) {
+  const top = floorY - h;
+  const cx = x + w / 2;
+  let s = "";
+  if (dark) s += glowAt(cx, top + h * 0.4, w * 1.4, "#FFE3A3", id);
+  // The stand: two legs splayed on the floor.
+  s += lit(pth(`M${n(cx - 4)} ${floorY - 30}L${n(x + 2)} ${floorY}H${n(x + 10)}L${n(cx)} ${floorY - 22}L${n(x + w - 10)} ${floorY}H${n(x + w - 2)}L${n(cx + 4)} ${floorY - 30}Z`, frame));
+  const mh = h - 26;
+  s += lit(r(x, top, w, mh, w / 2, frame));
+  s += r(x + 6, top + 6, w - 12, mh - 12, (w - 12) / 2, dark ? "#7C8DA8" : "#DCE7EE");
+  s += pth(`M${n(x + w * 0.28)} ${n(top + mh * 0.42)}L${n(x + w * 0.62)} ${n(top + mh * 0.16)}L${n(x + w * 0.72)} ${n(top + mh * 0.24)}L${n(x + w * 0.36)} ${n(top + mh * 0.52)}Z`, "#FFFFFF", `opacity="${dark ? 0.3 : 0.6}"`);
+  // Bulbs round the frame: up each side and over the top.
+  const bulb = (bx: number, by: number) => c(bx, by, 2.6, dark ? "#FFF1C2" : "#FFF8EC");
+  const rr = w / 2 - 3;
+  for (let i = 0; i < 4; i++) {
+    const by = top + w / 2 + ((mh - w) * i) / 3;
+    s += bulb(x + 3, by) + bulb(x + w - 3, by);
+  }
+  for (let i = 1; i < 4; i++) s += bulb(cx - Math.cos((Math.PI * i) / 4) * rr, top + w / 2 - Math.sin((Math.PI * i) / 4) * rr);
+  return s;
+}
+
+/** A hat stand with a hat on top and a scarf hung on its side. */
+export function hatStand(x: number, floorY: number, h: number, wood: string) {
+  const top = floorY - h;
+  let s = lit(r(x - 2.5, top, 5, h, 2.5, wood)) + lit(el(x, floorY - 2, 14, 4, wood));
+  s += ln(`M${x} ${top + 14}L${x - 12} ${top + 6}M${x} ${top + 14}L${x + 12} ${top + 6}`, wood, 3);
+  s += lit(pth(`M${x - 11} ${top + 2}Q${x} ${top - 22} ${x + 11} ${top + 2}Z`, A.orange) + r(x - 16, top, 32, 5, 2.5, mixc(A.orange, "#000000", 0.15)));
+  s += lit(pth(`M${x + 10} ${top + 8}Q${x + 18} ${top + 30} ${x + 12} ${top + 58}H${x + 4}Q${x + 10} ${top + 30} ${x + 4} ${top + 12}Z`, A.teal));
+  s += r(x + 5, top + 40, 9, 3, 1, "#FFFFFF", `opacity=".6"`) + r(x + 5, top + 48, 9, 3, 1, "#FFFFFF", `opacity=".6"`);
+  return s;
+}
+
+/** A low bench with shoes on top and underneath. */
+export function shoeBench(x: number, floorY: number, w: number, wood: string) {
+  let s = lit(r(x, floorY - 26, w, 7, 3, wood)) + r(x + 4, floorY - 19, 5, 19, 1, wood) + r(x + w - 9, floorY - 19, 5, 19, 1, wood);
+  const shoe = (sx: number, sy: number, col: string) => lit(pth(`M${sx} ${sy}V${sy - 8}Q${sx + 4} ${sy - 10} ${sx + 8} ${sy - 6}L${sx + 16} ${sy - 3}Q${sx + 18} ${sy} ${sx + 16} ${sy}Z`, col));
+  s += shoe(x + 8, floorY - 26, A.red) + shoe(x + 26, floorY - 26, A.red);
+  s += shoe(x + 12, floorY, A.blue) + shoe(x + w - 32, floorY, A.ink);
+  return s;
+}

@@ -89,17 +89,19 @@ function lanternK(light: [string, string], dark: [string, string], glow: string)
     { top: dark[0], bot: dark[1], glow, floor: mixc(dark[0], "#000000", 0.3), floor2: mixc(dark[0], "#000000", 0.45), sten: "rgba(255,255,255,.05)", dots: mixc(glow, "#FFFFFF", 0.5) },
   ];
 }
-const PLACE_COLOURS: Record<Place, { soft: [string, string]; lantern: [K, K] }> = {
+const PLACE_COLOURS: Record<Place | "dressing", { soft: [string, string]; lantern: [K, K] }> = {
   hallway: { soft: ["#5B6B3A", "#B5C98A"], lantern: lanternK(["#9CC25A", "#DDF2A8"], ["#14240E", "#2F4A1C"], "#C8F27A") },
   dining: { soft: ["#8A4F2A", "#E9A070"], lantern: lanternK(["#F0886A", "#FFD0B0"], ["#2A0F14", "#5E2430"], "#FF9A6A") },
   garden: { soft: ["#3F7A3A", "#8FD08A"], lantern: lanternK(["#5CC86A", "#C8F5C0"], ["#0A2412", "#164A26"], "#7AF2A0") },
   market: { soft: ["#8A6A1F", "#E8C25A"], lantern: lanternK(["#F2C23A", "#FFEBA8"], ["#261C06", "#574012"], "#FFD25A") },
   study: { soft: ["#3B4F7A", "#8FA8E0"], lantern: lanternK(["#5A8AF0", "#BFD4FF"], ["#0E1638", "#22357A"], "#8AB0FF") },
   bedroom: { soft: ["#4A3B6E", "#A99BE0"], lantern: lanternK(["#9A7AF0", "#DCCFFF"], ["#140C33", "#33206E"], "#B89BFF") },
+  // Not a place a household can be shown in: it's only behind the avatar editor.
+  dressing: { soft: ["#7A3F5C", "#E3A0BE"], lantern: lanternK(["#F07AAE", "#FFD0E4"], ["#2A0C20", "#5E214A"], "#FF9AC8") },
 };
 /** Each soft theme leans the extra places a little towards its own colour. */
 const THEME_LEAN: Record<Exclude<Theme, "lantern">, string> = { heather: "#8A4A2E", inkClay: "#6E4567", workshop: "#4D5F78" };
-export function placeWall(theme: Theme, place: Place, dark: boolean): K {
+export function placeWall(theme: Theme, place: Place | "dressing", dark: boolean): K {
   const p = PLACE_COLOURS[place];
   if (theme === "lantern") return p.lantern[dark ? 1 : 0];
   const lean = THEME_LEAN[theme];
@@ -303,6 +305,22 @@ function place(kind: Place, theme: Theme, s: P.Stuff, dark: boolean, id: string)
 }
 
 // ---------------------------------------------------------------------------
+// The dressing room, behind the avatar editor. One person or pet stands in the middle (x 250 to 350), with the
+// wardrobe and the mirror either side of them, inside the middle 360 a phone shows (x 120 to 480); the shoe bench
+// and the plant only show on wider screens.
+
+function dressing(theme: Theme, s: P.Stuff, dark: boolean, id: string) {
+  let out = P.picture(40, 40, 46, 38, "sun", s.wood, -3) + P.picture(526, 34, 40, 50, "hills", s.wood, 2);
+  out += ground(68, 70) + P.shoeBench(36, floorY, 64, s.wood);
+  out += ground(186, 110) + P.wardrobe(140, floorY, 92, 150, s.wood, s.wood2, dark);
+  out += ground(392, 60) + P.dressingMirror(364, floorY, 56, 150, theme === "lantern" ? P.A.gold : "#C9A25A", dark, `${id}m`);
+  out += ground(452, 30) + P.hatStand(452, floorY, 120, s.wood);
+  out += ground(520, 40) + P.plant(520, floorY, 60, "tall");
+  out += P.rug(cx, floorY, 150, s.sofa[0], mixc(s.sofa[0], "#FFFFFF", 0.4));
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Seasonal overlays, drawn over any scene: light and dark, see-through everywhere else
 
 function moment(kind: Moment, dark: boolean) {
@@ -442,6 +460,7 @@ export function paintAll(outDir: string) {
         }
       }
       for (const p of PLACES) write(`places/${theme}-${p}-${mode}`, base(p, placeWall(theme, p, dark), dark) + place(p, theme, s, dark, `${theme}${p}${mode}`));
+      write(`dressing/${theme}-${mode}`, base("dressing", placeWall(theme, "dressing", dark), dark) + dressing(theme, s, dark, `${theme}dressing${mode}`));
     }
   for (const m of MOMENTS) for (const dark of [false, true]) write(`moments/${m}-${dark ? "dark" : "light"}`, defs(WALLS.lantern.living![dark ? 1 : 0], cx, 100, 200) + moment(m, dark));
   return files;
