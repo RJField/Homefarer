@@ -28,7 +28,7 @@ export type Palette = {
   danger: string;
 };
 
-export type ThemeName = 'heather' | 'inkClay' | 'workshop' | 'lantern';
+export type ThemeName = 'heather' | 'claret' | 'inkClay' | 'workshop' | 'lantern';
 
 /**
  * The app's rooms. Home is the house itself; each pillar is a room with its own colour:
@@ -92,6 +92,42 @@ export const Themes: Record<ThemeName, Theme> = {
     rooms: {
       light: { kitchen: '#9A4513', pantry: '#4F5E1F', utility: '#2E5B58', living: '#5A4180', onRoom: '#FFFFFF' },
       dark: { kitchen: '#F2A066', pantry: '#BFCB7A', utility: '#82C2BA', living: '#C2A8E8', onRoom: '#1A1412' },
+    },
+  },
+  claret: {
+    name: 'Claret',
+    description: 'Burgundy, pine and mustard on parchment, like mulled wine by the fire.',
+    light: {
+      text: '#2C1E1C',
+      textSecondary: '#6B5650',
+      background: '#F1E6DA',
+      backgroundElement: '#FCF6EE',
+      backgroundSelected: '#E7D8C8',
+      border: '#DCC9B6',
+      tint: '#6E1A2B',
+      onTint: '#FFFFFF',
+      secondary: '#3E5A2E',
+      accent: '#D4A02A',
+      onAccent: '#2A1A0C',
+      danger: '#B42318',
+    },
+    dark: {
+      text: '#F4E8E1',
+      textSecondary: '#B39F98',
+      background: '#1D1514',
+      backgroundElement: '#2A1E1C',
+      backgroundSelected: '#382826',
+      border: '#433130',
+      tint: '#E8909C',
+      onTint: '#1D1514',
+      secondary: '#A9C08A',
+      accent: '#E0A63E',
+      onAccent: '#1F1406',
+      danger: '#FF7A5C',
+    },
+    rooms: {
+      light: { kitchen: '#8F4A12', pantry: '#3D5C2A', utility: '#3B5670', living: '#7A5A0E', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#EFA06A', pantry: '#A8C98A', utility: '#9DB8D6', living: '#E2BE5C', onRoom: '#1A1210' },
     },
   },
   inkClay: {

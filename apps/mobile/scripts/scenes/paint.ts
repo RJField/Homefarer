@@ -26,7 +26,7 @@ const sh = floorY - 8;
 const cx = W / 2;
 const BEVEL = 4;
 
-export const THEMES = ["heather", "inkClay", "workshop", "lantern"] as const;
+export const THEMES = ["heather", "claret", "inkClay", "workshop", "lantern"] as const;
 export const ROOMS = ["kitchen", "pantry", "utility", "living"] as const;
 export const STYLES = ["classic", "cosy", "busy", "tidy"] as const;
 export const PLACES = ["hallway", "dining", "garden", "market", "study", "bedroom"] as const;
@@ -61,12 +61,18 @@ function fromRoom(light: string, dark: string, warmth: Warmth = { day: "#FFFFFF"
 }
 export const WALLS: Record<Theme, Record<string, [K, K]>> = {
   lantern: KZ,
-  // Heather's walls are washed with warm cream rather than white, and its lamps burn amber: autumn evenings.
+  // Heather's and Claret's walls are washed with warm cream rather than white, and their lamps burn amber: autumn evenings.
   heather: {
     kitchen: fromRoom("#9A4513", "#F2A066", HEARTH),
     pantry: fromRoom("#4F5E1F", "#BFCB7A", HEARTH),
     utility: fromRoom("#2E5B58", "#82C2BA", HEARTH),
     living: fromRoom("#5A4180", "#C2A8E8", HEARTH),
+  },
+  claret: {
+    kitchen: fromRoom("#8F4A12", "#EFA06A", HEARTH),
+    pantry: fromRoom("#3D5C2A", "#A8C98A", HEARTH),
+    utility: fromRoom("#3B5670", "#9DB8D6", HEARTH),
+    living: fromRoom("#7A5A0E", "#E2BE5C", HEARTH),
   },
   inkClay: {
     kitchen: fromRoom("#A3393B", "#F08591"),
@@ -100,19 +106,19 @@ const PLACE_COLOURS: Record<Place | "dressing", { soft: [string, string]; lanter
   dressing: { soft: ["#7A3F5C", "#E3A0BE"], lantern: lanternK(["#F07AAE", "#FFD0E4"], ["#2A0C20", "#5E214A"], "#FF9AC8") },
 };
 /** Each soft theme leans the extra places a little towards its own colour. */
-const THEME_LEAN: Record<Exclude<Theme, "lantern">, string> = { heather: "#8A4A2E", inkClay: "#6E4567", workshop: "#4D5F78" };
+const THEME_LEAN: Record<Exclude<Theme, "lantern">, string> = { heather: "#8A4A2E", claret: "#7A2A35", inkClay: "#6E4567", workshop: "#4D5F78" };
 export function placeWall(theme: Theme, place: Place | "dressing", dark: boolean): K {
   const p = PLACE_COLOURS[place];
   if (theme === "lantern") return p.lantern[dark ? 1 : 0];
   const lean = THEME_LEAN[theme];
-  return fromRoom(mixc(p.soft[0], lean, 0.18), mixc(p.soft[1], lean, 0.12), theme === "heather" ? HEARTH : undefined)[dark ? 1 : 0];
+  return fromRoom(mixc(p.soft[0], lean, 0.18), mixc(p.soft[1], lean, 0.12), theme === "heather" || theme === "claret" ? HEARTH : undefined)[dark ? 1 : 0];
 }
 
 /** Wood, cloth and paint for each theme. */
 function stuff(theme: Theme, dark: boolean): P.Stuff {
-  const sofa: Record<Theme, [string, string]> = { lantern: ["#F06AA8", "#D24E8E"], heather: ["#9A2E5E", "#7C2249"], inkClay: ["#4F6C9A", "#3D5680"], workshop: ["#8A6F5E", "#6F584A"] };
-  const cabinet: Record<Theme, [string, string]> = { lantern: ["#FFF4E6", "#E8C9A8"], heather: ["#F4E9DA", "#D9C4AA"], inkClay: ["#EDE6EA", "#CDBFC8"], workshop: ["#E6E8EC", "#C4CAD3"] };
-  const rug: Record<Theme, string> = { lantern: "#FFC93C", heather: "#C07A3A", inkClay: "#8FA8C8", workshop: "#B8A898" };
+  const sofa: Record<Theme, [string, string]> = { lantern: ["#F06AA8", "#D24E8E"], heather: ["#9A2E5E", "#7C2249"], claret: ["#7E2335", "#621A29"], inkClay: ["#4F6C9A", "#3D5680"], workshop: ["#8A6F5E", "#6F584A"] };
+  const cabinet: Record<Theme, [string, string]> = { lantern: ["#FFF4E6", "#E8C9A8"], heather: ["#F4E9DA", "#D9C4AA"], claret: ["#F3E7D6", "#D6C0A4"], inkClay: ["#EDE6EA", "#CDBFC8"], workshop: ["#E6E8EC", "#C4CAD3"] };
+  const rug: Record<Theme, string> = { lantern: "#FFC93C", heather: "#C07A3A", claret: "#C99A3A", inkClay: "#8FA8C8", workshop: "#B8A898" };
   return { wood: dark ? "#C77A4A" : "#B9683E", wood2: "#8E4A2A", sofa: sofa[theme], cabinet: cabinet[theme][0], cabinetSh: cabinet[theme][1], rug: rug[theme], dark };
 }
 
