@@ -51,7 +51,7 @@ export const AISLE_WORDS: Record<Exclude<Aisle, "Other">, string[]> = {
     "flour", "sugar", "salt", "rice", "pasta", "spaghetti", "penne", "noodle", "lentil", "chickpea", "bean", "oat", "cereal",
     "granola", "oil", "vinegar", "stock", "broth", "sauce", "ketchup", "mayonnaise", "mustard", "honey", "jam", "peanut butter",
     "spice", "cumin", "paprika powder", "cinnamon", "baking powder", "yeast", "chocolate", "biscuit", "cracker", "crisp", "nut",
-    "almond", "tin", "can", "passata", "paste", "curry paste", "tomato paste", "tomato puree", "coconut milk", "soy sauce", "couscous", "quinoa", "cocoa", "coffee", "tea",
+    "almond", "tin", "can", "passata", "paste", "curry paste", "tomato paste", "tomato puree", "canned tomato", "tinned tomato", "crushed tomato", "chopped tomato", "coconut milk", "soy sauce", "couscous", "quinoa", "cocoa", "coffee", "tea",
     "mehl", "zucker", "reis", "nudel", "linse", "öl", "essig", "brühe", "senf", "honig", "marmelade", "kaffee", "tee",
   ],
   Frozen: ["frozen", "ice cream", "ice", "fish finger", "tiefkühl", "eis"],

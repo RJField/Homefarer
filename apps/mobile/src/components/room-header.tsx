@@ -115,7 +115,7 @@ export function RoomTabs({ compact }: { compact: boolean }) {
  * The title of a screen further into a room, such as a list or a recipe: the room's name small, in its colour,
  * over the screen's own title, so the house stays readable everywhere.
  */
-export function RoomTitle({ room, children }: { room: RoomId; children: ReactNode }) {
+export function RoomTitle({ room, subtitle, children }: { room: RoomId; subtitle?: string; children: ReactNode }) {
   const { theme } = useAppearance();
   const lit = roomPalette(theme, useScheme(), room);
   return (
@@ -123,13 +123,18 @@ export function RoomTitle({ room, children }: { room: RoomId; children: ReactNod
       style={styles.title}
       accessible
       accessibilityRole="header"
-      accessibilityLabel={`${children}, in the ${ROOMS[room].name.toLowerCase()}`}>
+      accessibilityLabel={`${children}${subtitle ? `, ${subtitle}` : ''}, in the ${ROOMS[room].name.toLowerCase()}`}>
       <Text numberOfLines={1} style={[styles.titleRoom, { color: lit.tint }]}>
         {ROOMS[room].name}
       </Text>
       <Text numberOfLines={1} style={[styles.titleText, { color: lit.text }]}>
         {children}
       </Text>
+      {subtitle ? (
+        <Text numberOfLines={1} style={[styles.titleSub, { color: lit.textSecondary }]}>
+          {subtitle}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -160,4 +165,5 @@ const styles = StyleSheet.create({
   title: { alignItems: Platform.OS === 'ios' ? 'center' : 'flex-start' },
   titleRoom: { fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
   titleText: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  titleSub: { fontSize: 12.5, lineHeight: 16, fontWeight: '500' },
 });

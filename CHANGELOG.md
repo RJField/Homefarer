@@ -136,6 +136,13 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 - A new weekly grocery list is named for the days it covers, such as
   "Weekly groceries · 14–20 Dec". A list that carries on into the next
   planning cycle takes the new cycle's days.
+- A list can be grouped by aisle, by recipe or by person, with an "Only
+  mine" switch. Each line is just an amount and a name, with the amounts in
+  one column. By recipe, each meal's header says its day and who planned it,
+  and an ingredient two meals share shows under both with each meal's own
+  amount; by aisle, amounts are added up. Tap an item to see what put it on
+  the list, or to remove it. The list's days and how much is left to get
+  show under its name.
 
 ### When you update
 

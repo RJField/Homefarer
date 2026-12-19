@@ -19,6 +19,8 @@ describe("aisleOf", () => {
     ["Milch", "Dairy and eggs"],
     ["curry paste", "Pantry"],
     ["tomato paste", "Pantry"],
+    ["canned tomatoes", "Pantry"],
+    ["crushed tomatoes", "Pantry"],
     ["birthday candles", "Other"],
   ])("puts %j in %s", (text, aisle) => {
     expect(aisleOf(text)).toBe(aisle);
