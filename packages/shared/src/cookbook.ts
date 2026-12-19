@@ -301,6 +301,14 @@ export const cookbookRequestSchema = z.object({
   plan: z.array(chapterPlanSchema).max(MAX_CHAPTERS * 4).optional(),
   /** Who's drawn on the cover: everyone (the default), or just these people and pets. */
   castIds: z.array(z.string().max(100)).max(50).optional(),
+  /**
+   * The files a print-on-demand printer asks for, zipped: the inside pages
+   * with bleed, and the cover with its spine on one sheet. Otherwise one PDF
+   * to read on a screen or print at home.
+   */
+  print: z.boolean().default(false),
+  /** With print: the spine width the printer gave for this paper and page count, in mm. Worked out with Lulu's formula when left out. */
+  spineMm: z.number().min(1).max(100).optional(),
 });
 export type CookbookRequest = z.input<typeof cookbookRequestSchema>;
 

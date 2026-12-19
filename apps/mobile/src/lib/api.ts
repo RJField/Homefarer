@@ -426,6 +426,8 @@ export const api = {
   cookbookBlob: async (ids?: string[]) => (await raw(api.cookbookPath(ids))).blob(),
   /** The cookbook as one PDF, with its cover, chapters and contents. */
   cookbookPdf: async (body: CookbookRequest) => (await raw('/api/recipes/cookbook', { method: 'POST', body })).arrayBuffer(),
+  /** The files for a print-on-demand printer, zipped: inside pages and cover, with bleed. */
+  cookbookPrint: async (body: CookbookRequest) => (await raw('/api/recipes/cookbook', { method: 'POST', body: { ...body, print: true } })).arrayBuffer(),
   /** Chapter ideas for the cookbook: from the household's AI when it's on, otherwise by kind of dish. */
   cookbookChapters: (ids?: string[]) =>
     request<{ chapters: ChapterPlan[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/cookbook/chapters', { method: 'POST', body: { ids } }),

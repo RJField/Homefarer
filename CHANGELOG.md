@@ -98,6 +98,16 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Recipes
 
+- The cookbook is now A5 and laid out like a printed book: page 1 on the
+  right, wider margins on the binding side, page numbers on the outer edge,
+  chapters opening on a right-hand page, and each recipe across two facing
+  pages (ingredients on the left, method on the right). Where that leaves a
+  page over, it's a lined Notes page.
+- "Files for a print shop" on the cookbook screen gives a zip ready for a
+  print-on-demand printer such as Lulu: the inside pages with 3 mm bleed and
+  trim marks, and the cover with back, spine and front on one sheet, sized
+  for the page count. Both are tagged sRGB, with fonts embedded and no
+  links.
 - Add a recipe from photos of a printed page (cookbook, magazine,
   printout): scan up to 10 pages in a row with the phone's document scanner,
   or choose photos already taken, then crop, turn or reorder them. The
