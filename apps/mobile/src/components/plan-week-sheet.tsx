@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { RecipeCardStencil, RecipeMotif } from '@/components/recipe-card-stencil';
+import { RecipeCardStencil, RecipeMiniStencil } from '@/components/recipe-card-stencil';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, ErrorText, Loading, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -148,7 +148,7 @@ export function PlanWeekSheet({
               const on = d === focus;
               const planned = plannedOn(d);
               const last = planned[planned.length - 1];
-              // A planned day shows its recipe's main ingredient, drawn big: a name won't fit in a slot this narrow.
+              // A planned day shows its recipe's stencil, shrunk to fit: a name won't fit in a slot this narrow.
               const shownRecipe = last ? recipeById(last.recipeId) : undefined;
               return (
                 <Pressable
@@ -165,7 +165,7 @@ export function PlanWeekSheet({
                         ? { borderColor: 'transparent', borderStyle: 'solid', backgroundColor: theme.backgroundElement }
                         : { borderColor: theme.border },
                   ]}>
-                  {shownRecipe ? <RecipeMotif recipeId={shownRecipe.id} ingredients={shownRecipe.ingredients} size={28} /> : null}
+                  {shownRecipe ? <RecipeMiniStencil recipeId={shownRecipe.id} ingredients={shownRecipe.ingredients} top={24} /> : null}
                   <ThemedText type="smallBold" style={[styles.slotDay, { color: on ? theme.tint : planned.length ? theme.text : theme.textSecondary }]}>
                     {weekday(d)}
                   </ThemedText>

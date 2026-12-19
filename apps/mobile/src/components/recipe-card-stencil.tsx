@@ -1,7 +1,7 @@
-import { motifShapes, recipeMotifs, recipeTint, stencilShapes, RECIPE_TINTS, type RecipeTintName } from '@homefarer/shared';
+import { recipeMotifs, recipeTint, stencilShapes, RECIPE_TINTS, type RecipeTintName } from '@homefarer/shared';
 import { useId, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Shape } from '@/components/avatar';
 import { useScheme, useTheme } from '@/hooks/use-theme';
@@ -84,31 +84,49 @@ export function RecipeCardStencil({ recipeId, ingredients, picture = false }: { 
 }
 
 /**
- * One motif for a recipe, big and upright: its first ingredient that has one, in the recipe's own tint, on a wash
- * of that tint. For spaces too small for the tiled stencil to read, such as a day in the week planner.
- * Decoration only, like the stencil: name the recipe beside it for screen readers.
+ * The recipe's stencil shrunk down, for spaces too small for the card-sized one, such as a day in the week planner:
+ * the same ingredient motifs, tiled small in the recipe's own tint on a wash of it. It starts `top` points down,
+ * leaving room for a label. Decoration only, like the stencil: name the recipe beside it for screen readers.
  */
-export function RecipeMotif({ recipeId, ingredients, size }: { recipeId: string; ingredients: string[]; size: number }) {
+export function RecipeMiniStencil({ recipeId, ingredients, top = 0 }: { recipeId: string; ingredients: string[]; top?: number }) {
   const theme = useTheme();
   const scheme = useScheme();
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const name = recipeTint(recipeId);
   const ink = scheme === 'dark' ? DARK_STENCIL[name] : RECIPE_TINTS[name].ink;
   const wash = mix(theme.backgroundElement, ink, scheme === 'dark' ? 0.2 : 0.16);
-  const motif = recipeMotifs(ingredients)[0]!;
-  const nodes = useMemo(() => motifShapes(motif, ink, wash), [motif, ink, wash]);
+  const ingredientsKey = ingredients.join('\n');
+  const nodes = useMemo(() => {
+    if (!size) return null;
+    const tint = { ...RECIPE_TINTS[name], background: wash, stencil: ink };
+    return stencilShapes(recipeMotifs(ingredients), size.width / MINI_SCALE, (size.height - top) / MINI_SCALE, tint, recipeId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size, recipeId, ingredientsKey, ink, wash, top]);
+
+  function onLayout(e: LayoutChangeEvent) {
+    const { width, height } = e.nativeEvent.layout;
+    if (!size || Math.abs(size.width - width) > 0.5 || Math.abs(size.height - height) > 0.5) setSize({ width, height });
+  }
+
   return (
-    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]}>
-      <View style={motifStyles.center}>
-        <Svg width={size} height={size} viewBox="-21 -21 42 42">
-          {nodes.map((node, i) => (
-            <Shape key={i} node={node} />
-          ))}
+    <View
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      onLayout={onLayout}
+      style={[StyleSheet.absoluteFill, { backgroundColor: wash }]}>
+      {nodes && size ? (
+        <Svg width={size.width} height={size.height}>
+          <G transform={`translate(0 ${top}) scale(${MINI_SCALE})`}>
+            {nodes.map((node, i) => (
+              <Shape key={i} node={node} />
+            ))}
+          </G>
         </Svg>
-      </View>
+      ) : null}
     </View>
   );
 }
 
-const motifStyles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
-});
+/** How small the mini stencil draws the motifs, against the card-sized stencil. */
+const MINI_SCALE = 0.42;
