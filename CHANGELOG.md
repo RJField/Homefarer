@@ -35,6 +35,11 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   and Docker starts it again. Postgres also ends any query or idle transaction
   of the server's that runs over a minute, `/api/health` answers 503 within 5
   seconds instead of hanging, and requests over 20 seconds are logged.
+- Opening the plan or calendar with Google Calendar on no longer ties up a
+  database connection while Google answers. Several devices opening the plan
+  at once could use up all of them for up to a minute, and `/api/health`
+  answered `{"ok":false}` meanwhile. Google's changes are now taken in just
+  after the plan shows, and the app updates when they arrive.
 - CI installs every change the way the README says (`deploy/test/install-test.sh`):
   setup, sign-in, backup, restore, and an upgrade from the last published
   image. An image is only published after that passes.
