@@ -28,7 +28,7 @@ export type Palette = {
   danger: string;
 };
 
-export type ThemeName = 'field' | 'inkClay' | 'workshop' | 'lantern';
+export type ThemeName = 'heather' | 'inkClay' | 'workshop' | 'lantern';
 
 /**
  * The app's rooms. Home is the house itself; each pillar is a room with its own colour:
@@ -58,40 +58,40 @@ export type Theme = {
  * the backgrounds it sits on, in both modes.
  */
 export const Themes: Record<ThemeName, Theme> = {
-  field: {
-    name: 'Field',
-    description: 'Moss, ochre and bark on khaki.',
+  heather: {
+    name: 'Heather',
+    description: 'Deep magenta heather, bracken and amber on oat, for cosy autumn evenings.',
     light: {
-      text: '#2B2620',
-      textSecondary: '#625B4F',
-      background: '#EEEADD',
-      backgroundElement: '#FBF9F2',
-      backgroundSelected: '#E3DECD',
-      border: '#D5CFBC',
-      tint: '#3E5638',
+      text: '#2D201F',
+      textSecondary: '#6A564F',
+      background: '#F0E7DC',
+      backgroundElement: '#FCF7F0',
+      backgroundSelected: '#E6D9CB',
+      border: '#DBCBBB',
+      tint: '#8B1D52',
       onTint: '#FFFFFF',
-      secondary: '#835411',
-      accent: '#C9902E',
-      onAccent: '#2A1E10',
+      secondary: '#8A4A14',
+      accent: '#D9962A',
+      onAccent: '#2A1A0C',
       danger: '#B42318',
     },
     dark: {
-      text: '#EEEADF',
-      textSecondary: '#A3A091',
-      background: '#191A16',
-      backgroundElement: '#24251F',
-      backgroundSelected: '#30322A',
-      border: '#383A31',
-      tint: '#9DBB8C',
-      onTint: '#191A16',
-      secondary: '#E0A54C',
-      accent: '#D9A443',
-      onAccent: '#1F1608',
+      text: '#F3E9E2',
+      textSecondary: '#B0A098',
+      background: '#1C1615',
+      backgroundElement: '#28201E',
+      backgroundSelected: '#352A27',
+      border: '#3F322E',
+      tint: '#EC8DB5',
+      onTint: '#1C1615',
+      secondary: '#E3A456',
+      accent: '#E0A040',
+      onAccent: '#1F1406',
       danger: '#F2766B',
     },
     rooms: {
-      light: { kitchen: '#974A22', pantry: '#1F5E5A', utility: '#435C7E', living: '#7A4A63', onRoom: '#FFFFFF' },
-      dark: { kitchen: '#F29A80', pantry: '#79C2B4', utility: '#9DB4D6', living: '#D58E9E', onRoom: '#14110F' },
+      light: { kitchen: '#9A4513', pantry: '#4F5E1F', utility: '#2E5B58', living: '#5A4180', onRoom: '#FFFFFF' },
+      dark: { kitchen: '#F2A066', pantry: '#BFCB7A', utility: '#82C2BA', living: '#C2A8E8', onRoom: '#1A1412' },
     },
   },
   inkClay: {
@@ -236,7 +236,7 @@ export function roomPalette(theme: ThemeName, scheme: 'light' | 'dark', room: Ro
   return palette;
 }
 
-export const DefaultThemeName: ThemeName = 'field';
+export const DefaultThemeName: ThemeName = 'heather';
 
 export type ThemeColor = keyof Palette;
 
