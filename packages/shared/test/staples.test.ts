@@ -50,10 +50,6 @@ describe("matchesStaple", () => {
     ["Soy sauce", "low sodium soy sauce"],
     ["Chili flakes", "chilli flakes"],
     ["Olive oil", "olive oli"],
-    ["Pepper", "black pepper"],
-    ["Pepper", "freshly ground black pepper"],
-    ["Pepper", "white pepper"],
-    ["Pepper", "black peppercorns"],
     ["Vegetable oil", "vegatable oil"],
   ])("%s covers %s", (staple, ing) => expect(matchesStaple(categoryKey(staple), ing)).toBe(true));
 
@@ -65,10 +61,6 @@ describe("matchesStaple", () => {
     ["Vinegar", "white wine vinegar"],
     ["Flour", "rice flour"],
     ["Pasta", "paste"],
-    ["Pepper", "red pepper"],
-    ["Pepper", "bell peppers"],
-    ["Pepper", "green pepper"],
-    ["Black pepper", "red peppers"],
     ["Rice", "rice vinegar"],
     ["Butter", "peanut butter"],
   ])("%s does not cover %s", (staple, ing) => expect(matchesStaple(categoryKey(staple), ing)).toBe(false));

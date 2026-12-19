@@ -92,16 +92,6 @@ function oneTypoApart(a: string, b: string): boolean {
 }
 
 /**
- * Short staple names that people use for one particular kind: a household
- * that keeps "pepper" means the spice, so it covers black and white pepper.
- * One way only, and only these kinds, so "red pepper" and "bell pepper" stay
- * on the list, and a "Black pepper" staple never covers a recipe's "peppers".
- */
-const COVERS: Record<string, readonly string[]> = {
-  pepper: ["black pepper", "white pepper", "peppercorn", "black peppercorn", "white peppercorn", "mixed peppercorn"],
-};
-
-/**
  * Whether a recipe ingredient is a staple the household keeps. Plain rules:
  * the names match once kinds and spellings are set aside, or, for names long
  * enough that a slip can't make another food (7 letters or more), they are one
@@ -110,7 +100,7 @@ const COVERS: Record<string, readonly string[]> = {
 export function matchesStaple(stapleKey: string, ingredientName: string): boolean {
   const a = stapleMatchKey(stapleKey);
   const b = stapleMatchKey(ingredientName);
-  if (a === b || COVERS[a]?.includes(b)) return true;
+  if (a === b) return true;
   return Math.min(a.length, b.length) >= 7 && oneTypoApart(a, b);
 }
 
