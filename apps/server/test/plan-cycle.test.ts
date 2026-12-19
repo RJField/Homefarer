@@ -112,6 +112,8 @@ describe("the planning cycle", () => {
   it("clears what was ticked off when a new cycle starts, once, and keeps the rest", async () => {
     const first = (await checkin(alice, "2028-01-03"))!;
     const listId = first.list!.id;
+    // A new weekly list is named for the days it's for.
+    expect(first.list!.name).toBe("Weekly groceries · 3–9 Jan");
     for (const text of ["milk", "eggs", "flour"]) {
       await alice.request(`/api/lists/${listId}/items`, { method: "POST", body: { text } });
     }
@@ -128,6 +130,8 @@ describe("the planning cycle", () => {
     await tick(alice, listId, flour!.id);
     const second = (await checkin(alice, "2028-01-10"))!;
     expect(second.list!.id).toBe(listId);
+    // The same list carries on under the new cycle's days.
+    expect(second.list!.name).toBe("Weekly groceries · 10–16 Jan");
     expect((await items(alice, listId)).map((i) => `${i.text}${i.checked ? " ✓" : ""}`)).toEqual(["flour ✓"]);
     // An app still on an older week resets nothing.
     await checkin(bob, "2028-01-03");
@@ -160,12 +164,12 @@ describe("the planning cycle", () => {
     const now = (await checkin(bob, "2028-01-17"))!;
     expect(now.weekStart).toBe("2028-01-15");
     expect(now.list!.id).not.toBe(list!.id);
-    expect(now.list!.name).toBe("Weekly groceries");
+    expect(now.list!.name).toBe("Weekly groceries · 15–28 Jan");
     // Still to buy, and the upcoming meal's groceries, moved over.
     expect((await items(alice, now.list!.id)).map((i) => i.text).sort()).toEqual(["beans", "pasta"]);
     // What was bought stays on the old list, named for its cycle.
     const old = (await lists(alice)).find((l) => l.id === list!.id)!;
-    expect(old.name).toBe("Weekly groceries · from 10 Jan");
+    expect(old.name).toBe("Weekly groceries · 10–23 Jan");
     expect((await items(alice, old.id)).map((i) => `${i.text}${i.checked ? " ✓" : ""}`)).toEqual(["flour ✓", "rice ✓"]);
     // New meals go on this cycle's list.
     await plan(bob, "2028-01-21", pasta.id);

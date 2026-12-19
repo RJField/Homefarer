@@ -120,6 +120,9 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   of what was bought, with a Bring back button. The weekly check-in, the
   meal plan and new planning cycles never pick an archived list, and adding
   something to one brings it back.
+- A new weekly grocery list is named for the days it covers, such as
+  "Weekly groceries · 14–20 Dec". A list that carries on into the next
+  planning cycle takes the new cycle's days.
 
 ### When you update
 

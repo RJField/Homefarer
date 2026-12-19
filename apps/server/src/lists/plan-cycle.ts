@@ -1,4 +1,4 @@
-import { cycleStart, type PlanCycle } from "@homefarer/shared";
+import { cycleStart, hasCycleSpan, type PlanCycle, withCycleSpan, withoutCycleSpan } from "@homefarer/shared";
 import { and, desc, eq, gt, gte, isNotNull, isNull, lt, or } from "drizzle-orm";
 
 import { viewersOf } from "../access";
@@ -10,14 +10,6 @@ import { notify } from "../live";
 
 type Viewer = AppEnv["Variables"]["viewer"];
 type ListRow = typeof shoppingList.$inferSelect;
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "14 Dec". */
-function shortDate(day: string): string {
-  const [, m, d] = day.split("-").map(Number);
-  return `${d} ${MONTHS[m! - 1]}`;
-}
 
 function addDays(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -36,8 +28,11 @@ export async function currentCycleList(db: Db, householdId: string): Promise<str
   return row?.listId ?? null;
 }
 
-/** The household's list for the week: its most recently used shared list that isn't archived, or a new one. */
-export async function weeklyList(db: Db, householdId: string, ownerId: string) {
+/**
+ * The household's list for the week: its most recently used shared list that
+ * isn't archived, or a new one named for the days of the cycle starting on `start`.
+ */
+export async function weeklyList(db: Db, householdId: string, ownerId: string, start: string) {
   const [existing] = await db
     .select()
     .from(shoppingList)
@@ -47,9 +42,15 @@ export async function weeklyList(db: Db, householdId: string, ownerId: string) {
   if (existing) return existing;
   const [created] = await db
     .insert(shoppingList)
-    .values({ name: "Weekly groceries", kind: "household", householdId, visibility: "household", ownerId })
+    .values({ name: await weeklyListName(db, householdId, start), kind: "household", householdId, visibility: "household", ownerId })
     .returning();
   return created!;
+}
+
+/** "Weekly groceries · 14–20 Dec": a new household grocery list, named for the days of the cycle `day` is in. */
+export async function weeklyListName(db: Db, householdId: string, day: string): Promise<string> {
+  const cycle = await planCycleFor(db, householdId);
+  return withCycleSpan("Weekly groceries", cycle, cycleStart(cycle, day));
 }
 
 /** The grocery list the last cycle's check-in used, if it's still there. */
@@ -62,11 +63,6 @@ async function lastCycleList(db: Db, householdId: string, start: string): Promis
     .orderBy(desc(checkin.weekStart))
     .limit(1);
   return last?.list;
-}
-
-/** A list's name without the "· from 14 Dec" a past cycle's list was given. */
-function baseName(name: string): string {
-  return name.replace(/ · from \d{1,2} [A-Z][a-z]{2}$/, "");
 }
 
 /**
@@ -130,10 +126,10 @@ export async function startCycle(
 
   const last = cycle.list === "fresh" ? await lastCycleList(db, householdId, start) : undefined;
   if (last && !tripStart(last.id)) {
-    const base = baseName(last.name);
+    const base = withoutCycleSpan(last.name);
     const [made] = await db
       .insert(shoppingList)
-      .values({ name: base, kind: last.kind, householdId, visibility: "household", ownerId: viewer.userId })
+      .values({ name: withCycleSpan(base, cycle, start), kind: last.kind, householdId, visibility: "household", ownerId: viewer.userId })
       .returning();
     cycleList = made!;
     // Everything not yet bought moves over, with where it came from.
@@ -153,7 +149,7 @@ export async function startCycle(
         .orderBy(desc(checkin.weekStart))
         .limit(1);
       const from = lastStart?.day ?? addDays(start, -7 * cycle.weeks);
-      await db.update(shoppingList).set({ name: `${base} · from ${shortDate(from)}`, updatedAt: last.updatedAt }).where(eq(shoppingList.id, last.id));
+      await db.update(shoppingList).set({ name: withCycleSpan(base, cycle, from), updatedAt: last.updatedAt }).where(eq(shoppingList.id, last.id));
       changed.add(last.id);
     } else {
       await db.delete(shoppingList).where(eq(shoppingList.id, last.id));
@@ -167,6 +163,14 @@ export async function startCycle(
   // The basket starts empty: what was ticked off before the cycle began is cleared.
   for (const list of shared) {
     if (list.id === last?.id && cycleList) continue;
+    // A list named for last cycle's days carries on under this cycle's.
+    if (hasCycleSpan(list.name)) {
+      const name = withCycleSpan(list.name, cycle, start);
+      if (name !== list.name) {
+        await db.update(shoppingList).set({ name, updatedAt: list.updatedAt }).where(eq(shoppingList.id, list.id));
+        changed.add(list.id);
+      }
+    }
     const trip = tripStart(list.id);
     const before = trip && trip < cutoff ? trip : cutoff;
     const gone = await db

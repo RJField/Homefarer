@@ -1,3 +1,4 @@
+import { cycleStart, withCycleSpan } from '@homefarer/shared';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
@@ -12,6 +13,7 @@ import { visibilityLabel } from '@/components/visibility-label';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Household, ShoppingListSummary, ShoppingTrip } from '@/lib/api';
+import { today } from '@/lib/dates';
 import { useArchiveList, useArchivedLists, useCreateList, useIsOnline, useLists, useMe, useTrips } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -24,7 +26,8 @@ export default function ListsScreen() {
 }
 
 /** Names offered when there are no lists yet, so the tab opens on something to tap rather than an empty page. */
-const STARTERS = ['Weekly groceries', 'Hardware store', 'Pharmacy'];
+const WEEKLY = 'Weekly groceries';
+const STARTERS = [WEEKLY, 'Hardware store', 'Pharmacy'];
 
 /**
  * The Pantry's lists. Each list is a card you open, with what's on it at a glance and a cart button that starts a
@@ -44,7 +47,9 @@ function Lists() {
 
   const live = (trips.data ?? []).filter((t) => t.endedAt === null);
   const myTrip = live.find((t) => t.shopper.userId === myId);
-  const openNew = (name = '') => setCreating(name);
+  // A weekly list is named for this cycle's days: "Weekly groceries · 14–20 Dec".
+  const openNew = (name = '') =>
+    setCreating(name === WEEKLY && household ? withCycleSpan(name, household.planCycle, cycleStart(household.planCycle, today())) : name);
 
   return (
     <Screen add={<AddButton label="New list" onPress={() => openNew()} />}>

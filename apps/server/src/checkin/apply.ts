@@ -1,4 +1,4 @@
-import { formatAmount, ingredientKey } from "@homefarer/shared";
+import { formatAmount, ingredientKey, withoutCycleSpan } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
 
 import type { Db } from "../db";
@@ -138,7 +138,7 @@ export async function applyReply(
   }
 
   const parts: string[] = [];
-  if (opts.reply.add.length > 0) parts.push(`Added ${describe(opts.reply.add)} to ${opts.listName}.`);
+  if (opts.reply.add.length > 0) parts.push(`Added ${describe(opts.reply.add)} to ${withoutCycleSpan(opts.listName)}.`);
   if (changed.length > 0) parts.push(`Changed ${listNames(changed.map((ch) => `${describe([ch.was])} to ${describe([ch.now])}`))}.`);
   if (removed.length > 0) parts.push(`Took ${describe(removed)} off the list.`);
   return { added: opts.reply.add, changed, removed, put, summary: parts.join(" ") };

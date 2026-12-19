@@ -7,7 +7,7 @@ import type { Db } from "../db";
 import { listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
 import { notify } from "../live";
 import { addIngredientsToList, recomputeItems } from "./add-ingredients";
-import { currentCycleList } from "./plan-cycle";
+import { currentCycleList, weeklyListName } from "./plan-cycle";
 
 type Viewer = AppEnv["Variables"]["viewer"];
 type Entry = typeof mealPlanEntry.$inferSelect;
@@ -39,7 +39,7 @@ async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
     .insert(shoppingList)
     .values(
       shared
-        ? { name: "Weekly groceries", kind: "household", householdId: entry.householdId, visibility: "household", ownerId: viewer.userId }
+        ? { name: await weeklyListName(db, entry.householdId!, entry.day), kind: "household", householdId: entry.householdId, visibility: "household", ownerId: viewer.userId }
         : { name: "My groceries", kind: "personal", householdId: null, visibility: "private", ownerId: viewer.userId },
     )
     .returning();
