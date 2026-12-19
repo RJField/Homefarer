@@ -14,11 +14,11 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 | Room | Pillar | What's there |
 | --- | --- | --- |
-| **Home** | The day at a glance | A greeting with your household's own family scene, a quick add box for the grocery list, a "Needs you" card (the weekly check-in, meal suggestions to vote on), a door into each room with what's waiting there, and "Food for thought" about the week's meals |
+| **Home** | The day at a glance | A greeting with your household's own family scene, a quick add box for the grocery list (with AI on, a short chat with the assistant), a "Needs you" card (the weekly check-in, meal suggestions to vote on), a door into each room with what's waiting there, and "Food for thought" about the week's meals |
 | **Kitchen** | Tonight and the week's meals | The week plan (meals, who cooks, and dietary clashes) and meal settings: which meals and days the household plans, and whether cooking and cleaning up are chores |
 | **Pantry** | Lists, shopping and recipes | Shopping lists, staples, "I'm going shopping" trips, and the recipe collection |
 | **Utility room** | Chores around the home | Chores and maintenance, by person and by day |
-| **Living room** | Chats, family events and your household | Chats, the family calendar, and the Household page: members, pets, dietary needs, settings, notifications and appearance |
+| **Living room** | Chats, family events and your household | Chats, the family calendar, and the Household page: members, pets, dietary needs, settings, notifications, appearance and your data |
 
 ### Kitchen: meals
 
@@ -29,6 +29,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 ### Pantry: lists, shopping and recipes
 
+- **Quick add on Home**: type what you need and it goes on the grocery list after a spelling and duplicate check. With AI on, the box is a short chat with the assistant, which reads what you mean, can change what it just added ("make that 6"), and, unless the household turns it off, finds your recipes ("anything with chickpeas?") and links them. If the AI is slow, it answers within about 45 seconds by the plain rules and says so.
 - **Shopping lists** that are private, shared with the household, or shared with picked people. Typing "2 l milk" becomes a proper item. The add box catches typos ("Did you mean …?") and items already on the list.
 - **Staples**: things the household always has at home, like salt or rice. They stay off the grocery list when you plan a meal, and the weekly check-in asks whether any are running low.
 - **Weekly check-in**: one chat a week where everyone says what they need, and their requests land on the week's list.
@@ -49,7 +50,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 ### Living room: chats, events and household
 
-- **Chats**: a household chat, direct chats between members, and the check-in and trip chats. Unread counts, sender names, live updates.
+- **Chats**: a household chat, direct chats between members, and the check-in and trip chats, in one list like a messenger: avatars, when each last moved, bold unread rows, and a search that also looks through the archive. The weekly check-in stays pinned at the top. An open chat runs full screen, with who's in it and who can read it, day breaks, and messages grouped by sender. Finished trips' chats move to the archive.
 - **Events**: the family calendar, a week at a time from today, showing only days with something on. Timed, all-day and multi-day events, each visible to the whole household or to picked people (so a surprise party stays a surprise).
 - **Insights**: what the household has been up to over the last 4 weeks, 3 months or year: meals planned and the most planned recipes, the most added groceries and where they came from, shopping trips and which days they happen, chores done, and who does what. It's counted from the household's own data on your server, and only from what you can see, so someone's private list or meal shows up only in their own numbers.
 - **Household**: owner, adult and child roles, and pets as members. Each person belongs to one household. Invite people by email or link, see who hasn't joined yet, and take an invite back. Only the owner changes household settings and removes members.
@@ -67,7 +68,8 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 - **Checked twice.** Every API route checks access, and Postgres row-level security checks it again. Each signed-in request runs as a restricted database role (`homefarer_app`) that only sees the rows that person may see, and can't read passwords or sign-in tokens at all.
 - **Your server, your data.** No third-party analytics or tracking, and no third-party calls unless you turn on an integration. Usage analytics for whoever runs the server are off unless turned on, stay on the server, and anyone can opt out of the detailed mode, which also keeps IP addresses (see [Usage analytics](docs/self-hosting/README.md#usage-analytics-optional)). Emails are plain text with no remote images. Notifications are encrypted for the device and only say who wrote in which chat, never the message.
 - **AI is optional,** and can run on your own hardware. When it's on, it gets only the text it needs for each task, never names or other people's messages (details under [AI](docs/self-hosting/README.md#ai-optional)).
-- **Sign in** with a password, a passkey, Google or Apple. Google and Apple tokens are stored encrypted.
+- **Sign in** with a password, a passkey, Google or Apple. Google and Apple tokens are stored encrypted. Only the sign-in routes the app uses are open.
+- **Your data is yours to take or delete.** Under Household, You, Your data, anyone can download everything the server holds about them as one JSON file (without password hashes or tokens), or delete their account after typing their email address and password. What they shared with the family stays with the household; everything else goes, including their chat messages and any usage analytics about them. An owner's household passes to the adult who joined first.
 
 ## Install it on your phone
 
@@ -146,7 +148,7 @@ Every table belongs somewhere: it has a `household_id`, or a required link to a 
 
 If another branch added a migration first, renumber yours after it and give it a later `when` in `drizzle/meta/_journal.json`; never edit a migration that's already on main. `pnpm db:check origin/main` checks all of that, and CI runs it on every pull request.
 
-Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. There are 80 of them so far, all drawn for this app: [the full set](docs/images/stencil-motifs.png). To see which ingredients in your recipes have no motif yet, most common first:
+Recipe stencils: recipe headers and PDFs draw the ingredients as a repeating stencil. The motifs live in `packages/shared/src/stencil-motifs.ts`, one entry each (the words that pick it and its shapes), and `pnpm test` checks every entry. There are 82 of them so far, all drawn for this app: [the full set](docs/images/stencil-motifs.png). To see which ingredients in your recipes have no motif yet, most common first:
 
 ```bash
 pnpm stencil:coverage    # add a number for more rows, e.g. pnpm stencil:coverage 50
