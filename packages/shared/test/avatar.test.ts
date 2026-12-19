@@ -10,6 +10,14 @@ import {
   avatarShapes,
   avatarSvg,
   TOP_PATTERNS,
+  TOP_STYLES,
+  EXTRAS,
+  FACIAL_HAIR,
+  GLASSES,
+  HAIR_GROUPS,
+  HAIR_STYLES,
+  HATS,
+  PICKABLE_TOP_PATTERNS,
   defaultAvatar,
   type AvatarNode,
 } from "../src/avatar";
@@ -86,7 +94,7 @@ describe("drawing", () => {
   });
 
   it("shows only the color slots a kind uses", () => {
-    expect(avatarColorSlots("adult").map((s) => s.label)).toEqual(["Skin", "Hair", "Top", "Bottom"]);
+    expect(avatarColorSlots("adult").map((s) => s.label)).toEqual(["Skin", "Hair", "Top", "Bottom", "Accent"]);
     expect(avatarColorSlots("dog").map((s) => s.label)).toEqual(["Coat", "Markings", "Collar"]);
   });
 
@@ -106,8 +114,8 @@ describe("drawing", () => {
 
   it("draws every top pattern differently, and glasses on top of the face", () => {
     const base = { ...defaultAvatar("adult", "x"), pattern: "plain" as const, glasses: false };
-    const drawn = TOP_PATTERNS.map((pattern) => avatarSvg({ ...base, pattern }));
-    expect(new Set(drawn).size).toBe(TOP_PATTERNS.length);
+    const drawn = PICKABLE_TOP_PATTERNS.map((pattern) => avatarSvg({ ...base, pattern }));
+    expect(new Set(drawn).size).toBe(PICKABLE_TOP_PATTERNS.length);
     expect(avatarSvg({ ...base, glasses: true })).not.toBe(avatarSvg(base));
     expect(avatarSchema.safeParse({ ...base, pattern: "tartan" }).success).toBe(false);
   });
@@ -133,5 +141,50 @@ describe("drawing", () => {
       const shapes = flatten(avatarShapes(defaultAvatar(kind, "x"), { mood: "joy", pose: "wave" }));
       expect(shapes.some((s) => s.tag === "circle" && s.opacity !== undefined)).toBe(false);
     }
+  });
+
+  it("draws every hair style, top style and accessory differently", () => {
+    const base = { ...defaultAvatar("adult", "x"), hairStyle: "short" as const, pattern: "plain" as const };
+    const distinct = (looks: object[]) => new Set(looks.map((l) => avatarSvg({ ...base, ...l }))).size;
+    expect(distinct(HAIR_STYLES.map((hairStyle) => ({ hairStyle })))).toBe(HAIR_STYLES.length);
+    expect(distinct(TOP_STYLES.map((top) => ({ top })))).toBe(TOP_STYLES.length);
+    expect(distinct(GLASSES.map((glasses) => ({ glasses })))).toBe(GLASSES.length);
+    expect(distinct(HATS.map((hat) => ({ hat })))).toBe(HATS.length);
+    expect(distinct(FACIAL_HAIR.map((facialHair) => ({ facialHair })))).toBe(FACIAL_HAIR.length);
+    expect(distinct([{}, ...EXTRAS.map((x) => ({ extras: [x] }))])).toBe(EXTRAS.length + 1);
+  });
+
+  it("offers every hair style once in the editor's groups", () => {
+    const grouped = HAIR_GROUPS.flatMap((g) => g.styles);
+    expect([...grouped].sort()).toEqual([...HAIR_STYLES].sort());
+  });
+
+  it("keeps old saves looking the same: glasses true is round, pocket is plain, no top is a tee", () => {
+    const base = { ...defaultAvatar("adult", "x"), pattern: "plain" as const };
+    expect(avatarSvg({ ...base, glasses: true })).toBe(avatarSvg({ ...base, glasses: "round" }));
+    expect(avatarSvg({ ...base, pattern: "pocket" })).toBe(avatarSvg(base));
+    expect(avatarSvg(base)).toBe(avatarSvg({ ...base, top: "tee", hat: "none", facialHair: "none", extras: [] }));
+    expect(avatarSchema.safeParse({ ...base, glasses: "monocle" }).success).toBe(false);
+  });
+
+  it("uses the picked accent for patterns and hats", () => {
+    const a = { ...defaultAvatar("adult", "x"), pattern: "dots" as const, hat: "beanie" as const, colors: { ...defaultAvatar("adult", "x").colors, accent: "#123456" } };
+    expect(flatten(avatarShapes(a)).map((s) => (s.tag === "g" ? undefined : s.fill))).toContain("#123456");
+  });
+
+  it("hides all hair under a headscarf", () => {
+    const a = { ...defaultAvatar("adult", "x"), hairStyle: "braids" as const, hat: "headscarf" as const, colors: { ...defaultAvatar("adult", "x").colors, hair: "#010203" } };
+    const shapes = flatten(avatarShapes(a));
+    expect(shapes.some((s) => s.tag !== "g" && (s.fill === "#010203" || ("stroke" in s && s.stroke === "#010203")))).toBe(false);
+  });
+
+  it("draws kids with every new option without rotate(a cx cy)", () => {
+    const walk = (n: AvatarNode): string[] => (n.tag === "g" ? [n.transform, ...n.children.flatMap(walk)] : []);
+    for (const hairStyle of HAIR_STYLES)
+      for (const top of TOP_STYLES) {
+        const shapes = avatarShapes({ ...defaultAvatar("kid", "x"), hairStyle, top, hat: "cap", extras: ["scarf", "earrings"] }, { mood: "wink" });
+        for (const t of shapes.flatMap(walk)) expect(t).not.toMatch(/rotate\([^)]*\s[^)]*\)/);
+        for (const s of flatten(shapes)) if (s.tag === "path") expect(s.d).toMatch(/^M/);
+      }
   });
 });
