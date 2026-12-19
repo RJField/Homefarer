@@ -98,6 +98,16 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Recipes
 
+- Turning the oven on is part of the mise en place. A "preheat the oven"
+  sentence in the cooking steps moves to the end of the prep, and a recipe
+  that bakes at a temperature but never says to heat the oven gets "Heat
+  the oven to 200°C." as its last prep step. Imports do this, the AI is
+  asked to, and recipes already saved show it that way on the recipe page
+  and in cook mode.
+- Cook mode timers are named after what's cooking ("Potatoes", "Oven").
+  Tap a countdown to see its name and step, with pause, +1 min and stop.
+  When one goes off, a pop-up says which timer it was and the step it came
+  from; a tap anywhere closes it.
 - Cook mode: "Start cooking" on a recipe opens it one step at a time, big
   enough to read across the kitchen. It starts with a check that everything
   is out (anything missing can go on the grocery list), then the mise en

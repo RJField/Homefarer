@@ -1,4 +1,4 @@
-import { cookPages, defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, unansweredNames, type MealSlot, type Visibility } from '@homefarer/shared';
+import { cookPages, defaultSlot, formatIngredient, ovenInPrep, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, unansweredNames, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -64,6 +64,8 @@ function RecipeDetail() {
   const toAsk = household?.role === 'owner' && categories.data ? unansweredNames(categories.data, r.ingredients.map((i) => i.name)).length : 0;
   const sheetOpen = asking ?? (justSaved === '1' && toAsk > 0);
   const ingredientNames = r.ingredients.map((i) => i.name);
+  // Turning the oven on shows in the mise en place, wherever the recipe put it.
+  const method = ovenInPrep(r);
   const cast = household
     ? householdCast(household.members, household.pets)
     : me.data
@@ -125,12 +127,12 @@ function RecipeDetail() {
 
       <AddToPlan recipe={r} servings={serves} skip={have} buyStaples={buyStaples} householdName={household?.name ?? null} />
 
-      {r.prepSteps.length ? <MiseEnPlace steps={r.prepSteps} scaledFrom={serves === r.servings ? null : r.servings} /> : null}
+      {method.prepSteps.length ? <MiseEnPlace steps={method.prepSteps} scaledFrom={serves === r.servings ? null : r.servings} /> : null}
 
-      {r.steps.length ? (
+      {method.steps.length ? (
         <Card>
           <ThemedText type="smallBold">Cooking</ThemedText>
-          {r.steps.map((s, n) => (
+          {method.steps.map((s, n) => (
             <View key={n} style={styles.step}>
               <ThemedText type="smallBold" style={styles.stepNo}>
                 {n + 1}
@@ -188,7 +190,7 @@ function StartCooking({ recipe, servings }: { recipe: Recipe; servings: number }
     router.push({ pathname: '/cook/[id]', params: { id: recipe.id, servings: String(servings), ...(resume ? { resume: '1' } : {}) } });
   const pages = cookPages(recipe);
   const at = saved ? pages[saved.page] : undefined;
-  const steps = recipe.prepSteps.length + recipe.steps.length;
+  const steps = pages.filter((p) => p.kind === 'step').length;
   if (saved && saved.page > 0) {
     return (
       <View style={styles.cookRow}>

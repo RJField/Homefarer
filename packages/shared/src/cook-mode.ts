@@ -1,4 +1,5 @@
 import { COUNT_WORDS, singular } from "./ingredients";
+import { ovenInPrep } from "./mise-en-place";
 
 /**
  * Cook mode: a recipe one step at a time, in the kitchen. First a check that
@@ -16,8 +17,9 @@ export type CookPage =
   | { kind: "break" }
   | { kind: "done" };
 
-/** Every page of cook mode for a recipe, in order. */
-export function cookPages(recipe: { prepSteps: readonly string[]; steps: readonly string[] }): CookPage[] {
+/** Every page of cook mode for a recipe, in order. Turning the oven on is part of the prep (see ovenInPrep). */
+export function cookPages(source: { prepSteps: readonly string[]; steps: readonly string[] }): CookPage[] {
+  const recipe = ovenInPrep(source);
   const pages: CookPage[] = [{ kind: "check" }];
   let number = 0;
   const add = (phase: CookPhase, steps: readonly string[]) =>
@@ -129,6 +131,25 @@ export function stepIngredients(text: string, ingredients: readonly { name: stri
     if (said.has(head) || (name.length > 1 && name.slice(0, -1).some((w) => said.has(w) && !isQualifier(w)))) found.push(i);
   });
   return found;
+}
+
+/** The word for what an ingredient is, for a label: "canned tomatoes" is "tomatoes", "basil bunch" is "basil". */
+function ingredientWord(name: string): string | null {
+  const kept = name.toLowerCase().split(/[^a-zà-öø-ÿ]+/).filter((w) => w.length > 2 && !NOT_THE_THING.has(w) && !COUNT_WORDS.has(w) && !COUNT_WORDS.has(singular(w)));
+  return kept.length ? kept[kept.length - 1]! : null;
+}
+
+/**
+ * What to call a timer, so it's clear which one went off when several run at once: "Oven" for anything in the
+ * oven, else the first ingredient the step mentions ("Tomatoes"), else "Step 6". Taken names get the step's
+ * number: "Tomatoes, step 7".
+ */
+export function timerName(text: string, ingredients: readonly { name: string }[], stepNumber: number, taken: readonly string[] = []): string {
+  const oven = /\b(oven|bake|baking|roast|roasting)\b/i.test(text);
+  const first = stepIngredients(text, ingredients).map((i) => ingredientWord(ingredients[i]!.name)).find(Boolean);
+  const word = oven ? "oven" : first;
+  const name = word ? word.charAt(0).toUpperCase() + word.slice(1) : `Step ${stepNumber + 1}`;
+  return taken.includes(name) ? `${name}, step ${stepNumber + 1}` : name;
 }
 
 /** Words that come before the thing and are things themselves only sometimes: "salted", "smoked", "red". */

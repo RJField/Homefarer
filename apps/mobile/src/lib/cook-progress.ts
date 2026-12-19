@@ -10,6 +10,8 @@ export interface CookTimer {
   id: string;
   /** "15 min". */
   label: string;
+  /** What's cooking: "Tomatoes", "Oven", "Step 6" (see timerName). Missing on timers saved before there were names. */
+  name?: string;
   /** The step it was started from, counted across prep and cooking from 0. */
   step: number;
   /** When it goes off, in ms since 1970; null while paused. */
@@ -43,7 +45,7 @@ export function parseProgress(raw: string | null, now: number): CookProgress | n
     if (typeof p.savedAt !== 'number' || now - p.savedAt > KEEP_FOR) return null;
     const timers = p.timers.filter(
       (t): t is CookTimer =>
-        !!t && typeof t.id === 'string' && typeof t.label === 'string' && Number.isInteger(t.step) && (typeof t.endsAt === 'number' || typeof t.left === 'number'),
+        !!t && typeof t.id === 'string' && typeof t.label === 'string' && (t.name === undefined || typeof t.name === 'string') && Number.isInteger(t.step) && (typeof t.endsAt === 'number' || typeof t.left === 'number'),
     );
     return { page: p.page!, servings: p.servings!, have: p.have!, timers, savedAt: p.savedAt };
   } catch {

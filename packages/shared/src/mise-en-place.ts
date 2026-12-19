@@ -62,3 +62,61 @@ export function buildMiseEnPlace(ingredients: readonly RecipeIngredient[]): stri
 function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+// ---------------------------------------------------------------------------
+// The oven
+
+/** A sentence that tells you to turn the oven (or the grill) on: "Preheat the oven to 200°C.", "Heat the grill to high." */
+const PREHEAT = /\b(?:pre-?heat|heat|turn on|switch on)\b[^.;!?]*\b(?:oven|grill|broiler)\b|\b(?:oven|grill|broiler)\b[^.;!?]*\b(?:pre-?heat|heat up|turn(?:ed)? on|switch(?:ed)? on)\b(?!ed)/i;
+/** "Bake in a preheated oven" says the oven is already hot: not a step of its own. */
+const PREHEATED = /\bpre-?heated\b/i;
+/** An oven temperature: "200°C", "400 °F", "180C fan", "180 degrees", "gas mark 6". */
+const TEMPERATURE = /\b(\d{2,3})\s*(?:°\s*|degrees?\s*)(c|f|celsius|fahrenheit)?\b(?:\s*\(?\s*(\d{2,3})\s*°?\s*(c|f)\s*fan\)?|\s*fan)?|\bgas\s*mark\s*\d+/i;
+const MENTIONS_OVEN = /\b(oven|bake|baking|roast|roasting)\b/i;
+
+function sentences(step: string): string[] {
+  return step.match(/[^.!?]+(?:[.!?]+|$)/g)?.map((s) => s.trim()).filter(Boolean) ?? [step];
+}
+
+function tidy(sentence: string): string {
+  // "Meanwhile, preheat the oven to 200°C" is its own step now.
+  const s = sentence.replace(/^(?:meanwhile|first|to start|before you start|while \w+ \w+)[,:]?\s+/i, "").replace(/[;,]\s*$/, "");
+  const capital = s.charAt(0).toUpperCase() + s.slice(1);
+  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
+}
+
+/**
+ * Turning the oven on is part of the mise en place: it takes as long as the
+ * chopping, so it should start then, not when the dish is ready to go in. A
+ * "preheat the oven" sentence in the cooking steps moves to the end of the
+ * prep, and a recipe that bakes at a temperature but never says to turn the
+ * oven on gets "Heat the oven to 200°C." as its last prep step. Prep that
+ * already mentions the oven is left alone.
+ */
+export function ovenInPrep<T extends { prepSteps: readonly string[]; steps: readonly string[] }>(recipe: T): T {
+  if (recipe.prepSteps.some((s) => /\b(oven|grill|broiler)\b/i.test(s))) return recipe;
+  const moved: string[] = [];
+  const steps = recipe.steps.flatMap((step) => {
+    const parts = sentences(step);
+    const kept = parts.filter((s) => {
+      if (PREHEATED.test(s) || !PREHEAT.test(s)) return true;
+      moved.push(tidy(s));
+      return false;
+    });
+    if (kept.length === parts.length) return [step];
+    return kept.length ? [kept.join(" ")] : [];
+  });
+  if (moved.length) return { ...recipe, prepSteps: [...recipe.prepSteps, ...moved], steps };
+
+  // No step says to turn it on, but something goes in at a temperature.
+  for (const step of recipe.steps) {
+    if (!MENTIONS_OVEN.test(step)) continue;
+    const t = step.match(TEMPERATURE);
+    if (!t) continue;
+    const temperature = t[0].toLowerCase().startsWith("gas")
+      ? t[0].replace(/^gas\s*mark/i, "gas mark")
+      : `${t[1]}°${(t[2] ?? "C").charAt(0).toUpperCase()}${/fan/i.test(t[0]) ? (t[3] ? ` (${t[3]}°${t[4]!.toUpperCase()} fan)` : " fan") : ""}`;
+    return { ...recipe, prepSteps: [...recipe.prepSteps, `Heat the oven to ${temperature}.`] };
+  }
+  return recipe;
+}
