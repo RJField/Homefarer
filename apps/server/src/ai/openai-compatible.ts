@@ -1,6 +1,8 @@
 import { z } from "zod";
 
-import { AiUnavailable, chatDeadline, type Ai } from "./provider";
+import { AiNoImages, AiUnavailable, chatDeadline, imageDataUrl, type Ai } from "./provider";
+
+const NO_IMAGES = /image|vision|multi-?modal|modalit/i;
 
 /**
  * Any server with an OpenAI-style chat completions endpoint: Ollama,
@@ -12,7 +14,7 @@ export function openAiCompatibleAi(options: { baseUrl: string; model: string; ap
 
   return {
     name: `openai-compatible:${options.model}`,
-    async structured({ system, text, schema, chat }) {
+    async structured({ system, text, schema, chat, images }) {
       const res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -28,7 +30,12 @@ export function openAiCompatibleAi(options: { baseUrl: string; model: string; ap
           },
           messages: [
             { role: "system", content: system },
-            { role: "user", content: text },
+            {
+              role: "user",
+              content: images?.length
+                ? [{ type: "text", text }, ...images.map((i) => ({ type: "image_url", image_url: { url: imageDataUrl(i) } }))]
+                : text,
+            },
           ],
         }),
         signal: AbortSignal.timeout(chat ? chatDeadline() : 180_000),
@@ -39,6 +46,9 @@ export function openAiCompatibleAi(options: { baseUrl: string; model: string; ap
       if (!res.ok) {
         // Servers say what's wrong, such as "model 'qwen3:8b' not found": worth passing on.
         const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
+        // Text-only models refuse pictures in many ways: "image input is not supported",
+        // "model does not support vision", "Invalid content type. image_url is only supported by certain models".
+        if (images?.length && res.status >= 400 && res.status < 500 && NO_IMAGES.test(detail)) throw new AiNoImages(detail);
         throw new AiUnavailable(`The AI server answered ${res.status}${detail ? `: ${detail}` : ""}`);
       }
       const body = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };

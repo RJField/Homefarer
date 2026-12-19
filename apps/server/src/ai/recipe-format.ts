@@ -1,7 +1,7 @@
-import { buildMiseEnPlace, parseUnit, recipeLanguageName, type RecipeDraft } from "@homefarer/shared";
+import { buildMiseEnPlace, parseUnit, recipeLanguageName, type PhotoImportInfo, type RecipeDraft } from "@homefarer/shared";
 import { z } from "zod";
 
-import type { Ai } from "./provider";
+import type { Ai, AiImage } from "./provider";
 
 /**
  * What the model is asked to return. Kept to plain types so that every
@@ -110,4 +110,58 @@ export function toDraft(ai: AiRecipe, sourceUrl: string | null, imageUrl: string
  */
 export function structureRecipe(ai: Ai, text: string, language: string | null = null): Promise<AiRecipe> {
   return ai.structured({ system: recipeSystemPrompt(language), text: `<recipe>\n${text}\n</recipe>`, schema: aiRecipeSchema });
+}
+
+/**
+ * What the model returns for photos of a recipe: the recipe, plus what it
+ * couldn't read clearly, so the check screen can point the cook at it.
+ */
+export const aiPhotoRecipeSchema = aiRecipeSchema.extend({
+  ingredients: z.array(aiRecipeSchema.shape.ingredients.element.extend({ unclear: z.boolean() })),
+  unclearSteps: z.array(z.number()),
+  skippedPages: z.array(z.number()),
+  handwritten: z.boolean(),
+});
+export type AiPhotoRecipe = z.infer<typeof aiPhotoRecipeSchema>;
+
+export const PHOTO_RULES = `This time you get photos of the pages of one printed recipe instead of its text, page 1 first. Read the recipe from the photos.
+- The pages may also hold ads, cookie notices, comments, menus, other recipes or a page header. Leave all of that out.
+- skippedPages lists the page numbers (page 1 is the first photo) that hold nothing of this recipe.
+- Mark an ingredient unclear when part of it is blurry, smudged, cut off, in a fold or otherwise hard to read, and give your best reading. unclearSteps lists the positions (0 for the first) in steps of cooking steps that were hard to read.
+- handwritten is true when the recipe itself is mainly handwritten rather than printed.
+- If the photos hold no recipe, return an empty title and empty lists.`;
+
+/** Reads a recipe from photos of its pages. Only the photos and the instructions are sent. */
+export function structureRecipeFromPhotos(ai: Ai, images: AiImage[], language: string | null = null): Promise<AiPhotoRecipe> {
+  return ai.structured({
+    system: `${recipeSystemPrompt(language)}\n\n${PHOTO_RULES}`,
+    text: `The ${images.length === 1 ? "photo shows the recipe" : `${images.length} photos are the recipe's pages, in order`}.`,
+    schema: aiPhotoRecipeSchema,
+    images,
+  });
+}
+
+/**
+ * The draft and what couldn't be read, from a model's answer to photos.
+ * Indices follow the draft, after `toDraft` drops empty lines.
+ */
+export function photoDraft(ai: AiPhotoRecipe, pages: number): { draft: RecipeDraft; info: PhotoImportInfo } | null {
+  const draft = toDraft(ai, null, null);
+  if (!draft) return null;
+  const kept = ai.ingredients.filter((i) => i.name.trim()).slice(0, draft.ingredients.length);
+  const stepsKept: number[] = [];
+  ai.steps.forEach((s, i) => {
+    if (s.trim()) stepsKept.push(i);
+  });
+  const unclearSteps = new Set(ai.unclearSteps);
+  return {
+    draft,
+    info: {
+      pages,
+      skippedPages: [...new Set(ai.skippedPages.filter((p) => Number.isInteger(p) && p >= 1 && p <= pages))].sort((a, b) => a - b),
+      unclearIngredients: kept.flatMap((i, n) => (i.unclear ? [n] : [])),
+      unclearSteps: stepsKept.slice(0, draft.steps.length).flatMap((orig, n) => (unclearSteps.has(orig) ? [n] : [])),
+      handwritten: ai.handwritten,
+    },
+  };
 }

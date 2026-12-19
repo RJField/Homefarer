@@ -29,3 +29,4 @@ export * from "./health-log";
 export * from "./household-ai";
 export * from "./recipe-language";
 export * from "./trip-days";
+export * from "./recipe-photos";
