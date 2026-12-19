@@ -55,6 +55,9 @@ cp "$REPO/docker-compose.yml" .
 docker run --rm "$NEW_IMAGE" setup "$URL" > .env
 grep -q '^BETTER_AUTH_SECRET=[0-9a-f]\{64\}$' .env || fail "setup didn't write a secret"
 grep -q "^PUBLIC_URL=$URL$" .env || fail "setup didn't write the address"
+# The nightly backup only runs once the backup hour has passed (3 by default),
+# so a run between midnight and 3 would wait for it in vain.
+echo "BACKUP_HOUR=0" >> .env
 
 FIRST="${OLD_IMAGE:+install-test-old}"
 step "start ${FIRST:-install-test-new}"
