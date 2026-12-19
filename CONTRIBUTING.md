@@ -33,6 +33,7 @@ need Node 22+, pnpm 10 and Postgres.
      working, with a plain fallback, when AI is off.
    - **Self-hostable.** Don't add a dependency on a hosted service that a
      self-hoster can't replace or turn off.
+   - **Follow the app's design principles**, listed below.
 4. Add or update tests for what you changed.
 5. Before you push, run:
 
@@ -48,6 +49,14 @@ need Node 22+, pnpm 10 and Postgres.
    if people using or running Homefarer will notice the change.
 7. Open a pull request that says what changed and why, with screenshots for
    anything visible in the app.
+
+## Design principles
+
+- **The main action of a screen gets the primary button on top.** Each screen
+  has one thing people come to it for most, and that action is a full-width
+  primary button near the top, where it's found without scrolling: "Plan menu"
+  in the Kitchen, "Shop now" in the Pantry. Don't repeat it as smaller
+  buttons further down the screen.
 
 ## Contributor License Agreement
 
