@@ -28,7 +28,7 @@ function Staples() {
   return (
     <Screen>
       {household ? (
-        <StaplesCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} />
+        <StaplesCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} language={household.recipeLanguage ?? null} />
       ) : (
         <Card>
           <ThemedText type="smallBold">Set up your household</ThemedText>

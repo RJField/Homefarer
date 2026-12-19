@@ -9,7 +9,7 @@
  */
 import type {
   Avatar, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
-  DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, Me, Meal, MealChoreSettings,
+  DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, StaplesToConfirm, Me, Meal, MealChoreSettings,
   MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ServerCheck, ServerStatus, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
 } from "@homefarer/shared";
@@ -71,6 +71,8 @@ export type Contract = [
   Sends<Reply<Client<typeof words>["index"]["$get"]>, string[]>,
   Sends<Reply<Client<typeof ingredients>["index"]["$get"]>, IngredientCategoryEntry[]>,
   Sends<Reply<Client<typeof ingredients>["index"]["$post"]>, IngredientCategoryEntry[]>,
+  Sends<Reply<Client<typeof ingredients>["to-confirm"]["$get"]>, StaplesToConfirm>,
+  Sends<Reply<Client<typeof ingredients>["answers"]["$post"]>, IngredientCategoryEntry[]>,
   Sends<Reply<Household[":householdId"]["settings"]["$put"]>, { aiEnabled?: boolean; aiRecipes?: boolean; recipeLanguage?: string | null; mealTimes?: MealTimes; mealChores?: MealChoreSettings; planCycle?: PlanCycle }>,
   Sends<Reply<Pets["index"]["$post"]>, HouseholdPet>,
   Sends<Reply<Pets[":id"]["avatar"]["$put"]>, { avatar: Avatar }>,

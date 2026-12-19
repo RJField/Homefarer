@@ -10,7 +10,7 @@ Functionality to define and track stock of fallback and low effort meals beyond 
 
 ### Smarter staples
 
-Today a staple is an ingredient name the household marks as always kept at home, matched by keyword against recipes and left off the list. The weekly check-in then asks whether the staples this week's meals use are stocked.
+Today a staple is an ingredient name the household marks as always kept at home, matched by its exact name against recipes and left off the list. The household says once, per name, whether an ingredient is a staple. The weekly check-in then asks whether the staples this week's meals use are stocked.
 
 Track how often each staple or pantry item is added to a shopping list, and over time use the average gap between adds to know when it is probably running low. The check-in could then suggest the staples that are likely due, even when no meal this week uses them.
 

@@ -1,4 +1,4 @@
-import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, type MealSlot, type Visibility } from '@homefarer/shared';
+import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, unansweredNames, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
@@ -9,6 +9,7 @@ import { ConflictNotes } from '@/components/dietary';
 import { NutritionCard } from '@/components/nutrition-card';
 import { RecipeHeader } from '@/components/recipe-header';
 import { SettingsSection, ShareLinkCard } from '@/components/share-link-card';
+import { StaplesSheet } from '@/components/staples-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -29,7 +30,10 @@ export default function RecipeScreen() {
 }
 
 function RecipeDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // staples=1: just saved, so ask about its new ingredients straight away.
+  const { id, staples: justSaved } = useLocalSearchParams<{ id: string; staples?: string }>();
+  // Null until decided: opens by itself after a save, once, if there's anything to ask.
+  const [asking, setAsking] = useState<boolean | null>(null);
   const recipe = useRecipe(id);
   const me = useMe();
   const [servings, setServings] = useState<number | null>(null);
@@ -55,6 +59,9 @@ function RecipeDetail() {
   const have = picked ?? staples;
   const setHave = setPicked;
   const buyStaples = staples.filter((i) => !have.includes(i));
+  // Asking is for the household's owner, who changes staples; worked out here so opening a recipe never calls the AI.
+  const toAsk = household?.role === 'owner' && categories.data ? unansweredNames(categories.data, r.ingredients.map((i) => i.name)).length : 0;
+  const sheetOpen = asking ?? (justSaved === '1' && toAsk > 0);
   const ingredientNames = r.ingredients.map((i) => i.name);
   const cast = household
     ? householdCast(household.members, household.pets)
@@ -94,7 +101,15 @@ function RecipeDetail() {
             : 'Tap anything you already have, so it stays off the grocery list.'}
         </ThemedText>
         <Ingredients recipe={r} factor={factor} have={have} staples={staples} onToggle={(i) => setHave(have.includes(i) ? have.filter((h) => h !== i) : [...have, i])} />
+        {toAsk > 0 ? (
+          <Pressable accessibilityRole="button" onPress={() => setAsking(true)}>
+            <ThemedText type="smallBold" themeColor="tint">
+              {toAsk === 1 ? '1 ingredient to check for staples' : `${toAsk} ingredients to check for staples`}
+            </ThemedText>
+          </Pressable>
+        ) : null}
       </Card>
+      <StaplesSheet recipeId={r.id} visible={sheetOpen} onClose={() => setAsking(false)} />
 
       {/* What's in a serving, estimated from the ingredients on the device. */}
       <NutritionCard ingredients={r.ingredients} servings={r.servings} />

@@ -23,6 +23,7 @@ import type { Db } from "../db";
 import { systemDb } from "../db/request";
 import { chat, chatMember, chore, choreAssignment, householdEvent, householdSetting, itemShare, mealPlanEntry, member, recipe, shoppingList } from "../db/schema";
 import { notify } from "../live";
+import { translateStaples } from "./ingredients";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -179,6 +180,7 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
       ...(planCycle === undefined ? {} : { planCycle }),
       updatedBy: viewer.userId,
     };
+    const [before] = await db.select({ recipeLanguage: householdSetting.recipeLanguage }).from(householdSetting).where(eq(householdSetting.householdId, householdId));
     const [saved] = await db
       .insert(householdSetting)
       .values({ householdId, ...changes })
@@ -186,6 +188,10 @@ export const household = new Hono<AppEnv>().delete("/:householdId/members/:userI
       .returning();
     const people = await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
     notify(people.map((p) => p.userId), { type: "household" });
+    if (recipeLanguage !== undefined && recipeLanguage !== (before?.recipeLanguage ?? null)) {
+      // The base staples follow the recipe language, so they match the recipes imported from now on.
+      await translateStaples(db, householdId, viewer.userId, before?.recipeLanguage ?? null, recipeLanguage);
+    }
     if (mealChores) {
       // Upcoming meals get or lose their cooking and clean-up chores.
       const from = new Date().toISOString().slice(0, 10);
