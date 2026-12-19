@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { RecipeCardStencil } from '@/components/recipe-card-stencil';
+import { RecipeCardStencil, RecipeMiniStencil } from '@/components/recipe-card-stencil';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, ErrorText, Loading, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -148,7 +148,7 @@ export function PlanWeekSheet({
               const on = d === focus;
               const planned = plannedOn(d);
               const last = planned[planned.length - 1];
-              // A planned day shows the stencil of its recipe's ingredients: a name won't fit in a slot this narrow.
+              // A planned day shows its recipe's stencil, shrunk to fit: a name won't fit in a slot this narrow.
               const shownRecipe = last ? recipeById(last.recipeId) : undefined;
               return (
                 <Pressable
@@ -165,15 +165,19 @@ export function PlanWeekSheet({
                         ? { borderColor: 'transparent', borderStyle: 'solid', backgroundColor: theme.backgroundElement }
                         : { borderColor: theme.border },
                   ]}>
-                  {shownRecipe ? <RecipeCardStencil recipeId={shownRecipe.id} ingredients={shownRecipe.ingredients} picture /> : null}
+                  {shownRecipe ? <RecipeMiniStencil recipeId={shownRecipe.id} ingredients={shownRecipe.ingredients} top={24} /> : null}
                   <ThemedText type="smallBold" style={[styles.slotDay, { color: on ? theme.tint : planned.length ? theme.text : theme.textSecondary }]}>
                     {weekday(d)}
                   </ThemedText>
-                  {planned.length ? (
-                    <View style={[styles.mark, { backgroundColor: theme.tint }]}>
-                      <ThemedText style={[styles.markText, { color: theme.onTint }]}>{planned.length > 1 ? planned.length : '✓'}</ThemedText>
+                  {planned.length > 1 ? (
+                    <View style={[styles.count, { backgroundColor: theme.tint }]}>
+                      <ThemedText style={[styles.markText, { color: theme.onTint }]}>{planned.length}</ThemedText>
                     </View>
-                  ) : (
+                  ) : null}
+                  {planned.length && !shownRecipe ? (
+                    <ThemedText style={[styles.check, { color: theme.tint }]}>✓</ThemedText>
+                  ) : null}
+                  {planned.length ? <View style={styles.motifRoom} /> : (
                     <ThemedText style={[styles.slotMeal, { color: on ? theme.tint : theme.textSecondary }]}>{on ? 'Next' : '·'}</ThemedText>
                   )}
                 </Pressable>
@@ -271,9 +275,11 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three },
   title: { fontSize: 21, lineHeight: 26, fontWeight: 700 },
   slots: { flexDirection: 'row', gap: Spacing.one },
-  slot: { flex: 1, minHeight: 56, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' },
-  mark: { minWidth: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  markText: { fontSize: 11, lineHeight: 14, fontWeight: 700 },
+  slot: { flex: 1, minHeight: 64, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3, overflow: 'hidden' },
+  count: { position: 'absolute', top: 3, right: 3, minWidth: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  check: { fontSize: 18, lineHeight: 22, fontWeight: 700 },
+  motifRoom: { height: 28 },
+  markText: { fontSize: 10, lineHeight: 13, fontWeight: 700 },
   slotDay: { fontSize: 11, lineHeight: 14 },
   slotMeal: { fontSize: 10, lineHeight: 13, maxWidth: '100%' },
   filterRow: { flexGrow: 0 },
