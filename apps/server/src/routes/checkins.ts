@@ -1,4 +1,4 @@
-import { categoryKey, checkStaplesSchema, cycleEnd, cycleStart, weekStaples, type WeekStaple, withoutCycleSpan } from "@homefarer/shared";
+import { checkStaplesSchema, cycleEnd, cycleStart, matchesStaple, weekStaples, type WeekStaple, withoutCycleSpan } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -81,11 +81,9 @@ async function view(db: Db, viewer: Viewer, c: Checkin) {
   const names = new Map(people.map((p) => [p.userId, p.name]));
   const list = c.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.listId) }) : undefined;
   const open = list
-    ? new Set(
-        (await db.select({ text: listItem.text }).from(listItem).where(and(eq(listItem.listId, list.id), eq(listItem.checked, false))))
-          .map((i) => categoryKey(i.text)),
-      )
-    : new Set<string>();
+    ? (await db.select({ text: listItem.text }).from(listItem).where(and(eq(listItem.listId, list.id), eq(listItem.checked, false))))
+        .map((i) => i.text)
+    : [];
   return {
     id: c.id,
     weekStart: c.weekStart,
@@ -103,7 +101,7 @@ async function view(db: Db, viewer: Viewer, c: Checkin) {
     })),
     /** Staples this week's meals use, which the household confirms are stocked. */
     staples: {
-      items: (await stapleCheck(db, viewer, c)).map((st) => ({ ...st, onList: open.has(st.key) })),
+      items: (await stapleCheck(db, viewer, c)).map((st) => ({ ...st, onList: open.some((text) => matchesStaple(st.key, text)) })),
       checkedBy: c.staplesCheckedBy ? (names.get(c.staplesCheckedBy) ?? "Former member") : null,
       checkedAt: c.staplesCheckedAt,
     },
@@ -306,11 +304,9 @@ export const checkins = new Hono<AppEnv>()
     }
     const staples = await householdCategories(db, row.householdId);
     const low = [...new Set(input.data.low)].flatMap((key) => staples.filter((st) => st.key === key && st.category === "staple"));
-    const onList = new Set(
-      (await db.select({ text: listItem.text }).from(listItem).where(and(eq(listItem.listId, list.id), eq(listItem.checked, false))))
-        .map((i) => categoryKey(i.text)),
-    );
-    const adding = low.filter((st) => !onList.has(st.key));
+    const onList = (await db.select({ text: listItem.text }).from(listItem).where(and(eq(listItem.listId, list.id), eq(listItem.checked, false))))
+      .map((i) => i.text);
+    const adding = low.filter((st) => !onList.some((text) => matchesStaple(st.key, text)));
     const people = await members(db, row.householdId);
     const names = (items: { name: string }[]) => listNames(items.map((i) => i.name.toLowerCase()));
 
@@ -324,7 +320,7 @@ export const checkins = new Hono<AppEnv>()
         checkinId: row.id, authorId: viewer.userId, body,
         added: adding.map((st) => ({ text: st.name, quantity: null, unit: null })),
       });
-      const already = low.filter((st) => onList.has(st.key));
+      const already = low.filter((st) => !adding.includes(st));
       // "Weekly groceries", not "Weekly groceries · 14–20 Dec": it's this week's list.
       const listName = withoutCycleSpan(list.name);
       const reply = [
