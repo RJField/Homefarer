@@ -1,6 +1,6 @@
 import { MEAL_SLOTS, plansDay, type MealSlot } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
@@ -39,19 +39,23 @@ function MealDetail() {
     mutationFn: (body: { day?: string; slot?: MealSlot; servings?: number }) => api.updateMeal(id, body),
     onSuccess: refresh,
   });
+  // Once the meal is gone, this screen has nothing to show: leave straight away, then refresh behind it.
+  // Leaving after the refresh used to flash a "no longer on the plan" page, and if you backed out of
+  // that page yourself, the late second back took you past the weekly menu to Home.
   const remove = useMutation({
     mutationFn: () => api.removeMeal(id),
-    onSuccess: async () => {
-      await refresh();
-      router.back();
+    onSuccess: () => {
+      leave();
+      void refresh();
     },
   });
 
-  if (plan.isPending) return <Loading />;
+  if (plan.isPending || remove.isSuccess) return <Loading />;
   if (!meal) {
     return (
       <Screen>
         <ErrorText error={plan.error ?? 'This meal is no longer on the plan.'} />
+        <Button kind="secondary" title="Go back" onPress={leave} />
       </Screen>
     );
   }
@@ -69,11 +73,24 @@ function MealDetail() {
         <ConflictNotes conflicts={meal.conflicts ?? []} />
       </View>
 
-      {meal.recipeId ? (
-        <Link href={{ pathname: '/recipes/[id]', params: { id: meal.recipeId } }} asChild>
-          <Button title="Open recipe" onPress={() => {}} />
-        </Link>
-      ) : null}
+      <View style={styles.actions}>
+        {meal.recipeId ? (
+          <Button
+            title="Open recipe"
+            onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: meal.recipeId! } })}
+            style={styles.action}
+          />
+        ) : null}
+        <Button
+          kind="danger"
+          title="Take it off the plan"
+          onPress={() => remove.mutate()}
+          busy={remove.isPending}
+          disabled={!online}
+          style={styles.action}
+        />
+      </View>
+      <ErrorText error={remove.error} />
 
       {recipe.data ? (
         <NutritionCard ingredients={recipe.data.ingredients} servings={recipe.data.servings} />
@@ -104,14 +121,21 @@ function MealDetail() {
         </View>
       </Card>
 
-      <Button kind="danger" title="Take it off the plan" onPress={() => remove.mutate()} busy={remove.isPending} disabled={!online} />
-      <ErrorText error={move.error ?? remove.error} />
+      <ErrorText error={move.error} />
     </Screen>
   );
 }
 
+/** Back to where the meal was opened from, or the weekly menu when there is nothing to go back to. */
+function leave() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/plan');
+}
+
 const styles = StyleSheet.create({
   head: { gap: Spacing.one },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  action: { flexGrow: 1 },
   chips: { gap: Spacing.two, paddingVertical: Spacing.one },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   servings: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
