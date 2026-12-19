@@ -21,6 +21,7 @@ import { authClient, signInOptions } from '@/lib/auth';
 import { keys, persister, useMe } from '@/lib/queries';
 import { turnOffPush } from '@/lib/push';
 import { WordsCard } from '@/components/words-card';
+import { YourDataCard } from '@/components/your-data-card';
 import { AiCard } from '@/components/ai-card';
 import { forgetSignedIn, RequireSession } from '@/lib/session';
 import { ROLE_LABEL, settingsKeeper } from '@/lib/onboarding';
@@ -62,6 +63,7 @@ function HouseholdDetail() {
       {me.data ? <SignInMethodsCard returnTo="/household" /> : null}
       <AppearanceCard />
       {me.data ? <Account name={me.data.user.name} email={me.data.user.email} optedOut={Boolean(me.data.analyticsOptOut)} /> : null}
+      {me.data ? <YourDataCard email={me.data.user.email} selfId={me.data.user.id} household={household} /> : null}
     </Screen>
   );
 }

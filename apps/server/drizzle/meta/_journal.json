@@ -337,6 +337,13 @@
       "when": 1797634866781,
       "tag": "0047_recipe_language",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797638316615,
+      "tag": "0048_analytics_follow_account",
+      "breakpoints": true
     }
   ]
 }

@@ -153,7 +153,7 @@ describe("removing someone from the household", () => {
     expect(deleted).not.toContain(`/calendars/alex-cal/events/${familyEventId(robins!.id)}`);
   });
 
-  it("lets only the owner invite people or change their role", async () => {
+  it("lets only the owner invite people, and nobody change roles", async () => {
     const [boss, grownUp, child] = await Promise.all([signUp("Inv-owner"), signUp("Inv-adult"), signUp("Inv-kid")]);
     const house = await household([[boss, "owner"], [grownUp, "adult"], [child, "child"]]);
     const invite = (u: TestUser) =>
@@ -162,11 +162,16 @@ describe("removing someone from the household", () => {
     expect((await invite(child)).status).toBe(403);
     expect((await invite(boss)).status).toBe(200);
     const [childMember] = await db.select().from(member).where(eq(member.userId, child.id));
-    const promote = await grownUp.request("/api/auth/organization/update-member-role", {
-      method: "POST",
-      body: { memberId: childMember!.id, role: "adult", organizationId: house },
-    });
-    expect(promote.status).toBe(403);
+    // Roles can't be changed through Better Auth at all, not even by the owner: a second owner, or an owner
+    // who demotes themselves, would leave the household without the one adult who runs it.
+    for (const who of [grownUp, boss]) {
+      const promote = await who.request("/api/auth/organization/update-member-role", {
+        method: "POST",
+        body: { memberId: childMember!.id, role: "owner", organizationId: house },
+      });
+      expect(promote.status).toBe(404);
+    }
+    expect((await db.select().from(member).where(eq(member.userId, child.id)))[0]!.role).toBe("child");
   });
 
   it("lets the owner remove a child too", async () => {

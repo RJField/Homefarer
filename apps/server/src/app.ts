@@ -16,6 +16,7 @@ import { chores } from "./routes/chores";
 import { checkins } from "./routes/checkins";
 import { lists } from "./routes/lists";
 import { me } from "./routes/me";
+import { accountRoutes } from "./routes/account";
 import { events } from "./routes/events";
 import { household } from "./routes/household";
 import { householdAiRoutes, publicAiLink } from "./routes/household-ai";
@@ -73,16 +74,59 @@ app.get("/api/health", async (c) => {
   return c.json({ ok, version: serverVersion }, ok ? 200 : 503);
 });
 
-// People leave a household only through DELETE /api/household/:id/members/:userId,
-// which hands their shared things over to the family. Better Auth's own
-// removal routes would skip that, so they're closed.
-app.post("/api/auth/organization/remove-member", (c) => c.json({ error: "Not found" }, 404));
-app.post("/api/auth/organization/leave", (c) => c.json({ error: "Not found" }, 404));
-// Deleting a household would take every member's things with it, private ones
-// included, and the app has no way to do it on purpose. Closed too.
-app.post("/api/auth/organization/delete", (c) => c.json({ error: "Not found" }, 404));
+/**
+ * The Better Auth routes the app uses. Better Auth offers many more (making
+ * someone a second owner, deleting a household, leaving one, deleting an
+ * account), and those skip the app's own rules: households hand people's
+ * things over to the family when they leave (routes/household.ts), and an
+ * account is deleted through DELETE /api/me (routes/account.ts). Anything
+ * not listed here answers 404.
+ */
+const AUTH_ROUTES: Record<string, readonly ("GET" | "POST")[]> = {
+  "/get-session": ["GET", "POST"],
+  "/ok": ["GET"],
+  "/error": ["GET"],
+  // Email and password.
+  "/sign-up/email": ["POST"],
+  "/sign-in/email": ["POST"],
+  "/sign-out": ["POST"],
+  "/request-password-reset": ["POST"],
+  "/reset-password/:token": ["GET"],
+  "/reset-password": ["POST"],
+  // Google and Apple: sign in, the provider's return (Apple posts), and the phone apps' hop through the browser.
+  "/sign-in/social": ["POST"],
+  "/callback/:id": ["GET", "POST"],
+  "/expo-authorization-proxy": ["GET"],
+  "/link-social": ["POST"],
+  "/list-accounts": ["GET"],
+  // Your name.
+  "/update-user": ["POST"],
+  // Passkeys.
+  "/passkey/generate-authenticate-options": ["GET"],
+  "/passkey/verify-authentication": ["POST"],
+  "/passkey/generate-register-options": ["GET"],
+  "/passkey/verify-registration": ["POST"],
+  "/passkey/list-user-passkeys": ["GET"],
+  "/passkey/delete-passkey": ["POST"],
+  // Households: start one, rename it, and invites. Better Auth checks the roles (owner only for invites and renaming).
+  "/organization/create": ["POST"],
+  "/organization/update": ["POST"],
+  "/organization/invite-member": ["POST"],
+  "/organization/list-invitations": ["GET"],
+  "/organization/cancel-invitation": ["POST"],
+  "/organization/get-invitation": ["GET"],
+  "/organization/accept-invitation": ["POST"],
+};
 
-app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+/** Whether a request under /api/auth is one of AUTH_ROUTES. */
+export function authRouteAllowed(method: string, path: string): boolean {
+  const rest = path.slice("/api/auth".length).replace(/\/+$/, "");
+  const key = rest.replace(/^\/callback\/[^/]+$/, "/callback/:id").replace(/^\/reset-password\/[^/]+$/, "/reset-password/:token");
+  const methods = Object.hasOwn(AUTH_ROUTES, key) ? AUTH_ROUTES[key] : undefined;
+  return methods?.includes(method as "GET" | "POST") ?? false;
+}
+
+app.on(["GET", "POST"], "/api/auth/*", (c) => (authRouteAllowed(c.req.method, c.req.path) ? auth.handler(c.req.raw) : c.json({ error: "Not found" }, 404)));
 
 // The phone apps ask this before they move to a server: is it a Homefarer, which
 // version, and the address it is set up for. Nothing about who uses it.
@@ -169,6 +213,8 @@ app.get(
 );
 
 app.route("/api/me/invitations", myInvitations);
+// Download your data, or delete your account (see routes/account.ts).
+app.route("/api/me", accountRoutes);
 app.route("/api/me", me);
 app.route("/api/lists", lists);
 app.route("/api/recipes", recipes);

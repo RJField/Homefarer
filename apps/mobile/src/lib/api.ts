@@ -241,6 +241,12 @@ export const api = {
     request<{ avatar: Avatar }>(`/api/pets/${id}/avatar`, { method: 'PUT', body: avatar }),
   removeMember: (householdId: string, userId: string) =>
     request<void>(`/api/household/${householdId}/members/${userId}`, { method: 'DELETE' }),
+  /** Everything the server holds about you, as a JSON file. */
+  myDataPath: '/api/me/export',
+  myDataBlob: async () => (await raw(api.myDataPath)).blob(),
+  /** Deletes your account for good. `password` is needed when the account has one. */
+  deleteAccount: (email: string, password?: string) =>
+    request<void>('/api/me', { method: 'DELETE', body: { email, password: password || undefined } }),
   /** The household's ingredient categories, such as its staples. */
   ingredientCategories: () => request<IngredientCategoryEntry[]>('/api/ingredients'),
   addStaples: (names: string[]) =>
