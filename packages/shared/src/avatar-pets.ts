@@ -463,13 +463,16 @@ export function petFeatures(a: Avatar): { ears: PetEars; tail: PetTail } {
 }
 
 /** The shapes that draw a cat or dog, facing right. */
-export function petShapes(a: Avatar, mood: AvatarMood): AvatarNode[] {
+/**
+ * A pet, facing right. `carry` is drawn in its mouth, its (0, 0) at the corner of the mouth: a stolen sock, say.
+ */
+export function petShapes(a: Avatar, mood: AvatarMood, carry?: AvatarNode[]): AvatarNode[] {
   const plan = petPlan(a);
   const { base, hair, top, bottom } = a.colors;
   const ink = luminance(base) < 0.3 ? LIGHT_INK : INK;
   const neck = a.neckwear ?? "collar";
   const head = a.headwear ?? "none";
-  if (!plan) return doberman(a, mood, ink, neck, head);
+  if (!plan) return doberman(a, mood, ink, neck, head, carry);
   const c: Ctx = { plan, base, mark: hair, second: bottom, acc: top, coat: coatOf(a), mood, ink };
   const hx = headAt(plan);
   // A collar goes under the chin; a bandana or bow tie hangs in front of it.
@@ -481,7 +484,15 @@ export function petShapes(a: Avatar, mood: AvatarMood): AvatarNode[] {
     G(hx, hangs ? [] : neckwear(c, neck)),
     G(hx, plan.kind === "dog" ? dogHead(c) : catHead(c)),
     G(hx, [...(hangs ? neckwear(c, neck) : []), ...headwear(c, head)]),
+    ...(carry ? [G(hx, [G(`translate(${mouthOf(plan).join(" ")})`, carry)])] : []),
   ];
+}
+
+/** Where the mouth is, in the head's own units (see dogHead and catHead). */
+function mouthOf(p: Plan): Pt {
+  if (p.kind === "cat") return [10, 8];
+  if (p.snout === "flat") return [12, 10];
+  return [p.snout === "long" ? 16 : 15, 12];
 }
 
 /**
@@ -491,7 +502,7 @@ export function petShapes(a: Avatar, mood: AvatarMood): AvatarNode[] {
 const DOBERMAN_BODY =
   "M26 62C26 57 29 55 34 55L68 51C74 49 77 44 79 37C80 31 81 27 84 24L92 22L109 28Q113 29 112.5 32L104 36Q96 38 93 40C91 46 92 52 94 58Q96 67 90 72L90 112Q90.5 116 87 116L84 116L83 80Q72 80 62 70Q52 78 42 86L27.5 99L27.5 112Q28 116 25 116L22 116L21 100Q19 92 26 84Q22 76 24 68Q24 64 26 62Z";
 
-function doberman(a: Avatar, mood: AvatarMood, ink: string, neck: PetNeckwear, head: PetHeadwear): AvatarNode[] {
+function doberman(a: Avatar, mood: AvatarMood, ink: string, neck: PetNeckwear, head: PetHeadwear, carry?: AvatarNode[]): AvatarNode[] {
   const { base, hair: mark, top: acc, bottom: second } = a.colors;
   const coat = coatOf(a);
   const style = EYES[mood][0];
@@ -557,5 +568,6 @@ function doberman(a: Avatar, mood: AvatarMood, ink: string, neck: PetNeckwear, h
   if (joy) nodes.push(P("M102 35.4Q104 42 107 34.6Z", PINK));
   const mouth = mood === "wow" ? dot(106, 36.6, 1.5) : mood === "sleepy" ? "M103 35.6h4" : "M101.6 35.2Q104.8 37.4 108 34.8";
   nodes.push(P(mouth, mood === "wow" ? INK : "none", INK, 1.5));
+  if (carry) nodes.push(G("translate(104 36) scale(1.05)", carry));
   return [G("translate(62 116) scale(0.72) translate(-62 -116)", nodes)];
 }

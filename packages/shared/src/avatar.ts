@@ -83,9 +83,10 @@ export type AvatarPose = (typeof AVATAR_POSES)[number];
 
 /**
  * Something a person carries, drawn at their hands so a pose reads as doing something: a mug, a book, a laundry
- * basket. Two-handed things sit between the hands (best with "hold"); one-handed things go in the right hand.
+ * basket. Two-handed things sit between the hands (best with "hold"); one-handed things go in the right hand. A pet
+ * carries it in its mouth (the sock, mostly: it's been stolen).
  */
-export const AVATAR_HELD = ["mug", "book", "spoon", "bowl", "plate", "basket", "towels", "jar", "list", "remote", "tote", "cushion", "duster"] as const;
+export const AVATAR_HELD = ["mug", "book", "spoon", "bowl", "plate", "basket", "towels", "jar", "list", "remote", "tote", "cushion", "duster", "sock"] as const;
 export type AvatarHeld = (typeof AVATAR_HELD)[number];
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a color like #4F7CF0");
@@ -606,6 +607,9 @@ function heldShapes(held: AvatarHeld, accent: string): AvatarNode[] {
       return [P("M-6 -9Q-4 -16 2 -13Q6 -16 9 -9Z", "#9EC5F0"), P("M-12 -8Q-8 -14 -3 -10L-4 -8Z", "#F4A9C0"), R(-17, -9, 34, 18, 4, "#C99A62"), R(5, -9, 12, 18, 4, "#A87A45"), P("M-15 -3H15M-15 3H15", "none", "#A87A45", 1), R(-18, -11, 36, 4, 2, "#B5854F")];
     case "towels":
       return [R(-13, -14, 26, 6, 2.6, "#9EC5F0"), R(-13, -8.4, 26, 6, 2.6, "#FFFDF8"), R(-13, -2.8, 26, 6, 2.6, accent), P("M-13 -11h26M-13 0.2h26", "none", "#FFFFFF", 0.6)];
+    case "sock":
+      // Hanging from where it's held, the heel and toe kicking forward.
+      return [P("M-3.4 -1.6H3.4L3.8 9Q4 12 7.4 12.4L11 12.8Q14.6 13.4 14.2 17Q13.8 20.4 10.2 20.2L2 19.6Q-3.6 19 -3.6 13.6Z", "#FFFDF8"), P("M-3.5 3.2H3.6M-3.6 6.6H3.7", "none", accent, 1.8), P("M10.6 12.8Q14.6 13.4 14.2 17Q13.8 20.4 10.2 20.2Q8.6 16.4 10.6 12.8Z", accent), R(-4, -2.6, 8, 2.6, 1, "#E9E1D4")];
     case "cushion":
       return [R(-14, -14, 28, 22, 7, accent), R(-14, -14, 10, 22, 7, lightOf(accent)), C(0, -3, 1.6, shadeOf(accent)), P("M-10 -10l-4 -4M10 -10l4 -4M-10 4l-4 4M10 4l4 4", "none", accent, 2)];
   }
@@ -681,7 +685,7 @@ function person(a: Avatar, mood: AvatarMood, pose: AvatarPose, held?: AvatarHeld
 export function avatarShapes(a: Avatar, options: AvatarPoseOptions = {}): AvatarNode[] {
   const mood = options.mood ?? "happy";
   const pose = options.pose ?? "down";
-  const nodes = a.kind === "adult" || a.kind === "kid" ? person(a, mood, pose, options.held) : petShapes(a, mood);
+  const nodes = a.kind === "adult" || a.kind === "kid" ? person(a, mood, pose, options.held) : petShapes(a, mood, options.held ? heldShapes(options.held, a.colors.top) : undefined);
   return [{ tag: "g", transform: options.flip ? "translate(120 0) scale(-1 1)" : "translate(0 0)", children: nodes }];
 }
 

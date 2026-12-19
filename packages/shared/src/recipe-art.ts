@@ -721,7 +721,15 @@ export function roomSceneArt(input: {
   if (second) person(second, choose(MOODS.grown, seed, "second-mood"), "second");
   if (pet) {
     // The pet trots ahead to the furniture some days, and hangs back at the other end on others.
-    const entry = { member: pet, mood: choose(sleepy ? MOODS.sleepy : MOODS.pet, seed, "pet-mood"), pose: "down" as AvatarPose, flip: choose([false, false, true], seed, "pet-flip") };
+    // In the utility room, some days the pet has made off with a sock, and looks very pleased about it.
+    const thief = room === "utility" && choose([true, false, false], seed, "pet-sock");
+    const entry = {
+      member: pet,
+      mood: thief ? choose(["wink", "happy"] as const, seed, "pet-mood") : choose(sleepy ? MOODS.sleepy : MOODS.pet, seed, "pet-mood"),
+      pose: "down" as AvatarPose,
+      flip: choose([false, false, true], seed, "pet-flip"),
+      ...(thief ? { held: "sock" as AvatarHeld } : {}),
+    };
     if (choose([true, true, false], seed, "pet-end")) row.push(entry);
     else row.unshift({ ...entry, flip: !entry.flip });
   }
