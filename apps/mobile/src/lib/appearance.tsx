@@ -51,8 +51,10 @@ function parse(raw: string | null): Appearance {
   try {
     const saved = raw ? (JSON.parse(raw) as Partial<Appearance> & { scenes?: number }) : {};
     const oldDefaults = (saved.scenes ?? 1) < SCENES_VERSION && (saved.roomStyle ?? 'classic') === 'classic' && saved.seasonal !== true;
+    // Heather took Field's place: anyone who picked Field gets its successor.
+    const theme = (saved.theme as string | undefined) === 'field' ? 'heather' : saved.theme;
     return {
-      theme: saved.theme && saved.theme in Themes ? saved.theme : DEFAULT.theme,
+      theme: theme && theme in Themes ? theme : DEFAULT.theme,
       mode: saved.mode === 'light' || saved.mode === 'dark' ? saved.mode : 'system',
       roomStyle: !oldDefaults && saved.roomStyle && saved.roomStyle in ROOM_STYLE_LABELS ? saved.roomStyle : DEFAULT.roomStyle,
       seasonal: oldDefaults ? DEFAULT.seasonal : typeof saved.seasonal === 'boolean' ? saved.seasonal : DEFAULT.seasonal,

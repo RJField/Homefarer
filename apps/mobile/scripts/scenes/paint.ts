@@ -26,7 +26,7 @@ const sh = floorY - 8;
 const cx = W / 2;
 const BEVEL = 4;
 
-export const THEMES = ["field", "inkClay", "workshop", "lantern"] as const;
+export const THEMES = ["heather", "inkClay", "workshop", "lantern"] as const;
 export const ROOMS = ["kitchen", "pantry", "utility", "living"] as const;
 export const STYLES = ["classic", "cosy", "busy", "tidy"] as const;
 export const PLACES = ["hallway", "dining", "garden", "market", "study", "bedroom"] as const;
@@ -47,20 +47,26 @@ const KZ: Record<string, [K, K]> = {
   living: [{ top: "#6E97F0", bot: "#C4D7FF", glow: "#F4F8FF", floor: "#4A6CC4", floor2: "#3B5AAE", sten: "rgba(255,255,255,.22)", dots: "#FFFFFF" }, { top: "#0F1640", bot: "#26387E", glow: "#7FA8FF", floor: "#0A0F2E", floor2: "#070B22", sten: "rgba(255,255,255,.05)", dots: "#CFE0FF" }],
   utility: [{ top: "#E9A93A", bot: "#FFE2A0", glow: "#FFF6D8", floor: "#C9861E", floor2: "#B07216", sten: "rgba(255,255,255,.22)", dots: "#FFFFFF" }, { top: "#21160A", bot: "#4E3412", glow: "#FFC24A", floor: "#170F06", floor2: "#100A04", sten: "rgba(255,255,255,.05)", dots: "#FFE2A8" }],
 };
+/** Warm cream walls, a dusky brown night and an amber lamp: what makes a theme's rooms feel like autumn indoors. */
+type Warmth = { day: string; night: string; lamp?: string };
+const HEARTH: Warmth = { day: "#FFF1DE", night: "#140C08", lamp: "#F2B25C" };
 /** A room's light and dark walls, floor and glow, from its colour. */
-function fromRoom(light: string, dark: string): [K, K] {
+function fromRoom(light: string, dark: string, warmth: Warmth = { day: "#FFFFFF", night: "#000000" }): [K, K] {
+  const { day, night } = warmth;
+  const glow = warmth.lamp ? mixc(dark, warmth.lamp, 0.4) : dark;
   return [
-    { top: mixc(light, "#FFFFFF", 0.68), bot: mixc(light, "#FFFFFF", 0.86), glow: mixc(light, "#FFFFFF", 0.95), floor: mixc(light, "#FFFFFF", 0.42), floor2: mixc(light, "#FFFFFF", 0.3), sten: "rgba(255,255,255,.3)", dots: "#FFFFFF" },
-    { top: mixc(dark, "#000000", 0.86), bot: mixc(dark, "#000000", 0.7), glow: dark, floor: mixc(dark, "#000000", 0.9), floor2: mixc(dark, "#000000", 0.92), sten: "rgba(255,255,255,.05)", dots: dark },
+    { top: mixc(light, day, 0.68), bot: mixc(light, day, 0.86), glow: mixc(light, day, 0.95), floor: mixc(light, day, 0.42), floor2: mixc(light, day, 0.3), sten: "rgba(255,255,255,.3)", dots: "#FFFFFF" },
+    { top: mixc(dark, night, 0.86), bot: mixc(dark, night, 0.7), glow, floor: mixc(dark, night, 0.9), floor2: mixc(dark, night, 0.92), sten: "rgba(255,255,255,.05)", dots: glow },
   ];
 }
-const WALLS: Record<Theme, Record<string, [K, K]>> = {
+export const WALLS: Record<Theme, Record<string, [K, K]>> = {
   lantern: KZ,
-  field: {
-    kitchen: [{ top: "#E9C9A0", bot: "#F6E7CC", glow: "#FFF6E2", floor: "#C9A274", floor2: "#A4845F", sten: "rgba(255,255,255,.3)", dots: "#FFFFFF" }, { top: "#2A2219", bot: "#4A3826", glow: "#E0A54C", floor: "#1E1912", floor2: "#18140E", sten: "rgba(255,255,255,.05)", dots: "#E0A54C" }],
-    pantry: fromRoom("#1F5E5A", "#79C2B4"),
-    utility: fromRoom("#435C7E", "#9DB4D6"),
-    living: [{ top: "#D9C3C6", bot: "#F0E4E3", glow: "#FFF6F4", floor: "#B39196", floor2: "#92767A", sten: "rgba(255,255,255,.3)", dots: "#FFFFFF" }, { top: "#241B1E", bot: "#43313A", glow: "#D58E9E", floor: "#19131A", floor2: "#140F15", sten: "rgba(255,255,255,.05)", dots: "#D58E9E" }],
+  // Heather's walls are washed with warm cream rather than white, and its lamps burn amber: autumn evenings.
+  heather: {
+    kitchen: fromRoom("#9A4513", "#F2A066", HEARTH),
+    pantry: fromRoom("#4F5E1F", "#BFCB7A", HEARTH),
+    utility: fromRoom("#2E5B58", "#82C2BA", HEARTH),
+    living: fromRoom("#5A4180", "#C2A8E8", HEARTH),
   },
   inkClay: {
     kitchen: fromRoom("#A3393B", "#F08591"),
@@ -94,19 +100,19 @@ const PLACE_COLOURS: Record<Place | "dressing", { soft: [string, string]; lanter
   dressing: { soft: ["#7A3F5C", "#E3A0BE"], lantern: lanternK(["#F07AAE", "#FFD0E4"], ["#2A0C20", "#5E214A"], "#FF9AC8") },
 };
 /** Each soft theme leans the extra places a little towards its own colour. */
-const THEME_LEAN: Record<Exclude<Theme, "lantern">, string> = { field: "#8A6A3A", inkClay: "#6E4567", workshop: "#4D5F78" };
+const THEME_LEAN: Record<Exclude<Theme, "lantern">, string> = { heather: "#8A4A2E", inkClay: "#6E4567", workshop: "#4D5F78" };
 export function placeWall(theme: Theme, place: Place | "dressing", dark: boolean): K {
   const p = PLACE_COLOURS[place];
   if (theme === "lantern") return p.lantern[dark ? 1 : 0];
   const lean = THEME_LEAN[theme];
-  return fromRoom(mixc(p.soft[0], lean, 0.18), mixc(p.soft[1], lean, 0.12))[dark ? 1 : 0];
+  return fromRoom(mixc(p.soft[0], lean, 0.18), mixc(p.soft[1], lean, 0.12), theme === "heather" ? HEARTH : undefined)[dark ? 1 : 0];
 }
 
 /** Wood, cloth and paint for each theme. */
 function stuff(theme: Theme, dark: boolean): P.Stuff {
-  const sofa: Record<Theme, [string, string]> = { lantern: ["#F06AA8", "#D24E8E"], field: ["#B9757F", "#9E5E69"], inkClay: ["#4F6C9A", "#3D5680"], workshop: ["#8A6F5E", "#6F584A"] };
-  const cabinet: Record<Theme, [string, string]> = { lantern: ["#FFF4E6", "#E8C9A8"], field: ["#F3ECDD", "#D8CBB2"], inkClay: ["#EDE6EA", "#CDBFC8"], workshop: ["#E6E8EC", "#C4CAD3"] };
-  const rug: Record<Theme, string> = { lantern: "#FFC93C", field: "#C9A274", inkClay: "#8FA8C8", workshop: "#B8A898" };
+  const sofa: Record<Theme, [string, string]> = { lantern: ["#F06AA8", "#D24E8E"], heather: ["#9A2E5E", "#7C2249"], inkClay: ["#4F6C9A", "#3D5680"], workshop: ["#8A6F5E", "#6F584A"] };
+  const cabinet: Record<Theme, [string, string]> = { lantern: ["#FFF4E6", "#E8C9A8"], heather: ["#F4E9DA", "#D9C4AA"], inkClay: ["#EDE6EA", "#CDBFC8"], workshop: ["#E6E8EC", "#C4CAD3"] };
+  const rug: Record<Theme, string> = { lantern: "#FFC93C", heather: "#C07A3A", inkClay: "#8FA8C8", workshop: "#B8A898" };
   return { wood: dark ? "#C77A4A" : "#B9683E", wood2: "#8E4A2A", sofa: sofa[theme], cabinet: cabinet[theme][0], cabinetSh: cabinet[theme][1], rug: rug[theme], dark };
 }
 
