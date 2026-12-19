@@ -9,6 +9,24 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Privacy
+
+- Anyone can download their data (Household → You → Your data): a JSON
+  file with their account, lists, recipes, plans, what they wrote, settings,
+  devices and any usage analytics about them. Secrets such as password
+  hashes and tokens are left out.
+- Anyone can delete their account, after typing their email address and
+  password. What they shared with the family stays with the household;
+  everything else goes, including their chat messages. An owner's household
+  passes to the adult who joined first, or is deleted if nobody else is in
+  it. An owner with only children left is asked to sort that out first.
+- Deleting an account deletes its analytics rows (device, IP address, user
+  agent), the anonymous rows with its person key, and the signed-out rows of
+  the same sittings, instead of only unlinking them.
+- Only the Better Auth routes the app uses are open; the rest answer 404.
+  This closes changing roles (a second owner, or an owner demoting
+  themselves), Better Auth's own account deletion, session listing and more.
+
 ### Self-hosting
 
 - CI installs every change the way the README says (`deploy/test/install-test.sh`):

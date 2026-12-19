@@ -1,10 +1,11 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { screenPattern, type AnalyticsMode, type TelemetryBatch } from "@homefarer/shared";
-import { eq, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, or } from "drizzle-orm";
 import type { Context } from "hono";
 import { matchedRoutes } from "hono/route";
 import { getConnInfo } from "@hono/node-server/conninfo";
 
+import type { Db } from "../db";
 import { systemDb } from "../db/request";
 import { analyticsEvent, analyticsOptOut, analyticsSalt } from "../db/schema";
 import { env } from "../env";
@@ -73,8 +74,12 @@ export function rememberOptOut(userId: string, out: boolean) {
   else optedOut.ids.delete(userId);
 }
 
-/** Whether nothing of this person may be recorded: they opted out, and the server is in detailed mode. */
+/** Accounts deleted while this server has been running: nothing more of theirs is recorded, even from a request already under way. */
+const forgotten = new Set<string>();
+
+/** Whether nothing of this person may be recorded: their account is gone, or they opted out and the server is in detailed mode. */
 async function leftOut(userId: string | null): Promise<boolean> {
+  if (userId !== null && forgotten.has(userId)) return true;
   return detailed() && userId !== null && (await optedOutIds()).has(userId);
 }
 
@@ -204,6 +209,28 @@ export async function flushVisits(): Promise<void> {
     const cutoff = new Date(Date.now() - analyticsConfig.retentionDays * 86_400_000);
     await systemDb.delete(analyticsEvent).where(lt(analyticsEvent.at, cutoff));
   }
+}
+
+/**
+ * Deletes everything analytics holds about a person whose account is being
+ * deleted: the rows with their account (and the device, IP address and user
+ * agent on them), the rows with their person key from the anonymous mode,
+ * and the signed-out rows of the same sittings in the app. Also drops what's
+ * still waiting to be written. Takes the transaction that deletes the account,
+ * so both happen or neither does.
+ */
+export async function forgetPerson(tx: Db, userId: string): Promise<void> {
+  forgotten.add(userId);
+  const key = personKey(userId);
+  const theirs = (r: Row) => r.userId === userId || r.person === key;
+  for (let i = queue.length - 1; i >= 0; i--) if (theirs(queue[i]!)) queue.splice(i, 1);
+  const sittings = tx
+    .selectDistinct({ session: analyticsEvent.session })
+    .from(analyticsEvent)
+    .where(and(eq(analyticsEvent.userId, userId), isNotNull(analyticsEvent.session)));
+  await tx
+    .delete(analyticsEvent)
+    .where(or(eq(analyticsEvent.userId, userId), eq(analyticsEvent.person, key), inArray(analyticsEvent.session, sittings)));
 }
 
 function enqueue(row: Row) {

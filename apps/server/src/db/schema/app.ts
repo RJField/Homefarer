@@ -737,7 +737,8 @@ export const analyticsEvent = pgTable(
     person: text("person"),
     /** Detailed mode only: the sitting in the app, and the signed-in account. */
     session: text("session"),
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    /** Deleting the account deletes its rows too, with the device and IP address they hold. */
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     referrer: text("referrer"),
     browser: text("browser"),
     os: text("os"),

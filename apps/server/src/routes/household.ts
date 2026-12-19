@@ -41,7 +41,7 @@ const SHAREABLE = [
  * owner) goes back to the removed person, private. Nobody ends up seeing
  * something they couldn't see before.
  */
-async function handOver(tx: Tx, householdId: string, removedId: string, ownerId: string) {
+export async function handOver(tx: Tx, householdId: string, removedId: string, ownerId: string) {
   for (const { type, table } of SHAREABLE) {
     const theirs = await tx
       .select({ id: table.id, visibility: table.visibility })
@@ -89,7 +89,7 @@ async function handOver(tx: Tx, householdId: string, removedId: string, ownerId:
 }
 
 /** Meals, family events and chores in the household that may be in someone's Google calendar, with who sees them now. */
-async function calendarItems(db: Db, householdId: string) {
+export async function calendarItems(db: Db, householdId: string) {
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 7);
   const from = since.toISOString().slice(0, 10);
