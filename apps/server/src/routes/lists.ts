@@ -64,7 +64,7 @@ export interface ItemSource {
  * an amount on it, and who asked. A recipe or meal the viewer can't open shows
  * without its title, so a private recipe stays private on a shared list.
  */
-async function itemSources(
+export async function itemSources(
   db: Parameters<typeof viewersOf>[0],
   viewer: AppEnv["Variables"]["viewer"],
   items: (typeof listItem.$inferSelect)[],

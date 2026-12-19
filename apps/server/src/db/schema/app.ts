@@ -477,6 +477,8 @@ export const shoppingTrip = pgTable(
     listIds: uuid("list_ids").array().notNull(),
     /** The shopper chose to notify the household. */
     announce: boolean("announce").notNull().default(true),
+    /** Shopping only for the meals planned on these days, in the shopper's calendar. Null: every meal. */
+    days: date("days", { mode: "string" }).array(),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { startShoppingTripSchema, tripRequestSchema } from "@homefarer/shared";
+import { forTripDays, startShoppingTripSchema, tripRequestSchema } from "@homefarer/shared";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -11,6 +11,7 @@ import { chat, chatMessage, chatRead, listItem, member, shoppingList, shoppingTr
 import { notify } from "../live";
 import { pushTo } from "../push";
 import { tellChat } from "./chats";
+import { itemSources } from "./lists";
 
 /**
  * "I'm going shopping": the shopper picks lists and gets them as one list to
@@ -85,23 +86,40 @@ export async function requestView(db: Db, viewer: Viewer, id: string, known?: Tr
   };
 }
 
+/** Lines and ticks per list, counting only the lines for the trip's days, as the shopper's list shows them. */
+async function dayCounts(db: Db, viewer: Viewer, lists: ListRow[], days: string[]) {
+  const items = await db.select().from(listItem).where(inArray(listItem.listId, lists.map((l) => l.id)));
+  const sources = await itemSources(db, viewer, items);
+  const byList = new Map<string, { listId: string; total: number; done: number }>();
+  for (const i of items) {
+    if (!forTripDays(sources.get(i.id), days)) continue;
+    const c = byList.get(i.listId) ?? { listId: i.listId, total: 0, done: 0 };
+    c.total += 1;
+    if (i.checked) c.done += 1;
+    byList.set(i.listId, c);
+  }
+  return [...byList.values()];
+}
+
 /** A trip as this viewer sees it: who, which lists they can open, and how far along. */
 export async function tripView(db: Db, viewer: Viewer, id: string) {
   const trip = await load(db, id);
   if (!trip || !viewer.memberships.has(trip.householdId)) return null;
   const shopper = await db.query.user.findFirst({ where: eq(user.id, trip.shopperId), columns: { id: true, name: true } });
   const lists = await visibleLists(db, viewer, trip);
-  const counts = lists.length
-    ? await db
-        .select({
-          listId: listItem.listId,
-          total: sql<number>`count(*)::int`,
-          done: sql<number>`count(*) filter (where ${listItem.checked})::int`,
-        })
-        .from(listItem)
-        .where(inArray(listItem.listId, lists.map((l) => l.id)))
-        .groupBy(listItem.listId)
-    : [];
+  const counts = !lists.length
+    ? []
+    : trip.days
+      ? await dayCounts(db, viewer, lists, trip.days)
+      : await db
+          .select({
+            listId: listItem.listId,
+            total: sql<number>`count(*)::int`,
+            done: sql<number>`count(*) filter (where ${listItem.checked})::int`,
+          })
+          .from(listItem)
+          .where(inArray(listItem.listId, lists.map((l) => l.id)))
+          .groupBy(listItem.listId);
   const byList = new Map(counts.map((c) => [c.listId, c]));
   // The last thing in the basket on this trip, for the card in the chat.
   const [last] = lists.length
@@ -125,6 +143,7 @@ export async function tripView(db: Db, viewer: Viewer, id: string) {
     shopper: { userId: trip.shopperId, name: shopper?.name ?? "Former member" },
     chatId: trip.chatId,
     announce: trip.announce,
+    days: trip.days,
     lists: shown,
     /** Lists on the trip this viewer can't open, such as the shopper's own. */
     otherLists: Math.max(0, trip.listIds.length - shown.length),
@@ -234,7 +253,14 @@ export const trips = new Hono<AppEnv>()
       const [ch] = await tx.insert(chat).values({ householdId, kind: "trip", title: `${name}'s Shopping Trip`, createdBy: viewer.userId }).returning();
       const [trip] = await tx
         .insert(shoppingTrip)
-        .values({ householdId, shopperId: viewer.userId, chatId: ch!.id, listIds, announce: input.data.announce })
+        .values({
+          householdId,
+          shopperId: viewer.userId,
+          chatId: ch!.id,
+          listIds,
+          announce: input.data.announce,
+          days: input.data.days ? [...new Set(input.data.days)].sort() : null,
+        })
         .returning();
       return { ch: ch!, trip: trip! };
     });

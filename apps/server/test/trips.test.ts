@@ -262,3 +262,54 @@ describe("shopping trips", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("shopping for some days' meals", () => {
+  it("counts only the picked days' meals, and everything that isn't from a meal", async () => {
+    const [cook, partner] = await Promise.all([signUp("Kit"), signUp("Lou")]);
+    const home = await household([[cook, "owner"], [partner, "adult"]]);
+    const groceries = await json<{ id: string }>(
+      cook.request("/api/lists", { method: "POST", body: { name: "Groceries", kind: "household", householdId: home, visibility: "household" } }),
+    );
+    const recipe = (title: string, name: string) =>
+      json<{ id: string }>(
+        cook.request("/api/recipes", {
+          method: "POST",
+          body: { title, servings: 2, ingredients: [{ quantity: 1, unit: null, name }], steps: ["Cook."], householdId: home, visibility: "household" },
+        }),
+      );
+    const fish = await recipe("Fish", "salmon fillet");
+    const stew = await recipe("Stew", "beef");
+    const both = await recipe("Soup", "beef");
+    await cook.request("/api/meal-plan", { method: "POST", body: { day: "2027-03-01", recipeId: fish.id } });
+    await cook.request("/api/meal-plan", { method: "POST", body: { day: "2027-03-04", recipeId: stew.id } });
+    await cook.request("/api/meal-plan", { method: "POST", body: { day: "2027-03-01", recipeId: both.id } });
+    await partner.request(`/api/lists/${groceries.id}/items`, { method: "POST", body: { text: "milk" } });
+    const items = (await json<{ items: { text: string; sources: { source: string; day: string | null }[] }[] }>(cook.request(`/api/lists/${groceries.id}`))).items;
+    expect(items.map((i) => i.text).sort()).toEqual(["beef", "milk", "salmon fillet"]);
+
+    // Monday's shop: salmon, the beef (Monday's soup needs it too) and the milk. Nothing is only for Thursday here.
+    const monday = await json<Trip & { days: string[] }>(
+      cook.request("/api/trips", { method: "POST", body: { listIds: [groceries.id], days: ["2027-03-01"] } }),
+    );
+    expect(monday.days).toEqual(["2027-03-01"]);
+    expect(monday.total).toBe(3);
+    await cook.request(`/api/trips/${monday.id}/finish`, { method: "POST" });
+
+    // Thursday's shop: the beef and the milk, not Monday's salmon.
+    const thursday = await json<Trip>(cook.request("/api/trips", { method: "POST", body: { listIds: [groceries.id], days: ["2027-03-04"] } }));
+    expect(thursday.total).toBe(2);
+    // The rest of the household sees the same count.
+    expect((await json<Trip>(partner.request(`/api/trips/${thursday.id}`))).total).toBe(2);
+    await cook.request(`/api/trips/${thursday.id}/finish`, { method: "POST" });
+
+    // No days: every line, as before.
+    const all = await json<Trip & { days: string[] | null }>(cook.request("/api/trips", { method: "POST", body: { listIds: [groceries.id] } }));
+    expect(all.days).toBeNull();
+    expect(all.total).toBe(3);
+  });
+
+  it("turns down days that aren't dates", async () => {
+    const res = await robin.request("/api/trips", { method: "POST", body: { listIds: [randomUUID()], days: ["next tuesday"] } });
+    expect(res.status).toBe(400);
+  });
+});
