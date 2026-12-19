@@ -1,4 +1,4 @@
-import { recipeMotifs, recipeTint, stencilShapes, RECIPE_TINTS, type RecipeTintName } from '@homefarer/shared';
+import { motifShapes, recipeMotifs, recipeTint, stencilShapes, RECIPE_TINTS, type RecipeTintName } from '@homefarer/shared';
 import { useId, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -82,3 +82,33 @@ export function RecipeCardStencil({ recipeId, ingredients, picture = false }: { 
     </View>
   );
 }
+
+/**
+ * One motif for a recipe, big and upright: its first ingredient that has one, in the recipe's own tint, on a wash
+ * of that tint. For spaces too small for the tiled stencil to read, such as a day in the week planner.
+ * Decoration only, like the stencil: name the recipe beside it for screen readers.
+ */
+export function RecipeMotif({ recipeId, ingredients, size }: { recipeId: string; ingredients: string[]; size: number }) {
+  const theme = useTheme();
+  const scheme = useScheme();
+  const name = recipeTint(recipeId);
+  const ink = scheme === 'dark' ? DARK_STENCIL[name] : RECIPE_TINTS[name].ink;
+  const wash = mix(theme.backgroundElement, ink, scheme === 'dark' ? 0.2 : 0.16);
+  const motif = recipeMotifs(ingredients)[0]!;
+  const nodes = useMemo(() => motifShapes(motif, ink, wash), [motif, ink, wash]);
+  return (
+    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { backgroundColor: wash }]}>
+      <View style={motifStyles.center}>
+        <Svg width={size} height={size} viewBox="-21 -21 42 42">
+          {nodes.map((node, i) => (
+            <Shape key={i} node={node} />
+          ))}
+        </Svg>
+      </View>
+    </View>
+  );
+}
+
+const motifStyles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
+});
