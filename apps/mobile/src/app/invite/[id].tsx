@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
+import { api } from '@/lib/api';
 import { authClient } from '@/lib/auth';
 import { ROLE_NAME } from '@/lib/onboarding';
 import { useMe } from '@/lib/queries';
@@ -34,6 +35,13 @@ function AcceptInvite() {
     },
     retry: false,
   });
+  // Better Auth's invitation only carries the inviter's email; the public preview has their name, as sign-up showed it.
+  const preview = useQuery({
+    queryKey: ['invitation-preview', id],
+    queryFn: () => api.invitationPreview(id),
+    retry: false,
+  });
+  const inviter = preview.data?.inviterName || invitation.data?.inviterEmail;
 
   async function accept() {
     setBusy(true);
@@ -58,7 +66,7 @@ function AcceptInvite() {
           <>
             <ThemedText type="smallBold">Join {invitation.data.organizationName}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {invitation.data.inviterEmail} invited you, as {ROLE_NAME[invitation.data.role as Role] ?? 'a member'}. You&apos;ll
+              {inviter} invited you, as {ROLE_NAME[invitation.data.role as Role] ?? 'a member'}. You&apos;ll
               see what the household shares: lists, meals, chores and chats. What&apos;s yours stays private until you share it.
             </ThemedText>
             {current ? (
