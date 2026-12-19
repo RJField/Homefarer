@@ -220,10 +220,10 @@ export interface Meal {
   cleanUp?: MealChoreSlot | null;
 }
 
-/** A meal's chore slot: the chore behind it, and who does it (null: nobody yet). */
+/** A meal's chore slot: the chore behind it, and who does it (empty: nobody yet). */
 export interface MealChoreSlot {
   choreId: string;
-  assigneeId: string | null;
+  assigneeIds: string[];
 }
 
 /** Three short notes about the next 7 days of meals, for Home. */
@@ -494,7 +494,8 @@ export interface Chore {
   time: string | null;
   /** Null: it happens once. */
   repeat: ChoreRepeat | null;
-  assigneeId: string | null;
+  /** Who does it: one person, several who share it, or nobody yet (empty). */
+  assigneeIds: string[];
   petId: string | null;
   /** For a meal's cooking or clean-up slot: the meal. */
   mealId: string | null;
@@ -514,11 +515,11 @@ export interface ChoreDay {
   petId: string | null;
   mealId: string | null;
   mealRole: MealChoreRole | null;
-  /** Who does this time: its own person if one was picked, else the chore's usual person. */
-  assigneeId: string | null;
+  /** Who does this time: its own people if they were picked, else the chore's usual people. Empty: nobody. */
+  assigneeIds: string[];
   /** Who usually does the chore. */
-  usualAssigneeId: string | null;
-  /** This time has its own person (or nobody), not the usual one. */
+  usualAssigneeIds: string[];
+  /** This time has its own people (or nobody), not the usual ones. */
   reassigned: boolean;
   /** It's a repeating chore, so single times can be handed to someone else. */
   repeats: boolean;
@@ -527,7 +528,7 @@ export interface ChoreDay {
   statusAt: string | null;
   /** How many comments it has. */
   comments: number;
-  /** The viewer may set its status: it's theirs, nobody's, or they're an adult. */
+  /** The viewer may set its status: they're on it, nobody is, or they're an adult. One tick counts for everyone on it. */
   canSetStatus: boolean;
 }
 

@@ -123,7 +123,7 @@ function Plan() {
 
 /** A day that has something left to sort: a meal nobody cooks yet, or one that clashes with someone's diet. */
 function needsSomething(meals: Meal[]) {
-  return meals.some((m) => m.cook?.assigneeId === null || (m.conflicts ?? []).length > 0);
+  return meals.some((m) => m.cook?.assigneeIds.length === 0 || (m.conflicts ?? []).length > 0);
 }
 
 /** "Fri 18". */
@@ -245,7 +245,7 @@ function DayCard({ day, meals, now, household, myId }: { day: string; meals: Mea
             </ThemedText>
             <View style={styles.meta}>
               {chores ? (
-                <ThemedText type="small" themeColor={m.cook?.assigneeId === null || m.cleanUp?.assigneeId === null ? 'tint' : 'textSecondary'}>
+                <ThemedText type="small" themeColor={m.cook?.assigneeIds.length === 0 || m.cleanUp?.assigneeIds.length === 0 ? 'tint' : 'textSecondary'}>
                   {chores}
                 </ThemedText>
               ) : null}
@@ -259,7 +259,7 @@ function DayCard({ day, meals, now, household, myId }: { day: string; meals: Mea
               {m.recipeId ? (
                 <Button title="Open recipe" onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: m.recipeId! } })} style={styles.action} />
               ) : null}
-              <Button kind="secondary" title={m.cook?.assigneeId === null ? 'Who cooks?' : 'Details'} onPress={open} style={styles.action} />
+              <Button kind="secondary" title={m.cook?.assigneeIds.length === 0 ? 'Who cooks?' : 'Details'} onPress={open} style={styles.action} />
             </View>
           </View>
         );
@@ -281,7 +281,7 @@ function DayCard({ day, meals, now, household, myId }: { day: string; meals: Mea
 /** One of the other days, in a line: tap it to bring it into focus above. */
 function RestRow({ day, meals, now, onPress }: { day: string; meals: Meal[]; now: string; onPress: () => void }) {
   const theme = useTheme();
-  const needsCook = meals.some((m) => m.cook?.assigneeId === null);
+  const needsCook = meals.some((m) => m.cook?.assigneeIds.length === 0);
   const clash = meals.some((m) => (m.conflicts ?? []).length > 0);
   return (
     <Pressable

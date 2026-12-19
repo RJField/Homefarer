@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, inArray, ne, or } from "drizzle-orm";
+import { and, arrayContains, asc, eq, getTableColumns, inArray, ne, or } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -89,8 +89,8 @@ export async function exportFor(userId: string) {
       .where(eq(member.userId, userId)),
     db.select().from(mealPlanEntry).where(eq(mealPlanEntry.ownerId, userId)),
     db.select().from(householdEvent).where(eq(householdEvent.ownerId, userId)),
-    db.select().from(chore).where(or(eq(chore.assigneeId, userId), eq(chore.createdBy, userId))),
-    db.select().from(choreAssignment).where(eq(choreAssignment.assigneeId, userId)),
+    db.select().from(chore).where(or(arrayContains(chore.assigneeIds, [userId]), eq(chore.createdBy, userId))),
+    db.select().from(choreAssignment).where(arrayContains(choreAssignment.assigneeIds, [userId])),
     db.select().from(choreComment).where(eq(choreComment.authorId, userId)),
     db.select().from(chatMessage).where(eq(chatMessage.authorId, userId)).orderBy(asc(chatMessage.createdAt)),
     db.select().from(checkinMessage).where(eq(checkinMessage.authorId, userId)).orderBy(asc(checkinMessage.createdAt)),

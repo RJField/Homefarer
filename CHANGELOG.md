@@ -102,6 +102,10 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 - Chores you tick off move to the bottom of their day under Mine and
   Everyone, so what is still left to do stays at the top.
+- A chore can have several people: pick more than one under "Who usually
+  does it", or for one time from that day's page. It shows on each of their
+  Chores tabs and Google calendars, and when any of them ticks it off it's
+  done for everyone. Meal slots work the same way ("Sam and Alex cook").
 
 ### Shopping
 

@@ -6,12 +6,12 @@ import { asUser } from "../src/db/request";
 import { chore, choreComment, choreDay, householdPet } from "../src/db/schema";
 import { household, signUp, type TestUser } from "./helpers";
 
-type Chore = { id: string; title: string; nextDay: string | null; assigneeId: string | null; petId: string | null; canManage: boolean };
+type Chore = { id: string; title: string; nextDay: string | null; assigneeIds: string[]; petId: string | null; canManage: boolean };
 type ChoreDay = {
   choreId: string;
   day: string;
   title: string;
-  assigneeId: string | null;
+  assigneeIds: string[];
   status: string;
   statusBy: string | null;
   comments: number;
@@ -47,26 +47,26 @@ describe("chores", () => {
       startDay: "2026-12-14",
       time: "19:00",
       repeat: { every: 1, unit: "week", weekDays: [2] },
-      assigneeId: alex.id,
+      assigneeIds: [alex.id],
     });
     expect(res.status).toBe(201);
     bins = (await res.json()) as Chore;
-    expect(bins).toMatchObject({ title: "Bins out", assigneeId: alex.id, nextDay: "2026-12-15", canManage: true });
+    expect(bins).toMatchObject({ title: "Bins out", assigneeIds: [alex.id], nextDay: "2026-12-15", canManage: true });
 
     walk = await json<Chore>(
-      create(robin, { title: "Walk", startDay: "2026-12-14", repeat: { every: 1, unit: "day" }, assigneeId: sam.id, petId: biscuit }),
+      create(robin, { title: "Walk", startDay: "2026-12-14", repeat: { every: 1, unit: "day" }, assigneeIds: [sam.id], petId: biscuit }),
     );
     expect(walk.petId).toBe(biscuit);
   });
 
   it("keeps children from setting up or changing chores", async () => {
     expect((await create(alex, { title: "Eat all the cake", startDay: "2026-12-14" })).status).toBe(403);
-    expect((await alex.request(`/api/chores/${bins.id}`, { method: "PATCH", body: { assigneeId: null } })).status).toBe(403);
+    expect((await alex.request(`/api/chores/${bins.id}`, { method: "PATCH", body: { assigneeIds: [] } })).status).toBe(403);
     expect((await alex.request(`/api/chores/${bins.id}`, { method: "DELETE" })).status).toBe(403);
   });
 
   it("only assigns people and pets from the household", async () => {
-    expect((await create(robin, { title: "Mow", startDay: "2026-12-14", assigneeId: eve.id })).status).toBe(400);
+    expect((await create(robin, { title: "Mow", startDay: "2026-12-14", assigneeIds: [eve.id] })).status).toBe(400);
     const [evePet] = await db.insert(householdPet).values({ householdId: (await eveHome()), name: "Rex", addedBy: eve.id }).returning();
     expect((await create(robin, { title: "Mow", startDay: "2026-12-14", petId: evePet!.id })).status).toBe(400);
   });
@@ -75,7 +75,7 @@ describe("chores", () => {
     const days = await json<ChoreDay[]>(alex.request("/api/chores/days?from=2026-12-14&to=2026-12-20"));
     expect(days.filter((d) => d.choreId === bins.id).map((d) => d.day)).toEqual(["2026-12-15"]);
     expect(days.filter((d) => d.choreId === walk.id)).toHaveLength(7);
-    expect(days.find((d) => d.choreId === bins.id)).toMatchObject({ status: "open", assigneeId: alex.id, canSetStatus: true });
+    expect(days.find((d) => d.choreId === bins.id)).toMatchObject({ status: "open", assigneeIds: [alex.id], canSetStatus: true });
     // Alex can't mark Sam's walks.
     expect(days.find((d) => d.choreId === walk.id)!.canSetStatus).toBe(false);
 
@@ -118,8 +118,8 @@ describe("chores", () => {
   });
 
   it("reassigns, and lists chores soonest first", async () => {
-    const changed = await json<Chore>(sam.request(`/api/chores/${bins.id}?today=2026-12-16`, { method: "PATCH", body: { assigneeId: robin.id } }));
-    expect(changed).toMatchObject({ assigneeId: robin.id, nextDay: "2026-12-22" });
+    const changed = await json<Chore>(sam.request(`/api/chores/${bins.id}?today=2026-12-16`, { method: "PATCH", body: { assigneeIds: [robin.id] } }));
+    expect(changed).toMatchObject({ assigneeIds: [robin.id], nextDay: "2026-12-22" });
     const list = await json<Chore[]>(alex.request("/api/chores?today=2026-12-16"));
     expect(list.map((c) => c.title).slice(0, 2)).toEqual(["Walk", "Bins out"]);
     expect(list[0]!.canManage).toBe(false);
@@ -128,10 +128,10 @@ describe("chores", () => {
   it("frees up someone's chores when they leave the household", async () => {
     const leaver = await signUp("Leaver");
     const h = await household([[robin, "owner"], [leaver, "adult"]]);
-    const [c] = await db.insert(chore).values({ householdId: h, title: "Hoover", startDay: "2026-12-14", assigneeId: leaver.id }).returning();
+    const [c] = await db.insert(chore).values({ householdId: h, title: "Hoover", startDay: "2026-12-14", assigneeIds: [leaver.id] }).returning();
     expect((await robin.request(`/api/household/${h}/members/${leaver.id}`, { method: "DELETE" })).status).toBe(204);
     const [after] = await db.select().from(chore).where(eq(chore.id, c!.id));
-    expect(after!.assigneeId).toBeNull();
+    expect(after!.assigneeIds).toEqual([]);
   });
 });
 

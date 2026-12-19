@@ -63,12 +63,12 @@ async function present(db: Db, viewer: AppEnv["Variables"]["viewer"], entries: E
     entries.length === 0
       ? []
       : await db
-          .select({ id: chore.id, mealId: chore.mealId, mealRole: chore.mealRole, assigneeId: chore.assigneeId })
+          .select({ id: chore.id, mealId: chore.mealId, mealRole: chore.mealRole, assigneeIds: chore.assigneeIds })
           .from(chore)
           .where(inArray(chore.mealId, entries.map((e) => e.id)));
   const slot = (mealId: string, role: string) => {
     const s = slots.find((x) => x.mealId === mealId && x.mealRole === role);
-    return s ? { choreId: s.id, assigneeId: s.assigneeId } : null;
+    return s ? { choreId: s.id, assigneeIds: s.assigneeIds } : null;
   };
   return entries.map((e) => ({
     id: e.id,

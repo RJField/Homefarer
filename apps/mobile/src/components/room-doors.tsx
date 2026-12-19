@@ -131,7 +131,7 @@ function useUtilityStatus(): Status {
   const days = useChoreDays(addDays(now, -3), now);
   const myId = me.data?.user.id;
   const open = (d: { status: string }) => d.status !== 'done' && d.status !== 'skipped';
-  const mine = (days.data ?? []).filter((d) => d.assigneeId === myId && open(d));
+  const mine = (days.data ?? []).filter((d) => d.assigneeIds.includes(myId ?? '') && open(d));
   const todays = mine.filter((d) => d.day === now);
   const missed = mine.length - todays.length;
   if (days.isPending) return { line: 'Checking the chores…' };

@@ -8,6 +8,7 @@ import { Button, Card, Chip, ErrorText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { settingsKeeper } from '@/lib/onboarding';
 import { api, type Household, type Meal, type MealChoreSlot, type Me } from '@/lib/api';
+import { joinNames, peopleOn, togglePerson } from '@/lib/people';
 import { keys, useMe } from '@/lib/queries';
 
 /**
@@ -21,22 +22,22 @@ function firstName(name: string) {
   return name.split(' ')[0] ?? name;
 }
 
-/** "Sam cooks", "Needs a cook", with clean-up after it when there's a slot. Null for meals without slots. */
+/** "Sam cooks", "Sam and you cook", "Needs a cook", with clean-up after it when there's a slot. Null for meals without slots. */
 export function mealChoresLabel(meal: Meal, household: Household | undefined, myId: string | undefined): string | null {
-  const who = (slot: MealChoreSlot) => {
-    if (!slot.assigneeId) return null;
-    if (slot.assigneeId === myId) return 'you';
-    const m = household?.members.find((x) => x.userId === slot.assigneeId);
-    return m ? firstName(m.name) : 'someone';
+  /** Who's on the slot, and whether the verb takes the plural ("you cook", "Sam and Alex cook"). */
+  const who = (slot: MealChoreSlot): { names: string; plural: boolean } | null => {
+    if (slot.assigneeIds.length === 0) return null;
+    const names = slot.assigneeIds.map((id) => (id === myId ? 'you' : firstName(household?.members.find((x) => x.userId === id)?.name ?? 'someone')));
+    return { names: joinNames(names), plural: names.length > 1 || names[0] === 'you' };
   };
   const parts = [];
   if (meal.cook) {
-    const name = who(meal.cook);
-    parts.push(name ? `${name === 'you' ? 'You cook' : `${name} cooks`}` : 'Needs a cook');
+    const w = who(meal.cook);
+    parts.push(w ? `${w.names} ${w.plural ? 'cook' : 'cooks'}` : 'Needs a cook');
   }
   if (meal.cleanUp) {
-    const name = who(meal.cleanUp);
-    parts.push(name ? `${name === 'you' ? 'you clean up' : `${name} cleans up`}` : 'needs someone to clean up');
+    const w = who(meal.cleanUp);
+    parts.push(w ? `${w.names} ${w.plural ? 'clean up' : 'cleans up'}` : 'needs someone to clean up');
   }
   if (parts.length === 0) return null;
   const text = parts.join(', ');
@@ -63,15 +64,17 @@ function SlotPicker({ label, slot, household, myId }: { label: string; slot: Mea
   const qc = useQueryClient();
   const adult = household.role !== 'child';
   const done = () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.chores })]);
+  // Adults pick anyone, and can put several people on it; anyone else takes a slot nobody has, or lets go of theirs.
   const change = useMutation({
-    mutationFn: (to: string | null) => {
-      if (adult) return api.updateChore(slot.choreId, { assigneeId: to });
-      return to === myId ? api.takeChore(slot.choreId) : api.letGoOfChore(slot.choreId);
+    mutationFn: (to: string[]) => {
+      if (adult) return api.updateChore(slot.choreId, { assigneeIds: to });
+      return to.includes(myId) ? api.takeChore(slot.choreId) : api.letGoOfChore(slot.choreId);
     },
     onSuccess: done,
   });
-  const current = change.isPending ? change.variables : slot.assigneeId;
-  const person = household.members.find((m) => m.userId === current);
+  const current = change.isPending ? change.variables : slot.assigneeIds;
+  const mine = current.includes(myId);
+  const others = joinNames(peopleOn(household, current.filter((id) => id !== myId)).map((m) => m.name));
 
   return (
     <View style={styles.slot}>
@@ -82,19 +85,22 @@ function SlotPicker({ label, slot, household, myId }: { label: string; slot: Mea
             <Chip
               key={m.userId}
               label={m.userId === myId ? `${firstName(m.name)} (me)` : firstName(m.name)}
-              selected={current === m.userId}
-              onPress={() => change.mutate(current === m.userId ? null : m.userId)}
+              role="checkbox"
+              selected={current.includes(m.userId)}
+              onPress={() => change.mutate(togglePerson(current, m.userId))}
             />
           ))}
-          <Chip label="Nobody yet" selected={current === null} onPress={() => change.mutate(null)} />
+          <Chip label="Nobody yet" selected={current.length === 0} onPress={() => change.mutate([])} />
         </View>
       ) : (
         <View style={styles.row}>
           <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
-            {current === myId ? 'You do' : person ? `${person.name} does` : 'Nobody yet'}
+            {mine ? (others ? `You and ${others}` : 'You do') : others ? `${others} ${current.length > 1 ? 'do' : 'does'}` : 'Nobody yet'}
           </ThemedText>
-          {current === null ? <Button title="I'll do it" onPress={() => change.mutate(myId)} busy={change.isPending} /> : null}
-          {current === myId ? <Button kind="secondary" title="Let go" onPress={() => change.mutate(null)} busy={change.isPending} /> : null}
+          {current.length === 0 ? <Button title="I'll do it" onPress={() => change.mutate([myId])} busy={change.isPending} /> : null}
+          {mine ? (
+            <Button kind="secondary" title="Let go" onPress={() => change.mutate(current.filter((id) => id !== myId))} busy={change.isPending} />
+          ) : null}
         </View>
       )}
       <ErrorText error={change.error} />

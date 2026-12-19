@@ -18,6 +18,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { Spacing } from '@/constants/theme';
 import { api, type Chore } from '@/lib/api';
 import { addDays, longDay, today } from '@/lib/dates';
+import { togglePerson } from '@/lib/people';
 import { keys, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -71,7 +72,7 @@ function ChoreForm({ chore }: { chore?: Chore }) {
   const [repeatKind, setRepeatKind] = useState<RepeatChoice>(chore ? (chore.repeat?.unit ?? 'once') : 'week');
   const [every, setEvery] = useState(chore?.repeat?.every ?? 1);
   const [weekDays, setWeekDays] = useState<WeekDay[]>(chore?.repeat?.weekDays ?? [weekDayOf(chore?.startDay ?? today())]);
-  const [assigneeId, setAssigneeId] = useState<string | null>(chore ? chore.assigneeId : (me.data?.user.id ?? null));
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(chore ? chore.assigneeIds : me.data ? [me.data.user.id] : []);
   const [petId, setPetId] = useState<string | null>(chore?.petId ?? null);
 
   const repeat: ChoreRepeat | null =
@@ -97,7 +98,7 @@ function ChoreForm({ chore }: { chore?: Chore }) {
     startDay,
     time: atTime ? time.trim() : null,
     repeat,
-    assigneeId,
+    assigneeIds,
     petId,
   };
   const save = useMutation({
@@ -178,14 +179,22 @@ function ChoreForm({ chore }: { chore?: Chore }) {
         <ThemedText type="smallBold">{repeat ? 'Who usually does it' : 'Who does it'}</ThemedText>
         <View style={styles.chips}>
           {members.map((m) => (
-            <Chip key={m.userId} label={m.userId === me.data?.user.id ? `${m.name} (me)` : m.name} selected={assigneeId === m.userId} onPress={() => setAssigneeId(m.userId)} />
+            <Chip
+              key={m.userId}
+              role="checkbox"
+              label={m.userId === me.data?.user.id ? `${m.name} (me)` : m.name}
+              selected={assigneeIds.includes(m.userId)}
+              onPress={() => setAssigneeIds(togglePerson(assigneeIds, m.userId))}
+            />
           ))}
-          <Chip label="Nobody yet" selected={assigneeId === null} onPress={() => setAssigneeId(null)} />
+          <Chip label="Nobody yet" selected={assigneeIds.length === 0} onPress={() => setAssigneeIds([])} />
         </View>
         <ThemedText type="small" themeColor="textSecondary">
-          {assigneeId
-            ? 'It shows on their Chores tab, and in their Google calendar if they connected it. They mark it done there.'
-            : 'Anyone at home can pick it up and mark it done.'}
+          {assigneeIds.length > 1
+            ? 'They share it: it shows on each of their Chores tabs and Google calendars, and when one of them ticks it off, it’s done for everyone.'
+            : assigneeIds.length === 1
+              ? 'It shows on their Chores tab, and in their Google calendar if they connected it. They mark it done there. Pick more people to share it.'
+              : 'Anyone at home can pick it up and mark it done.'}
           {repeat ? ' To hand one time to someone else, open that day from the Chores list.' : ''}
         </ThemedText>
       </Card>
