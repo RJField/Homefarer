@@ -9,9 +9,8 @@ import {
   daySchema,
   nextChoreDay,
   updateChoreSchema,
-  type Role,
 } from "@homefarer/shared";
-import { and, asc, count, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -19,13 +18,11 @@ import type { AppEnv } from "../app";
 import { choreChanged } from "../calendar/sync";
 import { ensureMealChores } from "../chores/meal-chores";
 import type { Db } from "../db";
-import { chore, choreAssignment, choreComment, choreDay, householdPet, member } from "../db/schema";
-import { notify } from "../live";
+import { chore, choreAssignment, choreComment, choreDay } from "../db/schema";
+import { announce, assigneesOn, canSetStatus, checkPeople, manages, peopleArray, samePeople } from "../chores/rules";
 
 type Chore = typeof chore.$inferSelect;
 type Viewer = AppEnv["Variables"]["viewer"];
-
-const manages = (role: Role | undefined) => role === "owner" || role === "adult";
 
 async function parse<T extends z.ZodType>(schema: T, req: Request): Promise<z.infer<T> | z.ZodError> {
   const body = await req.json().catch(() => undefined);
@@ -40,58 +37,6 @@ async function loadChore(db: Db, viewer: Viewer, id: string): Promise<Chore | un
   if (!z.uuid().safeParse(id).success) return undefined;
   const row = await db.query.chore.findFirst({ where: eq(chore.id, id) });
   return row && viewer.memberships.has(row.householdId) ? row : undefined;
-}
-
-async function announce(db: Db, householdId: string) {
-  const rows = await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId));
-  notify(
-    rows.map((r) => r.userId),
-    { type: "chores" },
-  );
-}
-
-/** The same people, in any order. */
-const samePeople = (a: string[], b: string[]) => a.length === b.length && a.every((id) => b.includes(id));
-
-/** A list of people as a Postgres text[], for comparing a whole list in SQL. */
-const peopleArray = (ids: string[]): SQL =>
-  ids.length === 0 ? sql`'{}'::text[]` : sql`ARRAY[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::text[]`;
-
-/** Problems with who the chore is for: everyone on it must live there, the pet must be the household's. */
-async function checkPeople(db: Db, householdId: string, fields: { assigneeIds?: string[]; petId?: string | null }): Promise<string | null> {
-  if (fields.assigneeIds?.length) {
-    const found = await db
-      .select({ userId: member.userId })
-      .from(member)
-      .where(and(eq(member.organizationId, householdId), inArray(member.userId, fields.assigneeIds)));
-    if (found.length !== fields.assigneeIds.length) return "Only people in the household can be picked";
-  }
-  if (fields.petId) {
-    const [p] = await db
-      .select({ id: householdPet.id })
-      .from(householdPet)
-      .where(and(eq(householdPet.householdId, householdId), eq(householdPet.id, fields.petId)));
-    if (!p) return "That pet isn't in the household";
-  }
-  return null;
-}
-
-/**
- * Whether the viewer may set how a time went: anyone doing it, the owner and
- * adults, or anyone while nobody is on it. A shared chore has one status, so
- * one person ticking it off marks it done for everyone on it.
- */
-function canSetStatus(viewer: Viewer, c: Chore, assigneeIds: string[]): boolean {
-  return assigneeIds.length === 0 || assigneeIds.includes(viewer.userId) || manages(viewer.memberships.get(c.householdId));
-}
-
-/** Who does one time of a chore: that time's own people if they were picked, else the chore's usual people. */
-async function assigneesOn(db: Db, c: Chore, day: string): Promise<{ assigneeIds: string[]; reassigned: boolean }> {
-  const [a] = await db
-    .select({ assigneeIds: choreAssignment.assigneeIds })
-    .from(choreAssignment)
-    .where(and(eq(choreAssignment.choreId, c.id), eq(choreAssignment.day, day)));
-  return a ? { assigneeIds: a.assigneeIds, reassigned: true } : { assigneeIds: c.assigneeIds, reassigned: false };
 }
 
 function presentChore(viewer: Viewer, c: Chore, today: string) {
