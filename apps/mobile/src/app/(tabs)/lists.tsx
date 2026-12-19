@@ -30,8 +30,9 @@ const WEEKLY = 'Weekly groceries';
 const STARTERS = [WEEKLY, 'Hardware store', 'Pharmacy'];
 
 /**
- * The Pantry's lists. Each list is a card you open, with what's on it at a glance and a cart button that starts a
- * trip with that list. A trip going on now shows above them. New lists come from the add button, bottom right.
+ * The Pantry's lists. Going shopping is the main action here, so "Shop now" sits on top (as "Plan menu" does in the
+ * Kitchen) and opens the trip setup, where you pick the lists. A trip going on now shows instead. Each list is a card
+ * you open, with what's on it at a glance. New lists come from the add button, bottom right.
  * A list with everything ticked off can be archived from its card; the archive is linked at the bottom.
  */
 function Lists() {
@@ -47,6 +48,11 @@ function Lists() {
 
   const live = (trips.data ?? []).filter((t) => t.endedAt === null);
   const myTrip = live.find((t) => t.shopper.userId === myId);
+  // The household's lists and your own private ones, with something left to get.
+  const canShop =
+    Boolean(household) &&
+    !myTrip &&
+    (lists.data ?? []).some((l) => l.openItems > 0 && (l.householdId === household?.id || (l.householdId === null && l.ownerId === myId)));
   // A weekly list is named for this cycle's days: "Weekly groceries · 14–20 Dec".
   const openNew = (name = '') =>
     setCreating(name === WEEKLY && household ? withCycleSpan(name, household.planCycle, cycleStart(household.planCycle, today())) : name);
@@ -64,6 +70,8 @@ function Lists() {
       ) : null}
 
       {household ? <TripBanners /> : null}
+      {/* The screen's main action gets the primary button on top. */}
+      {canShop ? <Button title="Shop now" onPress={() => router.push('/shop')} /> : null}
 
       {lists.isPending ? <Loading /> : null}
       {lists.data ? null : <ErrorText error={lists.error} />}
@@ -87,7 +95,6 @@ function Lists() {
           myId={myId}
           household={household}
           trip={live.find((t) => t.lists.some((l) => l.id === list.id))}
-          canShop={Boolean(household) && !myTrip && (list.householdId === household?.id || (list.householdId === null && list.ownerId === myId))}
         />
       ))}
 
@@ -119,7 +126,7 @@ function previewLine(list: ShoppingListSummary): string {
 
 /**
  * One list: tap anywhere to open it. Its name, who it's shared with, the first few things on it and who added
- * the latest. With things ticked off, a bar shows how far along it is. The cart button starts a trip with this list.
+ * the latest. With things ticked off, a bar shows how far along it is. Shopping starts from "Shop now" above.
  * Once everything on it is ticked off, an Archive button puts it away.
  */
 function ListCard({
@@ -127,13 +134,11 @@ function ListCard({
   myId,
   household,
   trip,
-  canShop,
 }: {
   list: ShoppingListSummary;
   myId?: string;
   household?: Household;
   trip?: ShoppingTrip;
-  canShop: boolean;
 }) {
   const theme = useTheme();
   const sharing = list.ownerId === myId ? visibilityLabel(list.visibility, household?.name) : 'Shared with you';
@@ -194,20 +199,6 @@ function ListCard({
             </ThemedText>
           ) : null}
         </View>
-        {/* A list someone is already shopping for is followed from the banner above instead. */}
-        {canShop && !trip && list.openItems > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Go shopping with ${list.name}`}
-            hitSlop={6}
-            onPress={() => router.push({ pathname: '/shop', params: { list: list.id } })}
-            style={({ pressed }) => [styles.cart, { backgroundColor: theme.backgroundSelected, borderColor: theme.tint, opacity: pressed ? 0.8 : 1 }]}>
-            <SymbolView name={{ ios: 'cart', android: 'shopping_cart', web: 'shopping_cart' }} tintColor={theme.tint} size={20} />
-            <ThemedText type="smallBold" themeColor="tint">
-              Shop
-            </ThemedText>
-          </Pressable>
-        ) : null}
         {canArchive ? (
           <Pressable
             accessibilityRole="button"

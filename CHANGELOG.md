@@ -144,6 +144,9 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Shopping
 
+- The Pantry's Lists tab has a "Shop now" button on top, which opens the
+  trip setup, in place of a Shop button on each list's card. The setup only
+  offers lists with something left to get.
 - Going shopping, you can pick which of the next 7 days' meals you're
   shopping for. The trip then leaves off lines that only other days' meals
   put on the list, so fresh food can wait for a later shop. Anything typed

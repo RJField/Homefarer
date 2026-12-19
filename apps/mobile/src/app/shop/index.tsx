@@ -23,8 +23,8 @@ export default function StartShoppingScreen() {
 }
 
 /**
- * Going shopping: pick the lists, choose whether to tell the family, go. Opened from a list's cart button, that list
- * is picked to start with; add others here.
+ * Going shopping: pick the lists, choose whether to tell the family, go. Opened from the Pantry's Shop now button,
+ * every shared list with something on it is picked to start with; opened for one list, just that one.
  */
 function StartShopping() {
   const { list: from } = useLocalSearchParams<{ list?: string }>();
@@ -61,14 +61,17 @@ function StartShopping() {
   if (going) return <Redirect href={{ pathname: '/shop/[id]', params: { id: going.id } }} />;
   if (lists.isPending || me.isPending) return <Loading />;
 
-  // The household's own lists and the person's private ones; not ones from another household.
-  const choices = (lists.data ?? []).filter((l) => l.householdId === household?.id || (l.householdId === null && l.ownerId === me.data?.user.id));
+  // The household's own lists and the person's private ones; not ones from another household. Only lists with
+  // something left to get: an empty or fully shopped list has nothing to shop for (archived ones never come here).
+  const choices = (lists.data ?? []).filter(
+    (l) => l.openItems > 0 && (l.householdId === household?.id || (l.householdId === null && l.ownerId === me.data?.user.id)),
+  );
   // Start with the list you came from, or else every shared list that has something on it.
   const chosen =
     picked ??
     (from && choices.some((l) => l.id === from)
       ? [from]
-      : choices.filter((l) => l.visibility === 'household' && l.openItems > 0).map((l) => l.id));
+      : choices.filter((l) => l.visibility === 'household').map((l) => l.id));
   const toggle = (id: string) => setPicked(chosen.includes(id) ? chosen.filter((p) => p !== id) : [...chosen, id]);
   const items = days
     ? full.filter((q) => q.data && chosen.includes(q.data.id)).reduce((n, q) => n + q.data!.items.filter((i) => !i.checked && forTripDays(i.sources, days)).length, 0)
@@ -94,7 +97,7 @@ function StartShopping() {
       <Card style={styles.items}>
         {choices.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Make a list in the Pantry first, with the New list button.
+            Nothing left to get: every list is empty or shopped. Add to a list in the Pantry first.
           </ThemedText>
         ) : null}
         {choices.map((l) => {

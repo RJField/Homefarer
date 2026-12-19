@@ -28,14 +28,15 @@ beforeAll(async () => {
     { day: "2026-12-08", slot: "dinner", recipeId: soup!.id, title: "Soup", servings: 4, ownerId: robin.id, householdId: home, visibility: "household" },
     { day: "2026-12-16", slot: "dinner", recipeId: soup!.id, title: "Soup", servings: 4, ownerId: sam.id, householdId: home, visibility: "household" },
     { day: "2026-12-17", slot: "lunch", title: "Leftovers", servings: 2, ownerId: sam.id, householdId: home, visibility: "household" },
-    // Sam's private meal: Robin's insights don't count it.
-    { day: "2026-12-18", slot: "lunch", title: "Secret cake", servings: 1, ownerId: sam.id, householdId: home, visibility: "private" },
+    // Sam's private meal, kept without a household as the app stores it: Robin's insights don't count it, Sam's do.
+    { day: "2026-12-18", slot: "lunch", title: "Secret cake", servings: 1, ownerId: sam.id, householdId: null, visibility: "private" },
     // Outside the period.
     { day: "2026-11-01", slot: "dinner", title: "Old", servings: 4, ownerId: robin.id, householdId: home, visibility: "household" },
   ]);
 
   const [list] = await db.insert(shoppingList).values({ name: "Groceries", kind: "household", ownerId: robin.id, householdId: home, visibility: "household" }).returning();
-  const [secret] = await db.insert(shoppingList).values({ name: "Gifts", ownerId: sam.id, householdId: home, visibility: "private" }).returning();
+  const [secret] = await db.insert(shoppingList).values({ name: "Gifts", ownerId: sam.id, householdId: null, visibility: "private" }).returning();
+  await db.insert(recipe).values({ title: "Sam's own", ownerId: sam.id, householdId: null, visibility: "private", createdAt: new Date("2026-12-09T10:00:00Z") });
   const at = new Date("2026-12-15T09:00:00Z");
   await db.insert(listItem).values([
     { listId: list!.id, text: "Milk", addedBy: robin.id, createdAt: at, checked: true, checkedBy: sam.id, checkedAt: at },
@@ -86,6 +87,7 @@ describe("household insights", () => {
     const { body } = await get(sam);
     expect(body.totals.mealsPlanned).toBe(4);
     expect(body.totals.itemsAdded).toBe(4);
+    expect(body.totals.recipesAdded).toBe(2);
     expect(body.topRecipes.map((r) => r.title)).toContain("Secret cake");
     const robins = await get(robin);
     expect(robins.body.topRecipes.map((r) => r.title)).not.toContain("Secret cake");
