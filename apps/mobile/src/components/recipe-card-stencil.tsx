@@ -20,6 +20,8 @@ const DARK_STENCIL: Record<RecipeTintName, string> = {
 
 /** How much of the stencil colour shows through the card. Kept low: the card's text comes first. */
 const STRENGTH = { light: 0.11, dark: 0.13 } as const;
+/** Bolder, for a stencil that stands in for a recipe's photo with nothing written over it. */
+const PICTURE_STRENGTH = { light: 0.3, dark: 0.38 } as const;
 
 /** Mixes `color` into `base`, `amount` of the way. Both are #RRGGBB. */
 function mix(base: string, color: string, amount: number): string {
@@ -31,9 +33,10 @@ function mix(base: string, color: string, amount: number): string {
 /**
  * A faint stencil of the recipe's own ingredients behind its card in the recipe list, in a mellow colour picked from
  * the recipe, the same tint as its header. It fades out under the text on the left so the title always reads first.
- * Purely decoration: hidden from screen readers and never takes a touch.
+ * Purely decoration: hidden from screen readers and never takes a touch. Where it stands in for a picture, with no
+ * text over it, `picture` draws it bolder and without the fade.
  */
-export function RecipeCardStencil({ recipeId, ingredients }: { recipeId: string; ingredients: string[] }) {
+export function RecipeCardStencil({ recipeId, ingredients, picture = false }: { recipeId: string; ingredients: string[]; picture?: boolean }) {
   const theme = useTheme();
   const scheme = useScheme();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -45,10 +48,10 @@ export function RecipeCardStencil({ recipeId, ingredients }: { recipeId: string;
     if (!size) return null;
     const name = recipeTint(recipeId);
     const ink = scheme === 'dark' ? DARK_STENCIL[name] : RECIPE_TINTS[name].ink;
-    const tint = { ...RECIPE_TINTS[name], background: card, stencil: mix(card, ink, STRENGTH[scheme]) };
+    const tint = { ...RECIPE_TINTS[name], background: card, stencil: mix(card, ink, picture ? PICTURE_STRENGTH[scheme] : STRENGTH[scheme]) };
     return stencilShapes(recipeMotifs(ingredients), size.width, size.height, tint, recipeId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, recipeId, ingredientsKey, scheme, card]);
+  }, [size, recipeId, ingredientsKey, scheme, card, picture]);
 
   function onLayout(e: LayoutChangeEvent) {
     const { width, height } = e.nativeEvent.layout;
@@ -73,7 +76,7 @@ export function RecipeCardStencil({ recipeId, ingredients }: { recipeId: string;
               <Stop offset={0.6} stopColor={card} stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect x="0" y="0" width={size.width} height={size.height} fill={`url(#${fade})`} />
+          {picture ? null : <Rect x="0" y="0" width={size.width} height={size.height} fill={`url(#${fade})`} />}
         </Svg>
       ) : null}
     </View>

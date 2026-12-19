@@ -13,7 +13,7 @@ import { addDays, shortDay, today } from '@/lib/dates';
 import { useDietNuggets } from '@/lib/queries';
 
 /**
- * "Food for thought" at the top of the week plan: one short note about the
+ * "Food for thought" at the top of the weekly menu: one short note about the
  * next 7 days of meals, picked at random and shown as a quote from one member
  * of the family, with a More button that opens all of them in a sheet. Who
  * says it changes once a day: a pet sniffs through the menu, a person strikes a

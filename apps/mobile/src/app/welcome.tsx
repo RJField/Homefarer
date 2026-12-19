@@ -182,7 +182,7 @@ function YouStep({ me }: { me: Me }) {
         <ThemedText type="small" themeColor="textSecondary">
           {dietary
             ? dietary
-            : 'Diets, allergies, faith rules and things you just don\u2019t like. The week plan and recipes warn when a meal clashes.'}
+            : 'Diets, allergies, faith rules and things you just don\u2019t like. The weekly menu and recipes warn when a meal clashes.'}
         </ThemedText>
         <Button kind="secondary" title={dietary ? 'Change dietary needs' : 'Add dietary needs'} onPress={() => router.push('/dietary')} />
       </Card>
@@ -385,7 +385,7 @@ function RhythmStep({ household, aiAvailable }: { household: Household; aiAvaila
   return (
     <>
       <Intro title="How you eat">
-        Which meals you plan, when planning starts over, and who cooks. These shape the week plan, the grocery list and
+        Which meals you plan, when planning starts over, and who cooks. These shape the weekly menu, the grocery list and
         the weekly check-in. They&apos;re in Meal settings later.
       </Intro>
       <MealTimesCard household={household} />

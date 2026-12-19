@@ -7,6 +7,7 @@ import { ClearPastMeals } from '@/components/clear-past-meals';
 import { DietNuggetsCard } from '@/components/diet-nuggets-card';
 import { ConflictNotes } from '@/components/dietary';
 import { mealChoresLabel } from '@/components/meal-chores';
+import { PlanWeekSheet } from '@/components/plan-week-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { daysToShow, WeekBar } from '@/components/week-bar';
@@ -36,6 +37,7 @@ function Plan() {
   useNow(); // keeps "Today" on the right day while the tab stays open
   const [start, setStart] = useState(() => weekStart(today()));
   const [picked, setPicked] = useState<string | null>(null);
+  const [planning, setPlanning] = useState(false);
   const end = addDays(start, 6);
   const plan = useMealPlan(start, end);
   const times = useMealTimes();
@@ -62,6 +64,9 @@ function Plan() {
       {/* Notes on the coming week's food. Only from today on, so this week only. */}
       {start === weekStart(now) ? <DietNuggetsCard household={household} /> : null}
       <WeekBar start={start} onChange={changeWeek} range={range} />
+      {/* Fills the week's days from today on with recipes, a tap each. A week already gone has nothing left to plan. */}
+      {end >= now ? <Button title="Plan menu" onPress={() => setPlanning(true)} /> : null}
+      <PlanWeekSheet visible={planning} onClose={() => setPlanning(false)} days={days.filter((d) => d >= now)} meals={mealsOn} />
 
       {plan.isPending ? <Loading /> : <ErrorText error={plan.error} />}
       {plan.data && days.length === 0 ? (
