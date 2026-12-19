@@ -62,6 +62,8 @@ export const ROOM_ORDER: readonly RoomId[] = ['kitchen', 'pantry', 'utility', 'l
  */
 const ROOM_OF: Record<string, RoomId> = {
   plan: 'kitchen',
+  // Cook mode: out of the pantry with the recipe and into the kitchen.
+  cook: 'kitchen',
   'meal-settings': 'kitchen',
   lists: 'pantry',
   recipes: 'pantry',

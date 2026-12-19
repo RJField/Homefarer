@@ -98,6 +98,18 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Recipes
 
+- Cook mode: "Start cooking" on a recipe opens it one step at a time, big
+  enough to read across the kitchen. It starts with a check that everything
+  is out (anything missing can go on the grocery list), then the mise en
+  place one step at a time with the next one smaller underneath, a pause,
+  the cooking, and the meal. Tap anywhere on a step for the next one. "15
+  minutes" in a step is a one-tap timer that keeps running as you move on,
+  and buzzes when it's done. The whole recipe is a tap away without losing
+  your place, the screen stays on, and leaving partway through keeps your
+  place for half a day. Each step has a kitchen scene with the household in
+  it, and whoever is cooking (the meal's cook on the plan, or else you) is
+  the one doing the cooking. "Mark as cooked" at the end ticks off the
+  meal's cooking chore.
 - The cookbook is now A5 and laid out like a printed book: page 1 on the
   right, wider margins on the binding side, page numbers on the outer edge,
   chapters opening on a right-hand page, and each recipe across two facing

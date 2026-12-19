@@ -32,8 +32,8 @@ const DOCK: Dock[] = [
   { room: 'living', label: ROOMS.living.name, icon: { ios: 'sofa', android: 'weekend', web: 'weekend' } },
 ];
 
-/** Screens for people outside the app, or not signed in yet: no menu there. */
-export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/welcome', '/s'];
+/** Screens for people outside the app, or not signed in yet, and cook mode (its own big buttons go there): no menu. */
+export const WITHOUT_TAB_BAR = ['/sign-in', '/reset-password', '/invite', '/welcome', '/s', '/cook'];
 
 /** An open chat runs full screen, its message box at the bottom where the menu would be, like any messenger. */
 export function inChat(path: string): boolean {

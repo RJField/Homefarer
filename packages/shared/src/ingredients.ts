@@ -24,7 +24,7 @@ const WORD_NUMBERS: Record<string, number> = {
 };
 
 /** Words that only count things, like "2 cloves garlic"; kept in the name so meaning stays. */
-const COUNT_WORDS = new Set([
+export const COUNT_WORDS: ReadonlySet<string> = new Set([
   "clove", "cloves", "can", "cans", "tin", "tins", "slice", "slices", "pinch", "pinches", "bunch", "bunches",
   "sprig", "sprigs", "stalk", "stalks", "head", "heads", "handful", "handfuls", "packet", "packets", "jar", "jars",
   "sheet", "sheets", "stick", "sticks", "dash", "dashes", "leaf", "leaves", "strip", "strips",

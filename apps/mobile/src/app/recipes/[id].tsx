@@ -1,8 +1,8 @@
-import { defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, unansweredNames, type MealSlot, type Visibility } from '@homefarer/shared';
+import { cookPages, defaultSlot, formatIngredient, householdCast, MEAL_SLOTS, plansDay, stapleIndexes, unansweredNames, type MealSlot, type Visibility } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { Link, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
@@ -16,6 +16,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type Recipe } from '@/lib/api';
 import { downloadCookbook } from '@/lib/cookbook';
+import { clearProgress, loadProgress, type CookProgress } from '@/lib/cook-progress';
 import { addDays, longDay, shortDay, SLOT_LABEL, today } from '@/lib/dates';
 import { minutesLabel } from '@/lib/format';
 import { keys, useIngredientCategories, useIsOnline, useMe, useMealTimes, useRecipe } from '@/lib/queries';
@@ -85,6 +86,7 @@ function RecipeDetail() {
         cast={cast}
         cookId={r.ownerId}
       />
+      {r.steps.length || r.prepSteps.length ? <StartCooking recipe={r} servings={serves} /> : null}
       {r.imageUrl ? <Image source={{ uri: r.imageUrl }} style={styles.image} contentFit="cover" /> : null}
       {r.description ? <ThemedText>{r.description}</ThemedText> : null}
 
@@ -164,6 +166,46 @@ function RecipeDetail() {
       ) : null}
     </Screen>
   );
+}
+
+/**
+ * Opens cook mode with the servings set above. Left partway through, it offers to pick up there instead (kept on the
+ * device for half a day), or to start over.
+ */
+function StartCooking({ recipe, servings }: { recipe: Recipe; servings: number }) {
+  const [saved, setSaved] = useState<CookProgress | null>(null);
+  // Read again whenever the page comes back into view, such as on leaving cook mode.
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      loadProgress(recipe.id).then((p) => live && setSaved(p));
+      return () => {
+        live = false;
+      };
+    }, [recipe.id]),
+  );
+  const open = (resume: boolean) =>
+    router.push({ pathname: '/cook/[id]', params: { id: recipe.id, servings: String(servings), ...(resume ? { resume: '1' } : {}) } });
+  const pages = cookPages(recipe);
+  const at = saved ? pages[saved.page] : undefined;
+  const steps = recipe.prepSteps.length + recipe.steps.length;
+  if (saved && saved.page > 0) {
+    return (
+      <View style={styles.cookRow}>
+        <Button title={at?.kind === 'step' ? `Pick up at step ${at.number + 1} of ${steps}` : 'Pick up cooking'} onPress={() => open(true)} style={styles.flex} />
+        <Button
+          kind="secondary"
+          title="Start over"
+          onPress={() => {
+            clearProgress(recipe.id);
+            setSaved(null);
+            open(false);
+          }}
+        />
+      </View>
+    );
+  }
+  return <Button title={`Start cooking · serves ${servings}`} onPress={() => open(false)} style={styles.cookButton} />;
 }
 
 function Stepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
@@ -364,6 +406,8 @@ function DeleteRecipe({ id }: { id: string }) {
 
 const styles = StyleSheet.create({
   ingredientRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  cookButton: { minHeight: 56 },
+  cookRow: { flexDirection: 'row', gap: Spacing.two },
   flex: { flex: 1 },
   row: { flexDirection: 'row', gap: Spacing.two },
   image: { width: '100%', aspectRatio: 16 / 9, borderRadius: Spacing.three },
