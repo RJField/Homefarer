@@ -1,4 +1,4 @@
-import { mealTimesLabel, plansDay } from '@homefarer/shared';
+import { MEAL_SLOTS, mealTimesLabel, plansDay, plansMeal, type MealSlot, type MealTimes } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -67,7 +67,7 @@ function Plan() {
       <WeekBar start={start} onChange={changeWeek} range={range} />
       {/* Fills the week's days from today on with recipes, a tap each. A week already gone has nothing left to plan. */}
       {end >= now ? <Button title="Plan menu" onPress={() => setPlanning(true)} /> : null}
-      <PlanWeekSheet visible={planning} onClose={() => setPlanning(false)} days={days.filter((d) => d >= now)} meals={mealsOn} />
+      <PlanWeekSheet visible={planning} onClose={() => setPlanning(false)} from={start > now ? start : now} />
 
       {plan.isPending ? <Loading /> : <ErrorText error={plan.error} />}
       {plan.data && days.length === 0 ? (
@@ -91,7 +91,7 @@ function Plan() {
               setPicked(d);
             }}
           />
-          <DayCard day={day} meals={mealsOn(day)} now={now} household={household} myId={myId} />
+          <DayCard day={day} meals={mealsOn(day)} now={now} times={times} household={household} myId={myId} />
           {days.length > 1 ? (
             <View style={styles.rest}>
               <ThemedText type="smallBold" themeColor="textSecondary" accessibilityRole="header">
@@ -212,10 +212,26 @@ function DayStrip({
 }
 
 /**
- * The day in focus: each meal in full, with who cooks, whether it's on the list, any clash, and what to do next.
- * Each has an × to take it off the plan (and its groceries off the list) without opening its details.
+ * The day in focus, laid out by the meals the household plans (Meal settings): a section for each of breakfast, lunch
+ * and dinner, even before anything's planned, plus any other meal that has something on it. A meal can hold several
+ * dishes (a main, a side, a dessert), each in full with who cooks, whether it's on the list, any clash, and an × to
+ * take it off the plan (and its groceries off the list) without opening its details.
  */
-function DayCard({ day, meals, now, household, myId }: { day: string; meals: Meal[]; now: string; household: Parameters<typeof mealChoresLabel>[1]; myId?: string }) {
+function DayCard({
+  day,
+  meals,
+  now,
+  times,
+  household,
+  myId,
+}: {
+  day: string;
+  meals: Meal[];
+  now: string;
+  times: MealTimes;
+  household: Parameters<typeof mealChoresLabel>[1];
+  myId?: string;
+}) {
   const theme = useTheme();
   const qc = useQueryClient();
   const online = useIsOnline();
@@ -232,76 +248,91 @@ function DayCard({ day, meals, now, household, myId }: { day: string; meals: Mea
     },
   });
   const removing = (id: string) => remove.isPending && remove.variables === id;
+  const slots = MEAL_SLOTS.filter((s) => plansMeal(times, day, s) || meals.some((m) => m.slot === s));
+  const whenOf = (slot: MealSlot) => (day === now ? (slot === 'dinner' ? 'Tonight' : 'Today') : shortDay(day));
+
   return (
     <Card style={[styles.dayCard, past ? styles.past : undefined]}>
-      {meals.length === 0 ? (
-        <ThemedText type="smallBold" style={day === now ? { color: theme.tint } : undefined}>
-          {day === now ? `Today, ${longDay(day)}` : longDay(day)}
-        </ThemedText>
-      ) : null}
-      {meals.length === 0 ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Nothing planned yet.
-        </ThemedText>
-      ) : null}
       <ErrorText error={remove.error} />
-      {meals.map((m) => {
-        const chores = mealChoresLabel(m, household, myId);
-        const open = () => router.push({ pathname: '/plan/meal', params: { id: m.id, day: m.day } });
-        const when = day === now ? (m.slot === 'dinner' ? 'Tonight' : 'Today') : shortDay(day);
+      {slots.length === 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Nothing planned.
+        </ThemedText>
+      ) : null}
+      {slots.map((slot) => {
+        const dishes = meals.filter((m) => m.slot === slot);
         return (
-          <View key={m.id} style={[styles.meal, removing(m.id) ? styles.removing : undefined]}>
+          <View key={slot} style={styles.slotSection}>
             <View style={styles.mealHead}>
-              <ThemedText type="smallBold" style={[styles.eyebrow, styles.flex, { color: theme.tint }]}>
-                {`${when} · ${SLOT_LABEL[m.slot]}`}
+              <ThemedText type="smallBold" style={[styles.eyebrow, styles.flex, { color: theme.tint }]} accessibilityRole="header">
+                {`${whenOf(slot)} · ${SLOT_LABEL[slot]}`}
               </ThemedText>
+              {past ? null : (
+                <Pressable
+                  onPress={() => router.push({ pathname: '/plan/add', params: { day, slot } })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add a dish to ${SLOT_LABEL[slot].toLowerCase()}, ${longDay(day)}`}
+                  hitSlop={6}
+                  style={[styles.add, { borderColor: theme.border }]}>
+                  <ThemedText type="smallBold" style={{ color: theme.tint }}>
+                    {dishes.length ? '+ Dish' : `+ ${SLOT_LABEL[slot]}`}
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
+            {dishes.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary">
-                Serves {m.servings}
+                Nothing planned yet.
               </ThemedText>
-              <Pressable
-                onPress={() => remove.mutate(m.id)}
-                disabled={!online || remove.isPending}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${m.title} from ${longDay(day)}`}
-                style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
-                <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{removing(m.id) ? '…' : '×'}</ThemedText>
-              </Pressable>
-            </View>
-            <ThemedText type="subtitle" style={styles.mealTitle}>
-              {m.title}
-            </ThemedText>
-            <View style={styles.meta}>
-              {chores ? (
-                <ThemedText type="small" themeColor={m.cook?.assigneeIds.length === 0 || m.cleanUp?.assigneeIds.length === 0 ? 'tint' : 'textSecondary'}>
-                  {chores}
-                </ThemedText>
-              ) : null}
-              <ThemedText type="small" themeColor="textSecondary">
-                {m.listedAt ? '✓ On the grocery list' : 'Not on the grocery list'}
-                {m.shared ? '' : ' · only you'}
-              </ThemedText>
-            </View>
-            <ConflictNotes conflicts={m.conflicts ?? []} />
-            <View style={styles.actions}>
-              {m.recipeId ? (
-                <Button title="Open recipe" onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: m.recipeId! } })} style={styles.action} />
-              ) : null}
-              <Button kind="secondary" title={m.cook?.assigneeIds.length === 0 ? 'Who cooks?' : 'Details'} onPress={open} style={styles.action} />
-            </View>
+            ) : null}
+            {dishes.map((m, i) => {
+              const chores = mealChoresLabel(m, household, myId);
+              const open = () => router.push({ pathname: '/plan/meal', params: { id: m.id, day: m.day } });
+              return (
+                <View
+                  key={m.id}
+                  style={[styles.meal, i > 0 ? [styles.nextDish, { borderTopColor: theme.border }] : undefined, removing(m.id) ? styles.removing : undefined]}>
+                  <View style={styles.mealHead}>
+                    <ThemedText type="subtitle" style={[styles.mealTitle, styles.flex]}>
+                      {m.title}
+                    </ThemedText>
+                    <Pressable
+                      onPress={() => remove.mutate(m.id)}
+                      disabled={!online || remove.isPending}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${m.title} from ${longDay(day)}`}
+                      style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
+                      <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{removing(m.id) ? '…' : '×'}</ThemedText>
+                    </Pressable>
+                  </View>
+                  <View style={styles.meta}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Serves {m.servings}
+                    </ThemedText>
+                    {chores ? (
+                      <ThemedText type="small" themeColor={m.cook?.assigneeIds.length === 0 || m.cleanUp?.assigneeIds.length === 0 ? 'tint' : 'textSecondary'}>
+                        {chores}
+                      </ThemedText>
+                    ) : null}
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {m.listedAt ? '✓ On the grocery list' : 'Not on the grocery list'}
+                      {m.shared ? '' : ' · only you'}
+                    </ThemedText>
+                  </View>
+                  <ConflictNotes conflicts={m.conflicts ?? []} />
+                  <View style={styles.actions}>
+                    {m.recipeId ? (
+                      <Button title="Open recipe" onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: m.recipeId! } })} style={styles.action} />
+                    ) : null}
+                    <Button kind="secondary" title={m.cook?.assigneeIds.length === 0 ? 'Who cooks?' : 'Details'} onPress={open} style={styles.action} />
+                  </View>
+                </View>
+              );
+            })}
           </View>
         );
       })}
-      {past ? null : (
-        <Pressable
-          onPress={() => router.push({ pathname: '/plan/add', params: { day } })}
-          accessibilityRole="button"
-          style={[styles.add, { borderColor: theme.border }]}>
-          <ThemedText type="smallBold" style={{ color: theme.tint }}>
-            + Meal
-          </ThemedText>
-        </Pressable>
-      )}
     </Card>
   );
 }
@@ -345,7 +376,9 @@ const styles = StyleSheet.create({
   chipDate: { fontSize: 17, lineHeight: 22, fontWeight: 700 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   nextChip: { borderStyle: 'dashed' },
-  dayCard: { gap: Spacing.three },
+  dayCard: { gap: Spacing.four },
+  slotSection: { gap: Spacing.two },
+  nextDish: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
   meal: { gap: Spacing.two },
   mealHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   remove: { width: 28, height: 28, marginRight: -Spacing.one, alignItems: 'center', justifyContent: 'center' },
