@@ -87,13 +87,20 @@ function tidy(sentence: string): string {
 
 /**
  * Turning the oven on is part of the mise en place: it takes as long as the
- * chopping, so it should start then, not when the dish is ready to go in. A
- * "preheat the oven" sentence in the cooking steps moves to the end of the
- * prep, and a recipe that bakes at a temperature but never says to turn the
- * oven on gets "Heat the oven to 200°C." as its last prep step. Prep that
- * already mentions the oven is left alone.
+ * chopping, so it should start then, not when the dish is ready to go in.
+ * It is the first prep step, since it takes the longest: a "preheat the oven"
+ * step already in the prep moves to the top, one in the cooking steps moves
+ * into the prep, and a recipe that bakes at a temperature but never says to
+ * turn the oven on gets "Heat the oven to 200°C." first. Prep that mentions
+ * the oven some other way is left alone.
  */
 export function ovenInPrep<T extends { prepSteps: readonly string[]; steps: readonly string[] }>(recipe: T): T {
+  const heats = (s: string) => PREHEAT.test(s) && !PREHEATED.test(s);
+  const inPrep = recipe.prepSteps.filter(heats);
+  if (inPrep.length) {
+    if (recipe.prepSteps.slice(0, inPrep.length).every(heats)) return recipe;
+    return { ...recipe, prepSteps: [...inPrep, ...recipe.prepSteps.filter((s) => !heats(s))] };
+  }
   if (recipe.prepSteps.some((s) => /\b(oven|grill|broiler)\b/i.test(s))) return recipe;
   const moved: string[] = [];
   const steps = recipe.steps.flatMap((step) => {
@@ -106,7 +113,7 @@ export function ovenInPrep<T extends { prepSteps: readonly string[]; steps: read
     if (kept.length === parts.length) return [step];
     return kept.length ? [kept.join(" ")] : [];
   });
-  if (moved.length) return { ...recipe, prepSteps: [...recipe.prepSteps, ...moved], steps };
+  if (moved.length) return { ...recipe, prepSteps: [...moved, ...recipe.prepSteps], steps };
 
   // No step says to turn it on, but something goes in at a temperature.
   for (const step of recipe.steps) {
@@ -116,7 +123,7 @@ export function ovenInPrep<T extends { prepSteps: readonly string[]; steps: read
     const temperature = t[0].toLowerCase().startsWith("gas")
       ? t[0].replace(/^gas\s*mark/i, "gas mark")
       : `${t[1]}°${(t[2] ?? "C").charAt(0).toUpperCase()}${/fan/i.test(t[0]) ? (t[3] ? ` (${t[3]}°${t[4]!.toUpperCase()} fan)` : " fan") : ""}`;
-    return { ...recipe, prepSteps: [...recipe.prepSteps, `Heat the oven to ${temperature}.`] };
+    return { ...recipe, prepSteps: [`Heat the oven to ${temperature}.`, ...recipe.prepSteps] };
   }
   return recipe;
 }

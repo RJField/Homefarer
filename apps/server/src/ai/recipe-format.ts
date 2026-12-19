@@ -36,7 +36,7 @@ You get the text of one recipe, from a web page or a PDF. Return it as JSON in t
 The house format is mise en place first:
 - prepSteps lists everything to do before any heat goes on: washing, peeling, chopping, grating, zesting, juicing, soaking, measuring out and setting out. One short imperative sentence per step, such as "Finely chop the onion." or "Measure out the stock.".
 - Prep that the source does during cooking (for example "while the onions fry, chop the garlic") moves into prepSteps.
-- Turning the oven or grill on is prep: "Heat the oven to 200°C." is the last of the prepSteps, with the source's own temperature, and the cooking steps don't repeat it. If the recipe bakes or roasts at a temperature but never says to heat the oven, add that step anyway.
+- Turning the oven or grill on is prep: "Heat the oven to 200°C." is the first of the prepSteps, since it takes the longest, with the source's own temperature, and the cooking steps don't repeat it. If the recipe bakes or roasts at a temperature but never says to heat the oven, add that step anyway.
 - steps are the cooking steps only. They use the prepared ingredients by name ("Add the chopped garlic") and never ask the cook to chop, peel or measure.
 - Keep every step the source has. Do not invent ingredients, quantities, times or temperatures.
 

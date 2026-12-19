@@ -137,9 +137,9 @@ describe("timerName", () => {
 });
 
 describe("cookPages and the oven", () => {
-  it("puts turning the oven on in the prep", () => {
+  it("puts turning the oven on first in the prep", () => {
     const pages = cookPages({ prepSteps: ["Chop."], steps: ["Preheat the oven to 200°C.", "Roast for 40 minutes."] });
     const steps = pages.filter((p) => p.kind === "step");
-    expect(steps.map((p) => [p.phase, p.text])).toEqual([["prep", "Chop."], ["prep", "Preheat the oven to 200°C."], ["cook", "Roast for 40 minutes."]]);
+    expect(steps.map((p) => [p.phase, p.text])).toEqual([["prep", "Preheat the oven to 200°C."], ["prep", "Chop."], ["cook", "Roast for 40 minutes."]]);
   });
 });
