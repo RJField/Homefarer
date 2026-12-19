@@ -47,6 +47,7 @@ import type {
   PersonTimeline,
   WaitingInvitations,
   IngredientCategoryEntry,
+  StaplesToConfirm,
   ListItem,
   Me,
   Meal,
@@ -100,6 +101,7 @@ export type {
   HouseholdMember,
   HouseholdPet,
   IngredientCategoryEntry,
+  StaplesToConfirm,
   ItemSource,
   ListItem,
   Me,
@@ -267,6 +269,16 @@ export const api = {
   addStaples: (names: string[]) =>
     request<IngredientCategoryEntry[]>('/api/ingredients', { method: 'POST', body: { names, category: 'staple' } }),
   removeIngredientCategory: (key: string) => request<void>(`/api/ingredients/${encodeURIComponent(key)}`, { method: 'DELETE' }),
+  /** Ingredients the household hasn't said are staples or not: one recipe's, or every recipe's without an id. */
+  staplesToConfirm: (recipeId?: string) =>
+    request<StaplesToConfirm>(`/api/ingredients/to-confirm${recipeId ? `?recipeId=${encodeURIComponent(recipeId)}` : ''}`),
+  /** How many ingredients across every recipe are still to answer, without asking the AI. */
+  staplesLeftToReview: async () => {
+    const sheet = await request<StaplesToConfirm>('/api/ingredients/to-confirm?ai=0');
+    return sheet.rows.length + sheet.more;
+  },
+  answerStaples: (answers: { staple: string[]; notStaple: string[] }) =>
+    request<IngredientCategoryEntry[]>('/api/ingredients/answers', { method: 'POST', body: answers }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
   archivedLists: () => request<ShoppingListSummary[]>('/api/lists/archived'),
   setListArchived: (id: string, archived: boolean) =>

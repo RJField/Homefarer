@@ -81,6 +81,7 @@ export function useLiveUpdates(enabled: boolean) {
         }
         if (message.type === 'staples') {
           qc.invalidateQueries({ queryKey: keys.ingredientCategories });
+          qc.invalidateQueries({ queryKey: keys.staplesToConfirm });
           qc.invalidateQueries({ queryKey: keys.checkins });
           return;
         }

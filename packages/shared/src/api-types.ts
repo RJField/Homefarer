@@ -193,11 +193,28 @@ export interface Checkin {
   };
 }
 
-/** What the household says about an ingredient, for every recipe. For now: it's a staple. */
+/** What the household says about an ingredient, for every recipe: it's a staple, or it isn't and isn't asked about again. */
 export interface IngredientCategoryEntry {
   key: string;
   name: string;
-  category: "staple";
+  category: "staple" | "not_staple";
+}
+
+/**
+ * The "staples in this recipe" sheet: ingredients the household hasn't
+ * answered for yet, each with the answer it starts on. With AI, the answer is
+ * the AI's pick where it was confident and null where it wasn't; without AI,
+ * every row starts on not_staple. A person always confirms.
+ */
+export interface StaplesToConfirm {
+  /** Whether this person may answer (only the household's owner changes staples). */
+  canAnswer: boolean;
+  /** Staples the recipe uses that the household already keeps. */
+  known: string[];
+  rows: { key: string; name: string; answer: "staple" | "not_staple" | null }[];
+  /** How many more unanswered names there are past these rows (only when reviewing every recipe). */
+  more: number;
+  suggestedWith: "ai" | "none";
 }
 
 export interface Meal {

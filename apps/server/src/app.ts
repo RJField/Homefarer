@@ -169,6 +169,7 @@ const OUTSIDE_TRANSACTION = [
   /^\/api\/recipes\/import\/(url|pdf)$/,
   /^\/api\/recipes\/(cookbook\/chapters|suggest-tags)$/,
   /^\/api\/meal-plan\/nuggets$/,
+  /^\/api\/ingredients\/to-confirm$/,
   /^\/api\/lists\/[^/]+\/assistant$/,
   /^\/api\/checkins\/[^/]+\/messages$/,
   /^\/api\/household\/[^/]+\/ai(\/[a-z]+)?$/,

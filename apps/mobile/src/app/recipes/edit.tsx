@@ -80,7 +80,8 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
             visibility: share && household ? 'household' : 'private',
           });
       await qc.invalidateQueries({ queryKey: keys.recipes });
-      router.dismissTo({ pathname: '/recipes/[id]', params: { id: saved.id } });
+      // The recipe page then asks about any ingredients the household hasn't said are staples or not.
+      router.dismissTo({ pathname: '/recipes/[id]', params: { id: saved.id, staples: '1' } });
     } catch (e) {
       setError(e);
     } finally {
