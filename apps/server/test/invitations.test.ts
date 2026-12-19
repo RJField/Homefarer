@@ -54,7 +54,7 @@ describe("an invite link, before signing in", () => {
   });
 
   it("masks addresses down to their first letter and domain", () => {
-    expect(maskEmail("robin@pm.me")).toBe("r•••@pm.me");
+    expect(maskEmail("robin@example.com")).toBe("r•••@example.com");
     expect(maskEmail("nonsense")).toBe("•••");
   });
 });

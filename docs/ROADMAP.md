@@ -2,6 +2,18 @@
 
 Ideas and planned work that aren't built yet. Each item says what it is, why, and roughly how it could work. Nothing here is a promise or a date.
 
+## Meals and staples
+
+### No-brain meals
+
+Functionality to define and track stock of fallback and low effort meals beyond planned recipes. Keep it small: this is an easy place for a household app to grow without end.
+
+### Smarter staples
+
+Today a staple is an ingredient name the household marks as always kept at home, matched by keyword against recipes and left off the list. The weekly check-in then asks whether the staples this week's meals use are stocked.
+
+Track how often each staple or pantry item is added to a shopping list, and over time use the average gap between adds to know when it is probably running low. The check-in could then suggest the staples that are likely due, even when no meal this week uses them.
+
 ## Chores and maintenance
 
 ### Choose how chores are assigned
