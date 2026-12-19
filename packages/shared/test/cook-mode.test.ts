@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clockLabel, COOK_SCENES, cookPages, stepIngredients, stepScene, stepTimer, whoCooks } from "../src/cook-mode";
+import { clockLabel, COOK_SCENES, cookPages, timerName, stepIngredients, stepScene, stepTimer, whoCooks } from "../src/cook-mode";
 import { cookCast, cookSceneShapes } from "../src/cook-scenes";
 import { defaultAvatar } from "../src/avatar";
 
@@ -120,5 +120,26 @@ describe("cook scenes", () => {
       expect(cookSceneShapes(scene, cookCast(cast, "robin", "r")!, tint).length).toBeGreaterThan(5);
       expect(cookSceneShapes(scene, alone, tint).length).toBeGreaterThan(5);
     }
+  });
+});
+
+describe("timerName", () => {
+  const ingredients = [{ name: "spaghetti" }, { name: "canned tomatoes" }, { name: "garlic cloves" }];
+  it("names a timer after what's cooking", () => {
+    expect(timerName("Add the tomatoes and simmer for 15 minutes.", ingredients, 5)).toBe("Tomatoes");
+    expect(timerName("Cook the spaghetti for 10 minutes.", ingredients, 6)).toBe("Spaghetti");
+    expect(timerName("Bake for 45 minutes.", ingredients, 8)).toBe("Oven");
+    expect(timerName("Rest for 5 minutes.", ingredients, 2)).toBe("Step 3");
+  });
+  it("tells two timers with the same name apart by their step", () => {
+    expect(timerName("Simmer the tomatoes for 5 minutes.", ingredients, 6, ["Tomatoes"])).toBe("Tomatoes, step 7");
+  });
+});
+
+describe("cookPages and the oven", () => {
+  it("puts turning the oven on in the prep", () => {
+    const pages = cookPages({ prepSteps: ["Chop."], steps: ["Preheat the oven to 200°C.", "Roast for 40 minutes."] });
+    const steps = pages.filter((p) => p.kind === "step");
+    expect(steps.map((p) => [p.phase, p.text])).toEqual([["prep", "Chop."], ["prep", "Preheat the oven to 200°C."], ["cook", "Roast for 40 minutes."]]);
   });
 });

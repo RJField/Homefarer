@@ -1,4 +1,4 @@
-import { buildMiseEnPlace, parseIngredientLine, type RecipeDraft } from "@homefarer/shared";
+import { buildMiseEnPlace, ovenInPrep, parseIngredientLine, type RecipeDraft } from "@homefarer/shared";
 
 /**
  * Most recipe sites publish the recipe as schema.org data inside the page
@@ -133,8 +133,7 @@ export function recipeFromHtml(html: string, pageUrl: string): RecipeDraft | nul
       prepMinutes: isoMinutes(r.prepTime),
       cookMinutes: isoMinutes(r.cookTime) ?? isoMinutes(r.totalTime),
       ingredients,
-      prepSteps: buildMiseEnPlace(ingredients),
-      steps: steps(r.recipeInstructions),
+      ...ovenInPrep({ prepSteps: buildMiseEnPlace(ingredients), steps: steps(r.recipeInstructions) }),
       tags: tags(r),
       sourceUrl: pageUrl,
       imageUrl: image(r.image),

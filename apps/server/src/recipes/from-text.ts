@@ -1,4 +1,4 @@
-import { buildMiseEnPlace, formatIngredient, parseIngredientLine, type RecipeDraft } from "@homefarer/shared";
+import { buildMiseEnPlace, formatIngredient, ovenInPrep, parseIngredientLine, type RecipeDraft } from "@homefarer/shared";
 
 import { decodeEntities } from "./schema-org";
 
@@ -211,8 +211,10 @@ export function recipeFromText(text: string): RecipeDraft | null {
     prepMinutes: timeAfter(PREP_LABEL, header),
     cookMinutes: timeAfter(COOK_LABEL, header),
     ingredients: ingredients.slice(0, 200),
-    prepSteps: prepFromSource.length > 0 ? prepFromSource : buildMiseEnPlace(ingredients),
-    steps: steps.map((s) => s.slice(0, 4000)).slice(0, 200),
+    ...ovenInPrep({
+      prepSteps: prepFromSource.length > 0 ? prepFromSource : buildMiseEnPlace(ingredients),
+      steps: steps.map((s) => s.slice(0, 4000)).slice(0, 200),
+    }),
     tags: [],
     sourceUrl: null,
     imageUrl: null,

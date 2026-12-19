@@ -5,6 +5,7 @@ import {
   stepIngredients,
   stepScene,
   stepTimer,
+  timerName,
   whoCooks,
   type CookPage,
 } from '@homefarer/shared';
@@ -132,9 +133,10 @@ function CookMode({ recipe, start }: { recipe: Recipe; start: Omit<CookProgress,
   const servings = start.servings;
   const factor = servings / recipe.servings;
   const at = pages[page]!;
-  const steps = pages.filter((p) => p.kind === 'step');
-  const prepCount = recipe.prepSteps.length;
-  const cookCount = recipe.steps.length;
+  const steps = pages.filter((p): p is Extract<CookPage, { kind: 'step' }> => p.kind === 'step');
+  // Counted from the pages, which have the oven in the prep (see ovenInPrep).
+  const prepCount = steps.filter((p) => p.phase === 'prep').length;
+  const cookCount = steps.filter((p) => p.phase === 'cook').length;
 
   // Today's meal of this recipe, if it's on the plan: who's cooking it, and its chore to tick off at the end.
   const meal = plan.data?.find((m) => m.recipeId === recipe.id) ?? null;
@@ -187,7 +189,11 @@ function CookMode({ recipe, start }: { recipe: Recipe; start: Omit<CookProgress,
   const askToLeave = () => (at.kind === 'check' || at.kind === 'done' ? leave() : setLeaving(true));
 
   const startTimer = (seconds: number, label: string, step: number) =>
-    setTimers((ts) => [...ts, { id: `${step}-${Date.now()}`, label, step, endsAt: Date.now() + seconds * 1000, left: null }]);
+    setTimers((ts) => {
+      // Named after what's cooking, so it's clear which one went off.
+      const name = timerName(steps[step]?.text ?? '', recipe.ingredients, step, ts.map((t) => t.name ?? ''));
+      return [...ts, { id: `${step}-${Date.now()}`, label, name, step, endsAt: Date.now() + seconds * 1000, left: null }];
+    });
 
   const stepLabel = at.kind === 'step' ? `step ${at.number + 1} of ${steps.length}` : 'the break between prep and cooking';
   const subtitle =
@@ -210,7 +216,7 @@ function CookMode({ recipe, start }: { recipe: Recipe; start: Omit<CookProgress,
           <PillButton icon={ICONS.book} label="Recipe" accessibilityLabel="Show the whole recipe" onPress={() => setSheet(true)} />
         </View>
         {at.kind !== 'check' ? <Progress prep={prepCount} cook={cookCount} at={at} /> : null}
-        <Timers timers={timers} now={now} onChange={setTimers} />
+        <Timers timers={timers} now={now} onChange={setTimers} stepText={(n) => steps[n]?.text} />
       </View>
 
       {at.kind === 'check' ? (
@@ -237,7 +243,7 @@ function CookMode({ recipe, start }: { recipe: Recipe; start: Omit<CookProgress,
           onBack={back}
         />
       ) : at.kind === 'break' ? (
-        <BreakPage recipe={recipe} firstStep={recipe.steps[0] ?? ''} cast={cast} onNext={next} onBack={back} />
+        <BreakPage recipe={recipe} cookSteps={cookCount} firstStep={steps.find((p) => p.phase === 'cook')?.text ?? ''} cast={cast} onNext={next} onBack={back} />
       ) : (
         <DonePage
           recipe={recipe}
@@ -471,8 +477,21 @@ function StepPage({
 }
 
 /** Between the prep and the cooking: a moment to cheer. */
-function BreakPage({ recipe, firstStep, cast, onNext, onBack }: { recipe: Recipe; firstStep: string; cast: Cast; onNext: () => void; onBack: () => void }) {
-  const steps = recipe.steps.length;
+function BreakPage({
+  recipe,
+  cookSteps: steps,
+  firstStep,
+  cast,
+  onNext,
+  onBack,
+}: {
+  recipe: Recipe;
+  cookSteps: number;
+  firstStep: string;
+  cast: Cast;
+  onNext: () => void;
+  onBack: () => void;
+}) {
   return (
     <>
       <ScrollView style={styles.fill} contentContainerStyle={styles.grow}>

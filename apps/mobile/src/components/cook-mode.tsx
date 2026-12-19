@@ -126,67 +126,116 @@ export function Progress({ prep, cook, at }: { prep: number; cook: number; at: C
   );
 }
 
-/** The running timers, under the progress bars. Tap one to pause it, add a minute or stop it; one that's gone off stops with a tap. */
+/**
+ * The timers, under the progress bars: a countdown each. Tap one to see what it's for, and to pause it, add a minute
+ * or stop it. When one goes off, a pop-up says which it was and the step it came from; a tap anywhere closes it.
+ */
 export function Timers({
   timers,
   now,
   onChange,
+  stepText,
 }: {
   timers: CookTimer[];
   now: number;
   onChange: (timers: CookTimer[]) => void;
+  /** A step's text by its number, for what a timer is for. */
+  stepText: (step: number) => string | undefined;
 }) {
   const theme = useTheme();
   const [open, setOpen] = useState<string | null>(null);
   if (!timers.length) return null;
   const update = (id: string, change: (t: CookTimer) => CookTimer | null) =>
     onChange(timers.flatMap((t) => (t.id === id ? [change(t)].filter((x): x is CookTimer => x !== null) : [t])));
-  const opened = timers.find((t) => t.id === open);
+  const running = timers.filter((t) => timeLeft(t, now) > 0);
+  // One at a time: if two go off together, the next shows once this one is closed.
+  const rang = timers.find((t) => timeLeft(t, now) <= 0);
+  const opened = running.find((t) => t.id === open);
+  const nameOf = (t: CookTimer) => t.name ?? `${t.label} timer`;
   return (
     <View style={styles.timers}>
-      <View style={styles.timerRow}>
-        {timers.map((t) => {
-          const left = timeLeft(t, now);
-          const rang = left <= 0;
-          const paused = t.endsAt === null;
-          return (
-            <Pressable
-              key={t.id}
-              accessibilityRole="button"
-              accessibilityLabel={rang ? `${t.label} timer is done. Stop it.` : `${t.label} timer, ${clockLabel(left / 1000)} left${paused ? ', paused' : ''}`}
-              onPress={() => (rang ? update(t.id, () => null) : setOpen(open === t.id ? null : t.id))}
-              style={[styles.timerPill, { backgroundColor: rang ? theme.accent : paused ? theme.backgroundElement : theme.tint, borderColor: paused ? theme.border : 'transparent' }]}>
-              <SymbolView name={ICONS.timer} tintColor={rang ? theme.onAccent : paused ? theme.text : theme.onTint} size={16} />
-              <ThemedText type="smallBold" style={[styles.clock, { color: rang ? theme.onAccent : paused ? theme.text : theme.onTint }]}>
-                {rang ? `${t.label} done · tap to stop` : clockLabel(left / 1000)}
-              </ThemedText>
-            </Pressable>
-          );
-        })}
-      </View>
-      {opened && timeLeft(opened, now) > 0 ? (
+      {running.length ? (
         <View style={styles.timerRow}>
-          <SmallButton
-            title={opened.endsAt === null ? 'Carry on' : 'Pause'}
-            onPress={() =>
-              update(opened.id, (t) =>
-                t.endsAt === null ? { ...t, endsAt: now + (t.left ?? 0), left: null } : { ...t, endsAt: null, left: t.endsAt - now },
-              )
-            }
-          />
-          <SmallButton
-            title="+1 min"
-            onPress={() => update(opened.id, (t) => (t.endsAt === null ? { ...t, left: (t.left ?? 0) + 60_000 } : { ...t, endsAt: t.endsAt + 60_000 }))}
-          />
-          <SmallButton
-            title="Stop"
-            onPress={() => {
-              setOpen(null);
-              update(opened.id, () => null);
-            }}
-          />
+          {running.map((t) => {
+            const left = timeLeft(t, now);
+            const paused = t.endsAt === null;
+            const color = paused ? theme.text : theme.onTint;
+            return (
+              <Pressable
+                key={t.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${nameOf(t)}, ${clockLabel(left / 1000)} left${paused ? ', paused' : ''}`}
+                accessibilityState={{ expanded: open === t.id }}
+                onPress={() => setOpen(open === t.id ? null : t.id)}
+                style={[
+                  styles.timerPill,
+                  { backgroundColor: paused ? theme.backgroundElement : theme.tint, borderColor: open === t.id ? theme.text : paused ? theme.border : 'transparent' },
+                ]}>
+                <SymbolView name={ICONS.timer} tintColor={color} size={16} />
+                <ThemedText type="smallBold" style={[styles.clock, { color }]}>
+                  {clockLabel(left / 1000)}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
         </View>
       ) : null}
+      {opened ? (
+        <View style={[styles.timerDetail, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+          <ThemedText type="smallBold">
+            {nameOf(opened)} · {opened.label}
+          </ThemedText>
+          {stepText(opened.step) ? (
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+              From step {opened.step + 1}: {stepText(opened.step)}
+            </ThemedText>
+          ) : null}
+          <View style={styles.timerRow}>
+            <SmallButton
+              title={opened.endsAt === null ? 'Carry on' : 'Pause'}
+              onPress={() =>
+                update(opened.id, (t) =>
+                  t.endsAt === null ? { ...t, endsAt: now + (t.left ?? 0), left: null } : { ...t, endsAt: null, left: t.endsAt - now },
+                )
+              }
+            />
+            <SmallButton
+              title="+1 min"
+              onPress={() => update(opened.id, (t) => (t.endsAt === null ? { ...t, left: (t.left ?? 0) + 60_000 } : { ...t, endsAt: t.endsAt + 60_000 }))}
+            />
+            <SmallButton
+              title="Stop"
+              onPress={() => {
+                setOpen(null);
+                update(opened.id, () => null);
+              }}
+            />
+          </View>
+        </View>
+      ) : null}
+      <Modal visible={!!rang} transparent animationType="fade" onRequestClose={() => rang && update(rang.id, () => null)}>
+        {rang ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${nameOf(rang)}: time's up. Tap anywhere to close.`}
+            onPress={() => update(rang.id, () => null)}
+            style={styles.timeUp}>
+            <View style={[styles.timeUpCard, { backgroundColor: theme.accent }]}>
+              <SymbolView name={ICONS.timer} tintColor={theme.onAccent} size={56} />
+              <ThemedText style={[styles.timeUpTitle, { color: theme.onAccent }]}>{nameOf(rang)}</ThemedText>
+              <ThemedText style={[styles.timeUpSub, { color: theme.onAccent }]}>Time&apos;s up · {rang.label}</ThemedText>
+              {stepText(rang.step) ? (
+                <ThemedText style={[styles.timeUpStep, { color: theme.onAccent }]}>
+                  From step {rang.step + 1}: {stepText(rang.step)}
+                </ThemedText>
+              ) : null}
+              <ThemedText type="small" style={[styles.timeUpHint, { color: theme.onAccent }]}>
+                Tap anywhere to close
+              </ThemedText>
+            </View>
+          </Pressable>
+        ) : null}
+      </Modal>
     </View>
   );
 }
@@ -355,6 +404,13 @@ const styles = StyleSheet.create({
   timerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   timerPill: { height: 40, borderRadius: 20, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14 },
   clock: { fontVariant: ['tabular-nums'] },
+  timerDetail: { borderRadius: 16, borderWidth: 1.5, padding: 12, gap: Spacing.two },
+  timeUp: { flex: 1, backgroundColor: 'rgba(20, 12, 10, 0.6)', alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
+  timeUpCard: { width: '100%', maxWidth: 420, borderRadius: 28, padding: Spacing.four, alignItems: 'center', gap: Spacing.two },
+  timeUpTitle: { fontSize: 34, lineHeight: 40, fontWeight: 800, textAlign: 'center' },
+  timeUpSub: { fontSize: 18, lineHeight: 24, fontWeight: 700 },
+  timeUpStep: { fontSize: 17, lineHeight: 23, textAlign: 'center', marginTop: Spacing.two },
+  timeUpHint: { marginTop: Spacing.three, opacity: 0.8 },
   smallButton: { height: 36, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 14, justifyContent: 'center' },
   next: { borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', paddingVertical: 14, paddingHorizontal: 16, gap: 4 },
   nextLabel: { fontSize: 11, lineHeight: 14, fontWeight: 700, letterSpacing: 1.2 },
