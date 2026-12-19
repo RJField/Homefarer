@@ -1,3 +1,4 @@
+import { MAX_PHOTOS_BYTES } from "@homefarer/shared";
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
@@ -32,14 +33,12 @@ export const securityHeaders: MiddlewareHandler = async (c, next) => {
   if (publicOrigin.startsWith("https:")) set("Strict-Transport-Security", "max-age=15552000");
 };
 
-/** The largest request the API reads. A recipe PDF may be bigger; nothing else comes close. */
+/** The largest request the API reads. A recipe PDF or photos may be bigger; nothing else comes close. */
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;
-const tooBig = (max: number): MiddlewareHandler =>
-  bodyLimit({
-    maxSize: max,
-    onError: (c) => c.json({ error: max > MAX_BODY_BYTES ? "That PDF is too big (10 MB at most)" : "That request is too big" }, 413),
-  });
-const pdfLimit = tooBig(MAX_PDF_BYTES + 64 * 1024);
+const tooBig = (max: number, error = "That request is too big"): MiddlewareHandler =>
+  bodyLimit({ maxSize: max, onError: (c) => c.json({ error }, 413) });
+const pdfLimit = tooBig(MAX_PDF_BYTES + 64 * 1024, "That PDF is too big (10 MB at most)");
+const photosLimit = tooBig(MAX_PHOTOS_BYTES + 64 * 1024, "Those photos are too big together");
 const apiLimit = tooBig(MAX_BODY_BYTES);
 
 /**
@@ -47,7 +46,7 @@ const apiLimit = tooBig(MAX_BODY_BYTES);
  * which would otherwise be read into memory however big they are.
  */
 export const requestSizeLimit: MiddlewareHandler = (c, next) =>
-  (c.req.path === "/api/recipes/import/pdf" ? pdfLimit : apiLimit)(c, next);
+  (c.req.path === "/api/recipes/import/pdf" ? pdfLimit : c.req.path === "/api/recipes/import/photos" ? photosLimit : apiLimit)(c, next);
 
 /**
  * Cross-site request forgery: another website the person has open can make

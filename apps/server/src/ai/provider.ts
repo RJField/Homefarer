@@ -12,7 +12,22 @@ export interface Ai {
    * Sends `text` with the `system` instructions and returns the answer,
    * checked against `schema`. Only what the caller puts in `text` is sent.
    */
-  structured<S extends z.ZodType>(opts: { system: string; text: string; schema: S; chat?: boolean }): Promise<z.infer<S>>;
+  structured<S extends z.ZodType>(opts: {
+    system: string;
+    text: string;
+    schema: S;
+    chat?: boolean;
+    /** Pictures sent with the text, in order, such as photos of a recipe's pages. */
+    images?: AiImage[];
+  }): Promise<z.infer<S>>;
+}
+
+/** A picture for the model to look at. */
+export type AiImage = { mediaType: "image/jpeg" | "image/png" | "image/webp"; data: Uint8Array };
+
+/** The picture as a data: URL, for APIs that take images that way. */
+export function imageDataUrl(image: AiImage): string {
+  return `data:${image.mediaType};base64,${Buffer.from(image.data).toString("base64")}`;
 }
 
 /**
@@ -32,6 +47,13 @@ export function setChatDeadline(ms: number): void {
 }
 
 export class AiUnavailable extends Error {}
+
+/** The model can't look at pictures, so it can't read photos of recipes. */
+export class AiNoImages extends AiUnavailable {
+  constructor(detail?: string) {
+    super(`The AI model can't read pictures${detail ? ` (${detail})` : ""}`);
+  }
+}
 
 /** Longest recipe text sent to a model. Real recipes are far shorter. */
 export const MAX_RECIPE_TEXT = 60_000;

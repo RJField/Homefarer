@@ -43,6 +43,20 @@
       "expo-secure-store",
       "expo-sharing",
       [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "Homefarer uses the camera to scan the pages of printed recipes you want to add."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Homefarer opens your photos so you can add a recipe from pictures of its pages.",
+          "cameraPermission": "Homefarer uses the camera to scan the pages of printed recipes you want to add.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthUpdateUsageDescription": "Homefarer adds the meals you choose to log, with their estimated calories and nutrients, to Apple Health.",
