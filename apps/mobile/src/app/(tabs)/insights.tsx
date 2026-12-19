@@ -88,6 +88,8 @@ function Insights() {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A tile's label, which sits under its number: "1 meal planned", "3 meals planned". */
+const one = (n: number, single: string, many: string) => (n === 1 ? single : many);
 const weekLabel = (week: string) => fromDay(week).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SOURCE_LABEL = { manual: 'Typed in', recipe: 'From a recipe', meal_plan: 'From the plan', chat: 'From a chat' } as const;
@@ -109,12 +111,12 @@ function Report({ insights, household }: { insights: HouseholdInsights; househol
         Counted from what you can see in the app.
       </ThemedText>
       <StatRow>
-        <StatTile value={totals.mealsPlanned} label="meals planned" />
-        <StatTile value={totals.recipesCooked} label="different recipes" />
-        <StatTile value={totals.itemsTicked} label="groceries bought" />
-        <StatTile value={totals.trips} label="shopping trips" />
-        <StatTile value={totals.choresDone} label="chores done" />
-        <StatTile value={totals.recipesAdded} label="new recipes" />
+        <StatTile value={totals.mealsPlanned} label={one(totals.mealsPlanned, 'meal planned', 'meals planned')} />
+        <StatTile value={totals.recipesCooked} label={one(totals.recipesCooked, 'different recipe', 'different recipes')} />
+        <StatTile value={totals.itemsTicked} label={one(totals.itemsTicked, 'grocery bought', 'groceries bought')} />
+        <StatTile value={totals.trips} label={one(totals.trips, 'shopping trip', 'shopping trips')} />
+        <StatTile value={totals.choresDone} label={one(totals.choresDone, 'chore done', 'chores done')} />
+        <StatTile value={totals.recipesAdded} label={one(totals.recipesAdded, 'new recipe', 'new recipes')} />
       </StatRow>
 
       <Card>

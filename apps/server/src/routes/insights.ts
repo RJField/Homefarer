@@ -1,5 +1,6 @@
 import { daySchema, ingredientKey, type HouseholdInsights } from "@homefarer/shared";
-import { and, eq, gte, inArray, lte, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, or, type SQL } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -41,6 +42,11 @@ export const insights = new Hono<AppEnv>().get("/", async (c) => {
   const start = toDate(from);
   const end = new Date(toDate(to).getTime() + dayMs);
   const between = (d: Date | null) => d !== null && d >= start && d < end;
+  // The household's things, and the viewer's own private ones: those are kept
+  // without a household (addMeal, list and recipe sharing), so matching on the
+  // household alone left out every meal, list and recipe someone kept to themselves.
+  const inHousehold = (t: { householdId: PgColumn; ownerId: PgColumn }): SQL =>
+    or(eq(t.householdId, householdId), and(isNull(t.householdId), eq(t.ownerId, viewer.userId)))!;
 
   const [members, meals, recipesAdded, items, trips, done] = await Promise.all([
     db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, householdId)),
@@ -48,13 +54,13 @@ export const insights = new Hono<AppEnv>().get("/", async (c) => {
       .select({ id: mealPlanEntry.id, day: mealPlanEntry.day, slot: mealPlanEntry.slot, recipeId: mealPlanEntry.recipeId, title: mealPlanEntry.title, ownerId: mealPlanEntry.ownerId })
       .from(mealPlanEntry)
       .where(and(
-        eq(mealPlanEntry.householdId, householdId), gte(mealPlanEntry.day, from), lte(mealPlanEntry.day, to),
+        inHousehold(mealPlanEntry), gte(mealPlanEntry.day, from), lte(mealPlanEntry.day, to),
         visibleTo(db, viewer, "meal_plan", mealPlanEntry),
       )),
     db
       .select({ id: recipe.id })
       .from(recipe)
-      .where(and(eq(recipe.householdId, householdId), gte(recipe.createdAt, start), visibleTo(db, viewer, "recipe", recipe))),
+      .where(and(inHousehold(recipe), gte(recipe.createdAt, start), lt(recipe.createdAt, end), visibleTo(db, viewer, "recipe", recipe))),
     db
       .select({
         text: listItem.text, source: listItem.source, addedBy: listItem.addedBy, createdAt: listItem.createdAt,
@@ -63,7 +69,7 @@ export const insights = new Hono<AppEnv>().get("/", async (c) => {
       .from(listItem)
       .innerJoin(shoppingList, eq(shoppingList.id, listItem.listId))
       .where(and(
-        eq(shoppingList.householdId, householdId),
+        inHousehold(shoppingList),
         visibleTo(db, viewer, "shopping_list", shoppingList),
         or(gte(listItem.createdAt, start), gte(listItem.checkedAt, start)),
       )),
