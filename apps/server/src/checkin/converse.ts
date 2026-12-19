@@ -167,8 +167,8 @@ export async function converseWithAi(
 
   const mode = recipes ? "on" : recipes === null ? "off" : null;
   const answer: z.infer<typeof schemaWithRecipes> = recipes
-    ? await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema: schemaWithRecipes })
-    : { ...(await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema })), recipes: [] };
+    ? await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema: schemaWithRecipes, chat: true })
+    : { ...(await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema, chat: true })), recipes: [] };
   const known = new Set(recipes?.list.map((r) => r.ref));
   const pointed = [...new Set(answer.recipes.map((r) => r.trim()).filter((r) => known.has(r)))].slice(0, 5);
   const refs = new Set(opts.mine.map((i) => i.ref));

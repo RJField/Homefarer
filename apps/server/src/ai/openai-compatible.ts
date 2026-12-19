@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AiUnavailable, type Ai } from "./provider";
+import { AiUnavailable, chatDeadline, type Ai } from "./provider";
 
 /**
  * Any server with an OpenAI-style chat completions endpoint: Ollama,
@@ -12,7 +12,7 @@ export function openAiCompatibleAi(options: { baseUrl: string; model: string; ap
 
   return {
     name: `openai-compatible:${options.model}`,
-    async structured({ system, text, schema }) {
+    async structured({ system, text, schema, chat }) {
       const res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -31,7 +31,10 @@ export function openAiCompatibleAi(options: { baseUrl: string; model: string; ap
             { role: "user", content: text },
           ],
         }),
-        signal: AbortSignal.timeout(180_000),
+        signal: AbortSignal.timeout(chat ? chatDeadline() : 180_000),
+      }).catch((e: unknown) => {
+        if (e instanceof Error && e.name === "TimeoutError") throw new AiUnavailable("The AI took too long to answer");
+        throw e;
       });
       if (!res.ok) {
         // Servers say what's wrong, such as "model 'qwen3:8b' not found": worth passing on.
