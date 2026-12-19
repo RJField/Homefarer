@@ -1,5 +1,11 @@
 # One image: the API server, which also serves the web app, plus the Postgres
 # tools for backups. Published for linux/amd64 and linux/arm64 by CI.
+#
+# WEB_APP=skip leaves the web app out, for CI's install test, which only
+# checks installing, upgrading, backups and restores. Images people run are
+# always built with the web app.
+ARG WEB_APP=build
+
 FROM node:22-slim AS base
 # pnpm is fetched once at build time into COREPACK_HOME, where the node user
 # can use it too, so `docker compose exec app pnpm demo` needs no download.
@@ -19,9 +25,15 @@ COPY apps/mobile/package.json apps/mobile/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile
 
-FROM web-deps AS web
+FROM web-deps AS web-build
 COPY . .
 RUN pnpm --filter @homefarer/mobile exec expo export --platform web --output-dir dist
+
+FROM --platform=$BUILDPLATFORM busybox AS web-skip
+RUN mkdir -p /repo/apps/mobile/dist && \
+    echo '<!doctype html><title>Homefarer</title><p>This image was built without the web app.</p>' > /repo/apps/mobile/dist/index.html
+
+FROM web-${WEB_APP} AS web
 
 # pg_dump and pg_restore for backups, with the libraries they need, from the
 # official Postgres image on the same Debian release as node:22-slim. They
