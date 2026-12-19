@@ -1,0 +1,395 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { formatAmount } from '@homefarer/shared';
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AvatarStack } from '@/components/avatar-stack';
+import { ThemedText } from '@/components/themed-text';
+import { Button, Chip } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useRoomColors, useTheme } from '@/hooks/use-theme';
+import type { Household, ListItem } from '@/lib/api';
+import { GROUPINGS, groupSources, partRows, type ListGroup, type ListGrouping, type ListRow } from '@/lib/list-groups';
+import { peopleOn } from '@/lib/people';
+
+const GROUPING_KEY = 'list-grouping';
+
+/** How lists are grouped on this device: kept between visits, the same for every list. */
+export function useListGrouping(): [ListGrouping, (g: ListGrouping) => void] {
+  const [grouping, setGrouping] = useState<ListGrouping>('aisle');
+  useEffect(() => {
+    AsyncStorage.getItem(GROUPING_KEY)
+      .then((v) => {
+        if (v === 'aisle' || v === 'recipe' || v === 'person') setGrouping(v);
+      })
+      .catch(() => undefined);
+  }, []);
+  return [
+    grouping,
+    (g) => {
+      setGrouping(g);
+      AsyncStorage.setItem(GROUPING_KEY, g).catch(() => undefined);
+    },
+  ];
+}
+
+/** Aisle, Recipe or Person, then an "Only mine" chip. */
+export function GroupingBar({
+  grouping,
+  onGrouping,
+  onlyMine,
+  onOnlyMine,
+}: {
+  grouping: ListGrouping;
+  onGrouping: (g: ListGrouping) => void;
+  onlyMine: boolean;
+  onOnlyMine: (on: boolean) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.bar}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Group by" style={[styles.seg, { backgroundColor: theme.backgroundSelected }]}>
+        {GROUPINGS.map((g) => {
+          const on = g.id === grouping;
+          return (
+            <Pressable
+              key={g.id}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`Group by ${g.label.toLowerCase()}`}
+              onPress={() => onGrouping(g.id)}
+              style={[styles.segItem, on && [styles.segOn, { backgroundColor: theme.backgroundElement }]]}>
+              <ThemedText type={on ? 'smallBold' : 'small'} themeColor={on ? 'text' : 'textSecondary'}>
+                {g.label}
+              </ThemedText>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Chip label="Only mine" role="checkbox" selected={onlyMine} onPress={() => onOnlyMine(!onlyMine)} />
+    </View>
+  );
+}
+
+/**
+ * A group's header and its rows. By aisle it's a quiet label; by recipe or person the header names the meal, the ask
+ * or the person once, with the day and who planned it, and the rows sit indented under it.
+ */
+export function LedgerGroup({
+  group,
+  household,
+  folded,
+  onFold,
+  onTick,
+  onOpen,
+}: {
+  group: ListGroup;
+  household: Household | undefined;
+  folded: boolean;
+  onFold: () => void;
+  onTick: (item: ListItem) => void;
+  onOpen: (item: ListItem) => void;
+}) {
+  const theme = useTheme();
+  const rooms = useRoomColors();
+  const label = `${group.title}${group.detail ? `, ${group.detail}` : ''}, ${group.rows.length} ${group.rows.length === 1 ? 'item' : 'items'}`;
+
+  if (group.kind === 'aisle') {
+    return (
+      <View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !folded }}
+          accessibilityLabel={label}
+          onPress={onFold}
+          style={styles.aisleHeader}>
+          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.aisle}>
+            {group.title.toUpperCase()}
+          </ThemedText>
+          <ThemedText type="smallBold" themeColor="textSecondary" style={[styles.aisle, styles.aisleCount]}>
+            {folded ? `${group.rows.length} ›` : group.rows.length}
+          </ThemedText>
+        </Pressable>
+        {folded ? null : <Rows rows={group.rows} household={household} indent={false} onTick={onTick} onOpen={onOpen} />}
+      </View>
+    );
+  }
+
+  const person = group.personId ? peopleOn(household, [group.personId]) : [];
+  const marker =
+    person.length > 0 ? (
+      <AvatarStack people={person} size={24} />
+    ) : (
+      <View
+        style={[
+          styles.dot,
+          { backgroundColor: group.kind === 'ask' ? rooms.living : group.kind === 'added' ? theme.textSecondary : rooms.kitchen },
+        ]}
+      />
+    );
+
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: !folded }}
+        accessibilityLabel={label}
+        onPress={onFold}
+        style={styles.header}>
+        <View style={styles.marker}>{marker}</View>
+        <View style={styles.flex}>
+          <ThemedText type="smallBold" numberOfLines={1}>
+            {group.title}
+          </ThemedText>
+          {group.detail ? (
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.detail}>
+              {group.detail}
+            </ThemedText>
+          ) : null}
+        </View>
+        <View style={[styles.count, { backgroundColor: theme.backgroundSelected }]}>
+          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.countText}>
+            {group.rows.length}
+          </ThemedText>
+        </View>
+        <ThemedText type="smallBold" themeColor="textSecondary" style={[styles.chevron, { transform: [{ rotate: folded ? '0deg' : '90deg' }] }]}>
+          ›
+        </ThemedText>
+      </Pressable>
+      {folded ? null : <Rows rows={group.rows} household={household} indent onTick={onTick} onOpen={onOpen} />}
+    </View>
+  );
+}
+
+function Rows({
+  rows,
+  household,
+  indent,
+  onTick,
+  onOpen,
+}: {
+  rows: ListRow[];
+  household: Household | undefined;
+  indent: boolean;
+  onTick: (item: ListItem) => void;
+  onOpen: (item: ListItem) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.rows, { borderTopColor: theme.border }, indent && styles.indent]}>
+      {rows.map((r) => (
+        <LedgerRow key={r.item.id} row={r} household={household} onTick={onTick} onOpen={onOpen} />
+      ))}
+    </View>
+  );
+}
+
+/** One line: a box to tick, the amount in a fixed column, then the name. Tapping the name shows where it came from. */
+export function LedgerRow({
+  row,
+  household,
+  onTick,
+  onOpen,
+}: {
+  row: ListRow;
+  household: Household | undefined;
+  onTick: (item: ListItem) => void;
+  onOpen: (item: ListItem) => void;
+}) {
+  const theme = useTheme();
+  const { item, amount } = row;
+  const people = peopleOn(household, row.people);
+  return (
+    <View style={[styles.row, { borderBottomColor: theme.border }]}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: item.checked }}
+        accessibilityLabel={[amount, item.text].filter(Boolean).join(' ')}
+        onPress={() => onTick(item)}
+        hitSlop={6}
+        style={styles.tickArea}>
+        <View
+          style={[
+            styles.checkbox,
+            { borderColor: item.checked ? theme.tint : theme.textSecondary },
+            item.checked && { backgroundColor: theme.tint },
+          ]}>
+          {item.checked ? <ThemedText style={[styles.tick, { color: theme.onTint }]}>✓</ThemedText> : null}
+        </View>
+        <ThemedText
+          type="smallBold"
+          numberOfLines={1}
+          style={[styles.amount, { color: item.checked ? theme.textSecondary : theme.tint }]}>
+          {amount}
+        </ThemedText>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${item.text}: details`}
+        onPress={() => onOpen(item)}
+        style={styles.nameArea}>
+        <ThemedText
+          style={[styles.name, item.checked && styles.checked]}
+          themeColor={item.checked ? 'textSecondary' : 'text'}>
+          {item.text}
+        </ThemedText>
+        {people.length > 0 ? <AvatarStack people={people} size={22} /> : null}
+      </Pressable>
+    </View>
+  );
+}
+
+/** Tapping an item: what put it on the list, each meal or ask with its share, and a way to take it off. */
+export function ItemSheet({
+  item,
+  myId,
+  onClose,
+  onRemove,
+}: {
+  item: ListItem | null;
+  myId: string | null;
+  onClose: () => void;
+  onRemove: (item: ListItem) => void;
+}) {
+  const theme = useTheme();
+  const rooms = useRoomColors();
+  const insets = useSafeAreaInsets();
+  const sources = item?.sources ?? [];
+  const groups = groupSources(sources);
+  const amount = item ? formatAmount(item.quantity, item.unit) : '';
+
+  return (
+    <Modal visible={!!item} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
+      <View pointerEvents="box-none" style={styles.anchor}>
+        {item ? (
+          <View
+            accessibilityViewIsModal
+            style={[
+              styles.sheet,
+              { backgroundColor: theme.backgroundElement, borderColor: theme.border, paddingBottom: insets.bottom + Spacing.three },
+            ]}>
+            <View style={styles.sheetTitle}>
+              <ThemedText type="subtitle" style={[styles.flex, styles.sheetName]} accessibilityRole="header">
+                {item.text}
+              </ThemedText>
+              {amount ? (
+                <ThemedText type="smallBold" style={{ color: theme.tint }}>
+                  {amount}
+                </ThemedText>
+              ) : null}
+            </View>
+            <ScrollView style={styles.sheetScroll}>
+              {groups.length === 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Typed into the list.
+                </ThemedText>
+              ) : (
+                <>
+                  <ThemedText type="smallBold" themeColor="textSecondary" style={styles.aisle}>
+                    {groups.length === 1 ? 'ON THE LIST FOR' : `FOR ${groups.length} THINGS`}
+                  </ThemedText>
+                  {groups.map((g) => {
+                    const kind = g.parts[0]!.source;
+                    const dot = kind === 'chat' ? rooms.living : kind === 'manual' ? theme.textSecondary : rooms.kitchen;
+                    return (
+                      <View key={g.key} style={[styles.source, { borderBottomColor: theme.border }]}>
+                        <View style={[styles.dot, styles.sourceDot, { backgroundColor: dot }]} />
+                        <View style={styles.flex}>
+                          <View style={styles.sourceTop}>
+                            <ThemedText type="smallBold" style={styles.flex}>
+                              {g.title}
+                            </ThemedText>
+                            {g.total ? (
+                              <ThemedText type="small" themeColor="textSecondary">
+                                {g.total}
+                              </ThemedText>
+                            ) : null}
+                          </View>
+                          {partRows(g.parts, myId).map((r, i) => (
+                            <View key={i} style={styles.sourceTop}>
+                              <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                                {r.detail}
+                              </ThemedText>
+                              {r.amount ? (
+                                <ThemedText type="small" themeColor="textSecondary">
+                                  {r.amount}
+                                </ThemedText>
+                              ) : null}
+                            </View>
+                          ))}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </>
+              )}
+            </ScrollView>
+            <View style={styles.sheetButtons}>
+              <Button kind="secondary" title="Close" onPress={onClose} style={styles.flex} />
+              <Button
+                kind="danger"
+                title="Remove"
+                style={styles.flex}
+                onPress={() => {
+                  onRemove(item);
+                  onClose();
+                }}
+              />
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </Modal>
+  );
+}
+
+const AMOUNT_WIDTH = 72;
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  seg: { flex: 1, flexDirection: 'row', borderRadius: 12, padding: 3 },
+  segItem: { flex: 1, alignItems: 'center', paddingVertical: 6, borderRadius: 9 },
+  segOn: { boxShadow: '0 1px 3px rgba(0,0,0,0.2)' },
+  aisleHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingTop: Spacing.two, paddingBottom: Spacing.one, paddingHorizontal: 2 },
+  aisle: { fontSize: 12, letterSpacing: 0.9 },
+  aisleCount: { opacity: 0.75 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingTop: Spacing.three, paddingBottom: Spacing.one },
+  marker: { width: 24, alignItems: 'center' },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  detail: { fontSize: 12.5, lineHeight: 17 },
+  count: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
+  countText: { fontSize: 12, lineHeight: 18 },
+  chevron: { width: 16, textAlign: 'center', fontSize: 18 },
+  rows: { borderTopWidth: StyleSheet.hairlineWidth },
+  indent: { marginLeft: 24 + Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth },
+  tickArea: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, paddingLeft: 2 },
+  checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.8, alignItems: 'center', justifyContent: 'center' },
+  tick: { fontSize: 13, lineHeight: 15, fontWeight: 700 },
+  amount: { width: AMOUNT_WIDTH, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  nameArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, paddingLeft: Spacing.three },
+  name: { flex: 1, fontSize: 15.5, lineHeight: 21 },
+  checked: { textDecorationLine: 'line-through' },
+  scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.45)' },
+  anchor: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  sheet: {
+    width: '100%',
+    maxWidth: 520,
+    maxHeight: '80%',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  sheetTitle: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
+  sheetName: { fontSize: 22, lineHeight: 28 },
+  sheetScroll: { flexGrow: 0 },
+  source: { flexDirection: 'row', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth },
+  sourceDot: { marginTop: 5 },
+  sourceTop: { flexDirection: 'row', gap: Spacing.two },
+  sheetButtons: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
+});
