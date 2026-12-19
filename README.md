@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/app-icon.png" alt="Homefarer app icon: a green house against a sunset" width="128"></p>
+
 # Homefarer
 
 A privacy-first household app for iOS, Android and the web. It keeps a family's meals, shopping, chores and conversations in one place: recipes imported from PDFs and web links, a weekly meal planner that fills the grocery list, private and shared shopping lists, a weekly family check-in chat, and chores and home maintenance.
