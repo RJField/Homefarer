@@ -1,5 +1,5 @@
 import { ingredientKey } from "@homefarer/shared";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import type { AppEnv } from "../app";
@@ -26,7 +26,7 @@ async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
   const lists = await db
     .select()
     .from(shoppingList)
-    .where(visibleTo(db, viewer, "shopping_list", shoppingList))
+    .where(and(visibleTo(db, viewer, "shopping_list", shoppingList), isNull(shoppingList.archivedAt)))
     .orderBy(asc(shoppingList.createdAt));
   const fits = shared
     ? lists.filter((l) => l.householdId === entry.householdId && l.visibility === "household" && l.kind !== "store")
