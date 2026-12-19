@@ -114,6 +114,12 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   put on the list, so fresh food can wait for a later shop. Anything typed
   in or asked for still comes along, and the other days' lines are one tap
   away on the trip.
+- Lists can be archived once everything on them is ticked off, from the
+  list's card or the bottom of the list. Archived lists leave everyone's
+  Lists tab and wait under "archived lists" at the bottom of it, as a record
+  of what was bought, with a Bring back button. The weekly check-in, the
+  meal plan and new planning cycles never pick an archived list, and adding
+  something to one brings it back.
 
 ### When you update
 
