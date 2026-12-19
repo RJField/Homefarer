@@ -12,6 +12,7 @@ import type { ChoreDay, Household } from '@/lib/api';
 import { doneLast } from '@/lib/chore-order';
 import { useNow } from '@/hooks/use-now';
 import { addDays, longDay, shortDay, today } from '@/lib/dates';
+import { joinNames, peopleOn } from '@/lib/people';
 import { useChoreDays, useChores, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -108,7 +109,7 @@ function Agenda({ household, myId, mine }: { household: Household; myId: string;
   if (days.isPending) return <Loading />;
   if (!days.data) return <ErrorText error={days.error} />;
 
-  const shown = mine ? days.data.filter((d) => d.assigneeId === myId) : days.data;
+  const shown = mine ? days.data.filter((d) => d.assigneeIds.includes(myId ?? '')) : days.data;
   const late = missed(shown, now);
   const todays = doneLast(shown.filter((d) => d.day === now));
   const ahead = shown.filter((d) => d.day > now);
@@ -175,7 +176,7 @@ function AllChores({ household }: { household: Household }) {
         </ThemedText>
       ) : null}
       {chores.data.map((c) => {
-        const person = household.members.find((m) => m.userId === c.assigneeId);
+        const who = joinNames(peopleOn(household, c.assigneeIds).map((m) => m.name));
         const pet = household.pets.find((p) => p.id === c.petId);
         const when = [choreRepeatLabel(c), c.time ? `at ${c.time}` : null].filter(Boolean).join(' ');
         return (
@@ -192,8 +193,8 @@ function AllChores({ household }: { household: Household }) {
                   {c.nextDay ? ` · next ${shortDay(c.nextDay)}` : ' · no more times'}
                 </ThemedText>
               </View>
-              <ThemedText type="small" themeColor={person ? 'text' : 'textSecondary'}>
-                {person ? person.name : 'Nobody yet'}
+              <ThemedText type="small" themeColor={who ? 'text' : 'textSecondary'} style={styles.who}>
+                {who || 'Nobody yet'}
               </ThemedText>
             </Card>
           </Pressable>
@@ -218,6 +219,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   section: { gap: Spacing.two },
   choreCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  who: { maxWidth: '40%', textAlign: 'right' },
   flex: { flex: 1, gap: Spacing.half },
   empty: { textAlign: 'center', marginTop: Spacing.four },
 });

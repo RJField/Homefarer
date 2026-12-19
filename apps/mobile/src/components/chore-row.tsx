@@ -3,13 +3,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AvatarView, personKind } from '@/components/avatar';
+import { AvatarStack } from '@/components/avatar-stack';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChoreDay, type Household } from '@/lib/api';
 import { shortDay } from '@/lib/dates';
+import { peopleOn, whoLabel } from '@/lib/people';
 import { keys, useMe } from '@/lib/queries';
 
 /**
@@ -45,16 +46,26 @@ export function ChoreRow({
   // "I'll do it" for a chore nobody has, such as cooking a planned meal.
   const take = useMutation({
     // A repeating chore: just this time. Otherwise the chore itself.
-    mutationFn: (): Promise<unknown> => (item.repeats ? api.setChoreDayAssignee(item.choreId, item.day, myId!) : api.takeChore(item.choreId)),
+    mutationFn: (): Promise<unknown> => (item.repeats ? api.setChoreDayAssignees(item.choreId, item.day, [myId!]) : api.takeChore(item.choreId)),
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: keys.chores }), qc.invalidateQueries({ queryKey: keys.plan })]),
   });
-  const person = household?.members.find((m) => m.userId === item.assigneeId);
+  const people = peopleOn(household, item.assigneeIds);
+  const nobody = item.assigneeIds.length === 0;
+  const mine = myId !== undefined && item.assigneeIds.includes(myId);
+  // On Mine, a shared chore says who else is on it: "with Sam".
+  const others = whoLabel(household, item.assigneeIds.filter((id) => id !== myId), myId);
   const pet = household?.pets.find((p) => p.id === item.petId);
   const details = [
     showDay ? shortDay(item.day) : null,
     item.time,
     pet ? `for ${pet.name}` : null,
-    showWho ? (person ? person.name : 'Nobody yet') + (item.reassigned ? ' this time' : '') : item.reassigned && item.assigneeId === myId ? 'yours this time' : null,
+    showWho
+      ? (nobody ? 'Nobody yet' : whoLabel(household, item.assigneeIds, myId)) + (item.reassigned ? ' this time' : '')
+      : mine && others
+        ? `with ${others}${item.reassigned ? ' this time' : ''}`
+        : item.reassigned && mine
+          ? 'yours this time'
+          : null,
     item.comments > 0 ? `${item.comments} ${item.comments === 1 ? 'comment' : 'comments'}` : null,
     missedBefore > 0 ? `also missed ${missedBefore} ${missedBefore === 1 ? 'time' : 'times'} before` : null,
   ].filter(Boolean);
@@ -88,10 +99,8 @@ export function ChoreRow({
               </ThemedText>
             ) : null}
           </View>
-          {showWho && person ? (
-            <AvatarView avatar={person.avatar} fallbackKind={personKind(person.role)} seed={person.userId} size={32} />
-          ) : null}
-          {offerTake && item.assigneeId === null && item.status !== 'done' ? (
+          {showWho ? <AvatarStack people={people} size={32} /> : null}
+          {offerTake && nobody && item.status !== 'done' ? (
             <Button kind="secondary" title="I'll do it" onPress={() => take.mutate()} busy={take.isPending} />
           ) : null}
           {item.status === 'started' || item.status === 'skipped' ? (

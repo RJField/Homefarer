@@ -1,5 +1,5 @@
 import { ALL_MEAL_TIMES, DEFAULT_PLAN_CYCLE, mealChoreSettingsSchema, mealTimesSchema, planCycleSchema, recipeLanguageSchema } from "@homefarer/shared";
-import { and, eq, gte, inArray, or } from "drizzle-orm";
+import { and, arrayContains, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -74,18 +74,27 @@ export async function handOver(tx: Tx, householdId: string, removedId: string, o
     await tx.delete(itemShare).where(and(eq(itemShare.itemType, type), eq(itemShare.userId, removedId), inArray(itemShare.itemId, familyItems)));
   }
 
-  // Their chores wait for someone else to be picked; times they'd taken on go back to the usual person.
+  // They come off the household's chores: anyone sharing one keeps it, and one that was only theirs waits for
+  // someone else to be picked. Times they'd taken on go back to the usual people when they did them alone.
   const householdChores = tx.select({ id: chore.id }).from(chore).where(eq(chore.householdId, householdId));
   const tookOn = await tx
     .delete(choreAssignment)
-    .where(and(eq(choreAssignment.assigneeId, removedId), inArray(choreAssignment.choreId, householdChores)))
+    .where(and(sql`${choreAssignment.assigneeIds} = ARRAY[${removedId}]::text[]`, inArray(choreAssignment.choreId, householdChores)))
     .returning({ choreId: choreAssignment.choreId, day: choreAssignment.day });
-  await tx.update(chore).set({ assigneeId: null }).where(and(eq(chore.householdId, householdId), eq(chore.assigneeId, removedId)));
+  const sharedTimes = await tx
+    .update(choreAssignment)
+    .set({ assigneeIds: sql`array_remove(${choreAssignment.assigneeIds}, ${removedId})` })
+    .where(and(arrayContains(choreAssignment.assigneeIds, [removedId]), inArray(choreAssignment.choreId, householdChores)))
+    .returning({ choreId: choreAssignment.choreId, day: choreAssignment.day });
+  await tx
+    .update(chore)
+    .set({ assigneeIds: sql`array_remove(${chore.assigneeIds}, ${removedId})` })
+    .where(and(eq(chore.householdId, householdId), arrayContains(chore.assigneeIds, [removedId])));
 
   const chats = tx.select({ id: chat.id }).from(chat).where(eq(chat.householdId, householdId));
   await tx.delete(chatMember).where(and(eq(chatMember.userId, removedId), inArray(chatMember.chatId, chats)));
   await tx.delete(member).where(and(eq(member.organizationId, householdId), eq(member.userId, removedId)));
-  return tookOn;
+  return [...tookOn, ...sharedTimes];
 }
 
 /** Meals, family events and chores in the household that may be in someone's Google calendar, with who sees them now. */
@@ -99,12 +108,12 @@ export async function calendarItems(db: Db, householdId: string) {
       .select()
       .from(householdEvent)
       .where(and(eq(householdEvent.householdId, householdId), or(gte(householdEvent.day, from), gte(householdEvent.endDay, from)))),
-    db.select({ id: chore.id, assigneeId: chore.assigneeId }).from(chore).where(eq(chore.householdId, householdId)),
+    db.select({ id: chore.id, assigneeIds: chore.assigneeIds }).from(chore).where(eq(chore.householdId, householdId)),
   ]);
   return {
     meals: await Promise.all(meals.map(async (m) => ({ id: m.id, viewers: await viewersOf(db, "meal_plan", m) }))),
     events: await Promise.all(events.map(async (e) => ({ id: e.id, viewers: await viewersOf(db, "event", e) }))),
-    chores: chores.map((c) => ({ id: c.id, viewers: c.assigneeId ? [c.assigneeId] : [] })),
+    chores: chores.map((c) => ({ id: c.id, viewers: c.assigneeIds })),
   };
 }
 

@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ChatSummary, Meal } from '@/lib/api';
 import { addDays, chatTitle, shortDay, today } from '@/lib/dates';
+import { joinNames } from '@/lib/people';
 import {
   useChats,
   useChoreDays,
@@ -68,7 +69,7 @@ export function useNeeds() {
 
   // This person's chores: today's, and any from the last few days still open.
   const open = (d: { status: string }) => d.status !== 'done' && d.status !== 'skipped';
-  const myChores = (choreDays.data ?? []).filter((d) => d.assigneeId === myId && open(d));
+  const myChores = (choreDays.data ?? []).filter((d) => d.assigneeIds.includes(myId ?? '') && open(d));
   const choresToday = myChores.filter((d) => d.day === day);
   const choresEarlier = myChores.length - choresToday.length;
 
@@ -91,9 +92,9 @@ export function useNeeds() {
   }
 
   // Meals with nobody to cook, or to clean up when the household wants that as a chore too.
-  const noCook = meals.filter((m) => m.cook?.assigneeId === null);
-  const noCleanUp = meals.filter((m) => m.cleanUp?.assigneeId === null);
-  const needsHands = meals.filter((m) => m.cook?.assigneeId === null || m.cleanUp?.assigneeId === null);
+  const noCook = meals.filter((m) => m.cook?.assigneeIds.length === 0);
+  const noCleanUp = meals.filter((m) => m.cleanUp?.assigneeIds.length === 0);
+  const needsHands = meals.filter((m) => m.cook?.assigneeIds.length === 0 || m.cleanUp?.assigneeIds.length === 0);
 
   const any =
     showCheckin ||
@@ -340,11 +341,6 @@ function preview(c: ChatSummary): string {
 
 function firstName(name: string): string {
   return name.split(' ')[0] ?? name;
-}
-
-export function joinNames(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /** Up to three, then how many more: "Dinner tonight, Lunch tomorrow and 4 more". */

@@ -616,8 +616,12 @@ export const chore = pgTable(
     time: text("time"),
     /** Null: it happens once. */
     repeat: jsonb("repeat").$type<ChoreRepeat | null>(),
-    /** Who does it, picked by hand. Null: nobody yet. */
-    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    /**
+     * Who does it, picked by hand: one person, several who share it, or
+     * nobody yet (empty). People leaving the household come off it in
+     * handOver (routes/household.ts), since an array can't have a foreign key.
+     */
+    assigneeIds: text("assignee_ids").array().notNull().default(sql`'{}'::text[]`),
     /** A pet the chore is for. */
     petId: uuid("pet_id").references(() => householdPet.id, { onDelete: "set null" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -632,7 +636,7 @@ export const chore = pgTable(
   },
   (t) => [
     index("chore_household_idx").on(t.householdId),
-    index("chore_assignee_idx").on(t.assigneeId),
+    index("chore_assignee_ids_idx").using("gin", t.assigneeIds),
     uniqueIndex("chore_meal_role_idx").on(t.mealId, t.mealRole),
   ],
 );
@@ -691,19 +695,19 @@ export const householdIngredient = pgTable(
 
 /**
  * Who does one time a repeating chore comes up, when it isn't the chore's
- * usual person: "Sam does the bins this Tuesday". No row: the usual person.
- * A row with no assignee: nobody that time, so anyone can take it.
+ * usual people: "Sam does the bins this Tuesday". No row: the usual people.
+ * A row with nobody in it: nobody that time, so anyone can take it.
  */
 export const choreAssignment = pgTable(
   "chore_assignment",
   {
     choreId: uuid("chore_id").notNull().references(() => chore.id, { onDelete: "cascade" }),
     day: date("day", { mode: "string" }).notNull(),
-    assigneeId: text("assignee_id").references(() => user.id, { onDelete: "set null" }),
+    assigneeIds: text("assignee_ids").array().notNull().default(sql`'{}'::text[]`),
     assignedBy: text("assigned_by").references(() => user.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.choreId, t.day] }), index("chore_assignment_assignee_idx").on(t.assigneeId)],
+  (t) => [primaryKey({ columns: [t.choreId, t.day] }), index("chore_assignment_assignee_ids_idx").using("gin", t.assigneeIds)],
 );
 
 /**

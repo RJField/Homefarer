@@ -6,9 +6,9 @@ import { db } from "../src/db";
 import { chore, mealPlanEntry } from "../src/db/schema";
 import { household, signUp, type TestUser } from "./helpers";
 
-type Slot = { choreId: string; assigneeId: string | null } | null;
+type Slot = { choreId: string; assigneeIds: string[] } | null;
 type Meal = { id: string; day: string; cook: Slot; cleanUp: Slot };
-type ChoreDay = { choreId: string; day: string; title: string; time: string | null; mealId: string | null; mealRole: string | null; assigneeId: string | null };
+type ChoreDay = { choreId: string; day: string; title: string; time: string | null; mealId: string | null; mealRole: string | null; assigneeIds: string[] };
 
 async function json<T>(res: Promise<Response>): Promise<T> {
   return (await (await res).json()) as T;
@@ -34,9 +34,9 @@ describe("cooking as a chore", () => {
     tacos = await json<Meal>(alex.request("/api/meal-plan", { method: "POST", body: { day: DAY, slot: "dinner", title: "Tacos" } }));
     await calendarIdle();
     const [cook] = await mealChores(tacos.id);
-    expect(cook).toMatchObject({ title: "Cook dinner: Tacos", day: DAY, time: "17:30", mealRole: "cook", assigneeId: alex.id });
+    expect(cook).toMatchObject({ title: "Cook dinner: Tacos", day: DAY, time: "17:30", mealRole: "cook", assigneeIds: [alex.id] });
     const [meal] = await plan(sam);
-    expect(meal!.cook).toEqual({ choreId: cook!.choreId, assigneeId: alex.id });
+    expect(meal!.cook).toEqual({ choreId: cook!.choreId, assigneeIds: [alex.id] });
     expect(meal!.cleanUp).toBeNull();
   });
 
@@ -50,15 +50,15 @@ describe("cooking as a chore", () => {
     const id = tacos.cook?.choreId ?? (await plan(robin))[0]!.cook!.choreId;
     // Alex planned it, so hands it on first.
     expect((await alex.request(`/api/chores/${id}/let-go`, { method: "POST" })).status).toBe(200);
-    expect((await plan(robin))[0]!.cook!.assigneeId).toBeNull();
+    expect((await plan(robin))[0]!.cook!.assigneeIds).toEqual([]);
     expect((await alex.request(`/api/chores/${id}/take`, { method: "POST" })).status).toBe(200);
     expect((await sam.request(`/api/chores/${id}/take`, { method: "POST" })).status).toBe(409);
     expect((await sam.request(`/api/chores/${id}/let-go`, { method: "POST" })).status).toBe(409);
-    expect((await plan(robin))[0]!.cook!.assigneeId).toBe(alex.id);
+    expect((await plan(robin))[0]!.cook!.assigneeIds).toEqual([alex.id]);
     expect((await alex.request(`/api/chores/${id}/let-go`, { method: "POST" })).status).toBe(200);
     // An adult can still pick someone.
-    expect((await robin.request(`/api/chores/${id}`, { method: "PATCH", body: { assigneeId: sam.id } })).status).toBe(200);
-    expect((await plan(alex))[0]!.cook!.assigneeId).toBe(sam.id);
+    expect((await robin.request(`/api/chores/${id}`, { method: "PATCH", body: { assigneeIds: [sam.id] } })).status).toBe(200);
+    expect((await plan(alex))[0]!.cook!.assigneeIds).toEqual([sam.id]);
   });
 
   it("keeps the slot in step with the meal: it moves with it and can't be changed or removed on its own", async () => {
@@ -69,7 +69,7 @@ describe("cooking as a chore", () => {
     await alex.request(`/api/meal-plan/${tacos.id}`, { method: "PATCH", body: { day: "2027-03-11", slot: "lunch" } });
     await calendarIdle();
     const [moved] = await mealChores(tacos.id);
-    expect(moved).toMatchObject({ choreId: id, day: "2027-03-11", title: "Cook lunch: Tacos", time: "12:00", assigneeId: sam.id });
+    expect(moved).toMatchObject({ choreId: id, day: "2027-03-11", title: "Cook lunch: Tacos", time: "12:00", assigneeIds: [sam.id] });
   });
 
   it("adds clean-up slots, or drops cooking ones, when the household says so", async () => {
@@ -97,7 +97,7 @@ describe("cooking as a chore", () => {
       .insert(mealPlanEntry)
       .values({ day: "2027-03-12", slot: "breakfast", title: "Porridge", servings: 4, ownerId: robin.id, householdId: home, visibility: "household" })
       .returning();
-    expect(await mealChores(old!.id)).toMatchObject([{ title: "Cook breakfast: Porridge", time: "07:30", assigneeId: robin.id }]);
+    expect(await mealChores(old!.id)).toMatchObject([{ title: "Cook breakfast: Porridge", time: "07:30", assigneeIds: [robin.id] }]);
     // Asking again doesn't make a second one.
     expect(await mealChores(old!.id)).toHaveLength(1);
     // Nor does it show among the household's own chores.

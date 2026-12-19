@@ -344,6 +344,20 @@
       "when": 1797638316615,
       "tag": "0048_analytics_follow_account",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797664883054,
+      "tag": "0049_chore_assignees",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797664887954,
+      "tag": "0050_chore_assignees_rls",
+      "breakpoints": true
     }
   ]
 }

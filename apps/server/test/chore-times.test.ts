@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { arrayContains, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "../src/db";
@@ -9,7 +9,7 @@ import { household, signUp, type TestUser } from "./helpers";
 type ChoreDay = {
   choreId: string;
   day: string;
-  assigneeId: string | null;
+  assigneeIds: string[];
   usualAssigneeId: string | null;
   reassigned: boolean;
   repeats: boolean;
@@ -32,7 +32,7 @@ beforeAll(async () => {
   const rows = await db
     .insert(chore)
     .values([
-      { householdId: home, title: "Bins out", startDay: "2026-12-14", repeat: { every: 1, unit: "week", weekDays: [2] }, assigneeId: sam.id },
+      { householdId: home, title: "Bins out", startDay: "2026-12-14", repeat: { every: 1, unit: "week", weekDays: [2] }, assigneeIds: [sam.id] },
       { householdId: home, title: "Dishes", startDay: "2026-12-14", repeat: { every: 1, unit: "day" } },
       { householdId: home, title: "Mow", startDay: "2026-12-14" },
     ])
@@ -41,7 +41,7 @@ beforeAll(async () => {
 });
 
 const assign = (who: TestUser, id: string, day: string, assigneeId: string | null) =>
-  who.request(`/api/chores/${id}/days/${day}/assignee`, { method: "PUT", body: { assigneeId } });
+  who.request(`/api/chores/${id}/days/${day}/assignee`, { method: "PUT", body: { assigneeIds: assigneeId ? [assigneeId] : [] } });
 const daysFor = async (who: TestUser, id: string, from: string, to: string) =>
   (await json<ChoreDay[]>(who.request(`/api/chores/days?from=${from}&to=${to}`))).filter((d) => d.choreId === id);
 
@@ -49,13 +49,13 @@ describe("who does each time a chore comes up", () => {
   it("lets an adult hand one time to someone else, leaving the rest with the usual person", async () => {
     const res = await assign(robin, bins, "2026-12-22", alex.id);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ day: "2026-12-22", assigneeId: alex.id, usualAssigneeId: sam.id, reassigned: true, repeats: true });
+    expect(await res.json()).toMatchObject({ day: "2026-12-22", assigneeIds: [alex.id], usualAssigneeIds: [sam.id], reassigned: true, repeats: true });
 
     const days = await daysFor(alex, bins, "2026-12-14", "2026-12-29");
-    expect(days.map((d) => [d.day, d.assigneeId, d.reassigned, d.canSetStatus])).toEqual([
-      ["2026-12-15", sam.id, false, false],
-      ["2026-12-22", alex.id, true, true],
-      ["2026-12-29", sam.id, false, false],
+    expect(days.map((d) => [d.day, d.assigneeIds, d.reassigned, d.canSetStatus])).toEqual([
+      ["2026-12-15", [sam.id], false, false],
+      ["2026-12-22", [alex.id], true, true],
+      ["2026-12-29", [sam.id], false, false],
     ]);
   });
 
@@ -66,9 +66,9 @@ describe("who does each time a chore comes up", () => {
 
   it("can leave one time with nobody, and put it back to the usual person", async () => {
     const nobody = await json<ChoreDay>(assign(sam, bins, "2026-12-29", null));
-    expect(nobody).toMatchObject({ assigneeId: null, usualAssigneeId: sam.id, reassigned: true });
+    expect(nobody).toMatchObject({ assigneeIds: [], usualAssigneeIds: [sam.id], reassigned: true });
     const back = await json<ChoreDay>(sam.request(`/api/chores/${bins}/days/2026-12-29/assignee`, { method: "DELETE" }));
-    expect(back).toMatchObject({ assigneeId: sam.id, reassigned: false });
+    expect(back).toMatchObject({ assigneeIds: [sam.id], reassigned: false });
     // Picking the usual person again needs no override either.
     await assign(robin, bins, "2026-12-22", sam.id);
     expect(await db.select().from(choreAssignment).where(eq(choreAssignment.choreId, bins))).toEqual([]);
@@ -87,12 +87,12 @@ describe("who does each time a chore comes up", () => {
     // Taking then letting go leaves it with nobody again.
     expect((await assign(alex, dishes, "2026-12-18", alex.id)).status).toBe(200);
     const gone = await json<ChoreDay>(assign(alex, dishes, "2026-12-18", null));
-    expect(gone).toMatchObject({ assigneeId: null, reassigned: false });
+    expect(gone).toMatchObject({ assigneeIds: [], reassigned: false });
   });
 
   it("lets the usual person let go of one time", async () => {
     const r = await json<ChoreDay>(assign(sam, bins, "2027-01-05", null));
-    expect(r).toMatchObject({ assigneeId: null, usualAssigneeId: sam.id, reassigned: true });
+    expect(r).toMatchObject({ assigneeIds: [], usualAssigneeIds: [sam.id], reassigned: true });
   });
 
   it("only works for repeating chores, on days they fall on, with people from the household", async () => {
@@ -107,7 +107,7 @@ describe("who does each time a chore comes up", () => {
     const h = await household([[robin, "owner"], [leaver, "adult"]]);
     const [c] = await db
       .insert(chore)
-      .values({ householdId: h, title: "Hoover", startDay: "2026-12-14", repeat: { every: 1, unit: "day" }, assigneeId: robin.id })
+      .values({ householdId: h, title: "Hoover", startDay: "2026-12-14", repeat: { every: 1, unit: "day" }, assigneeIds: [robin.id] })
       .returning();
     await assign(robin, c!.id, "2026-12-20", leaver.id);
     expect((await robin.request(`/api/household/${h}/members/${leaver.id}`, { method: "DELETE" })).status).toBe(204);
@@ -118,15 +118,15 @@ describe("who does each time a chore comes up", () => {
 describe("chore times row-level security", () => {
   it("keeps a child to taking empty times and letting go of their own", async () => {
     await expect(
-      asUser(alex.id, (tx) => tx.insert(choreAssignment).values({ choreId: bins, day: "2027-01-12", assigneeId: alex.id, assignedBy: alex.id })),
+      asUser(alex.id, (tx) => tx.insert(choreAssignment).values({ choreId: bins, day: "2027-01-12", assigneeIds: [alex.id], assignedBy: alex.id })),
     ).rejects.toThrow();
     await expect(
-      asUser(alex.id, (tx) => tx.insert(choreAssignment).values({ choreId: dishes, day: "2027-01-12", assigneeId: sam.id, assignedBy: alex.id })),
+      asUser(alex.id, (tx) => tx.insert(choreAssignment).values({ choreId: dishes, day: "2027-01-12", assigneeIds: [sam.id], assignedBy: alex.id })),
     ).rejects.toThrow();
-    await asUser(alex.id, (tx) => tx.insert(choreAssignment).values({ choreId: dishes, day: "2027-01-12", assigneeId: alex.id, assignedBy: alex.id }));
+    await asUser(alex.id, (tx) => tx.insert(choreAssignment).values({ choreId: dishes, day: "2027-01-12", assigneeIds: [alex.id], assignedBy: alex.id }));
     // Sam's time stays Sam's.
     const moved = await asUser(alex.id, (tx) =>
-      tx.update(choreAssignment).set({ assigneeId: alex.id }).where(eq(choreAssignment.assigneeId, sam.id)).returning(),
+      tx.update(choreAssignment).set({ assigneeIds: [alex.id] }).where(arrayContains(choreAssignment.assigneeIds, [sam.id])).returning(),
     );
     expect(moved).toEqual([]);
     expect(await asUser(eve.id, (tx) => tx.select().from(choreAssignment).where(eq(choreAssignment.choreId, dishes)))).toEqual([]);

@@ -279,13 +279,15 @@ async function main() {
   // Chores and maintenance, picked by hand.
   const id = (k: Key) => ids.get(k)!;
   const weekly = (...weekDays: number[]) => ({ every: 1, unit: "week", weekDays });
-  const bins = await call<{ id: string }>("robin", "POST", "/api/chores", { title: "Bins out", startDay: day(0), time: "19:00", repeat: weekly(2), assigneeId: id("alex") });
-  const walk = await call<{ id: string }>("robin", "POST", "/api/chores", { title: "Walk", startDay: day(0), time: "07:30", repeat: { every: 1, unit: "day" }, assigneeId: id("sam"), petId: biscuit.id });
-  await call("robin", "POST", "/api/chores", { title: "Clean the litter tray", startDay: day(0), repeat: { every: 2, unit: "day" }, assigneeId: id("robin"), petId: pepper.id });
-  const hoover = await call<{ id: string }>("robin", "POST", "/api/chores", { title: "Hoover downstairs", startDay: day(0), repeat: weekly(3, 6), assigneeId: id("robin") });
-  await call("sam", "POST", "/api/chores", { title: "Water the plants", startDay: day(0), repeat: weekly(1, 4), assigneeId: id("alex") });
+  const bins = await call<{ id: string }>("robin", "POST", "/api/chores", { title: "Bins out", startDay: day(0), time: "19:00", repeat: weekly(2), assigneeIds: [id("alex")] });
+  const walk = await call<{ id: string }>("robin", "POST", "/api/chores", { title: "Walk", startDay: day(0), time: "07:30", repeat: { every: 1, unit: "day" }, assigneeIds: [id("sam")], petId: biscuit.id });
+  await call("robin", "POST", "/api/chores", { title: "Clean the litter tray", startDay: day(0), repeat: { every: 2, unit: "day" }, assigneeIds: [id("robin")], petId: pepper.id });
+  const hoover = await call<{ id: string }>("robin", "POST", "/api/chores", { title: "Hoover downstairs", startDay: day(0), repeat: weekly(3, 6), assigneeIds: [id("robin")] });
+  await call("sam", "POST", "/api/chores", { title: "Water the plants", startDay: day(0), repeat: weekly(1, 4), assigneeIds: [id("alex")] });
   await call("robin", "POST", "/api/chores", { title: "Flea treatment", startDay: day(4), repeat: { every: 1, unit: "month" }, petId: biscuit.id, notes: "The tube is in the hall cupboard." });
-  await call("sam", "POST", "/api/chores", { title: "Clean the gutters", startDay: day(12), repeat: { every: 6, unit: "month" }, assigneeId: id("sam") });
+  // A shared one: either of them ticking it off counts for both.
+  await call("robin", "POST", "/api/chores", { title: "Tidy the playroom", startDay: day(0), repeat: weekly(7), assigneeIds: [id("sam"), id("alex")] });
+  await call("sam", "POST", "/api/chores", { title: "Clean the gutters", startDay: day(12), repeat: { every: 6, unit: "month" }, assigneeIds: [id("sam")] });
   await call("alex", "PUT", `/api/chores/${bins.id}/days/${day(1)}`, { status: "done" });
   await call("alex", "POST", `/api/chores/${bins.id}/days/${day(1)}/comments`, { body: "Recycling was full, put the boxes next to it." });
 
@@ -308,17 +310,17 @@ async function main() {
   // Who cooks: whoever planned a meal cooks it, so Robin has most of them; Robin hands tonight's lasagne to Sam.
   const planned = await call<{ id: string; day: string; slot: string; cook: { choreId: string } | null }[]>("robin", "GET", `/api/meal-plan?from=${day(0)}&to=${day(6)}`);
   const tonight = planned.find((m) => m.day === day(today) && m.slot === "dinner")?.cook?.choreId;
-  if (tonight) await call("robin", "PATCH", `/api/chores/${tonight}`, { assigneeId: id("sam") });
+  if (tonight) await call("robin", "PATCH", `/api/chores/${tonight}`, { assigneeIds: [id("sam")] });
 
   // Robin hands this week's Saturday hoover to Sam; the rest stay Robin's.
-  await call("robin", "PUT", `/api/chores/${hoover.id}/days/${day(5)}/assignee`, { assigneeId: id("sam") });
+  await call("robin", "PUT", `/api/chores/${hoover.id}/days/${day(5)}/assignee`, { assigneeIds: [id("sam")] });
 
   // Earlier this week mostly went well: everyone ticked off their chores, except Sam's walk yesterday.
   for (const p of people) {
     if (today === 0) break;
-    const days = await call<{ choreId: string; day: string; assigneeId: string | null; status: string }[]>(p.key, "GET", `/api/chores/days?from=${day(Math.max(0, today - 6))}&to=${day(today - 1)}`);
+    const days = await call<{ choreId: string; day: string; assigneeIds: string[]; status: string }[]>(p.key, "GET", `/api/chores/days?from=${day(Math.max(0, today - 6))}&to=${day(today - 1)}`);
     for (const d of days) {
-      if (d.assigneeId !== id(p.key) || d.status === "done") continue;
+      if (!d.assigneeIds.includes(id(p.key)) || d.status === "done") continue;
       if (d.choreId === walk.id && d.day === day(today - 1)) continue;
       await call(p.key, "PUT", `/api/chores/${d.choreId}/days/${d.day}`, { status: "done" });
     }

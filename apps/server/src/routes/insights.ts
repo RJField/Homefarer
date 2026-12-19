@@ -78,23 +78,23 @@ export const insights = new Hono<AppEnv>().get("/", async (c) => {
       .where(and(eq(chore.householdId, householdId), eq(choreDay.status, "done"), gte(choreDay.day, from), lte(choreDay.day, to))),
   ]);
 
-  // Who cooked each meal: its cook chore's person, else whoever planned it.
-  const cooks = new Map<string, string | null>();
+  // Who cooked each meal: its cook chore's people (each gets the credit), else whoever planned it.
+  const cooks = new Map<string, string[]>();
   if (meals.length > 0) {
     const mealIds = meals.map((m) => m.id);
     const cookChores = await db
-      .select({ id: chore.id, mealId: chore.mealId, day: chore.startDay, assigneeId: chore.assigneeId })
+      .select({ id: chore.id, mealId: chore.mealId, day: chore.startDay, assigneeIds: chore.assigneeIds })
       .from(chore)
       .where(and(eq(chore.householdId, householdId), inArray(chore.mealId, mealIds), eq(chore.mealRole, "cook")));
     const handedOn = cookChores.length
       ? await db
-          .select({ choreId: choreAssignment.choreId, day: choreAssignment.day, assigneeId: choreAssignment.assigneeId })
+          .select({ choreId: choreAssignment.choreId, day: choreAssignment.day, assigneeIds: choreAssignment.assigneeIds })
           .from(choreAssignment)
           .where(inArray(choreAssignment.choreId, cookChores.map((ch) => ch.id)))
       : [];
     for (const ch of cookChores) {
       const swap = handedOn.find((a) => a.choreId === ch.id && a.day === ch.day);
-      cooks.set(ch.mealId!, swap ? swap.assigneeId : ch.assigneeId);
+      cooks.set(ch.mealId!, swap ? swap.assigneeIds : ch.assigneeIds);
     }
   }
 
@@ -117,7 +117,7 @@ export const insights = new Hono<AppEnv>().get("/", async (c) => {
     slots[m.slot]++;
     const w = weekOf(m.day);
     if (w) w.meals++;
-    credit(cooks.has(m.id) ? cooks.get(m.id) : m.ownerId, "mealsCooked");
+    for (const cook of cooks.get(m.id) ?? [m.ownerId]) credit(cook, "mealsCooked");
     const key = m.recipeId ?? `title:${m.title.trim().toLowerCase()}`;
     const entry = recipeTimes.get(key) ?? { recipeId: m.recipeId, title: m.title, times: 0 };
     entry.times++;

@@ -10,10 +10,12 @@ import { daySchema, timeOfDaySchema } from "./schemas";
  * repeats on a schedule; each time it comes up (one day on the schedule) has
  * its own status and comments.
  *
- * Today someone picks who does a chore by hand. How chores are assigned is
- * meant to become a household choice later (taking turns, sharing them out
- * fairly), so each time a chore comes up carries its own assignee in the
- * app's answers, even though for now it's always the chore's.
+ * Today someone picks who does a chore by hand: one person, or several who
+ * share it ("Sam and Alex tidy the playroom"). A shared chore has one status
+ * for each time it comes up, so when any of them ticks it off it's done for
+ * all of them. How chores are assigned is meant to become a household choice
+ * later (taking turns, sharing them out fairly), so each time a chore comes
+ * up carries its own people in the app's answers.
  */
 
 export const CHORE_REPEAT_UNITS = ["day", "week", "month"] as const;
@@ -53,6 +55,12 @@ export const choreRepeatSchema = z
     return { every: r.every, unit: "week", ...(days.length ? { weekDays: days } : {}) };
   });
 
+/** People on a chore, each once, in the order picked. */
+export const assigneeIdsSchema = z
+  .array(z.string().min(1))
+  .max(50)
+  .transform((ids) => [...new Set(ids)]);
+
 const choreFields = {
   title: z.string().trim().min(1).max(200),
   notes: z.string().trim().max(2000).nullable(),
@@ -62,8 +70,8 @@ const choreFields = {
   time: timeOfDaySchema.nullable(),
   /** Null: it happens once. */
   repeat: choreRepeatSchema.nullable(),
-  /** Who does it, picked by hand. Null: nobody yet. */
-  assigneeId: z.string().min(1).nullable(),
+  /** Who does it, picked by hand: one person, several, or nobody yet (empty). */
+  assigneeIds: assigneeIdsSchema,
   /** A pet the chore is for, such as a walk or a vet visit. */
   petId: z.uuid().nullable(),
 };
@@ -73,7 +81,7 @@ export const createChoreSchema = z.object({
   notes: choreFields.notes.default(null),
   time: choreFields.time.default(null),
   repeat: choreFields.repeat.default(null),
-  assigneeId: choreFields.assigneeId.default(null),
+  assigneeIds: choreFields.assigneeIds.default([]),
   petId: choreFields.petId.default(null),
 });
 export type CreateChore = z.input<typeof createChoreSchema>;

@@ -400,9 +400,9 @@ export const api = {
   /** "I'll do it": take a chore nobody has yet. */
   takeChore: (id: string) => request<Chore>(`/api/chores/${id}/take`, { method: 'POST' }),
   letGoOfChore: (id: string) => request<Chore>(`/api/chores/${id}/let-go`, { method: 'POST' }),
-  /** Who does one time of a repeating chore; null leaves that time with nobody. */
-  setChoreDayAssignee: (id: string, day: string, assigneeId: string | null) =>
-    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/assignee`, { method: 'PUT', body: { assigneeId } }),
+  /** Who does one time of a repeating chore: one person, several, or nobody (empty). */
+  setChoreDayAssignees: (id: string, day: string, assigneeIds: string[]) =>
+    request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/assignee`, { method: 'PUT', body: { assigneeIds } }),
   setMealChores: (householdId: string, mealChores: MealChoreSettings) =>
     request<{ mealChores: MealChoreSettings }>(`/api/household/${householdId}/settings`, { method: 'PUT', body: { mealChores } }),
   removeChore: (id: string) => request<void>(`/api/chores/${id}`, { method: 'DELETE' }),

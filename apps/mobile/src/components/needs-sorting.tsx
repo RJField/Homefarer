@@ -9,6 +9,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChoreDay, type Household } from '@/lib/api';
 import { addDays, shortDay } from '@/lib/dates';
+import { whoLabel } from '@/lib/people';
 import { keys } from '@/lib/queries';
 
 /** Rows shown before the rest fold into "and N more". */
@@ -39,7 +40,7 @@ export function choreNeeds(days: ChoreDay[], now: string, manages: boolean): Nee
   const lateChores = new Set(late.map((n) => n.item.choreId));
   // Nobody yet: the next free time of each chore this week.
   const free = byChore(
-    days.filter((d) => d.day >= now && d.day <= addDays(now, 6) && d.assigneeId === null && open(d) && !lateChores.has(d.choreId)),
+    days.filter((d) => d.day >= now && d.day <= addDays(now, 6) && d.assigneeIds.length === 0 && open(d) && !lateChores.has(d.choreId)),
     'free',
     'first',
   );
@@ -80,7 +81,7 @@ function NeedRow({ need, household, myId }: { need: Need; household: Household; 
   const { item, kind, more } = need;
   const manages = household.role !== 'child';
   const [picking, setPicking] = useState(false);
-  const person = household.members.find((m) => m.userId === item.assigneeId);
+
   const pet = household.pets.find((p) => p.id === item.petId);
 
   const settle = () => Promise.all([qc.invalidateQueries({ queryKey: keys.chores }), qc.invalidateQueries({ queryKey: keys.plan })]);
@@ -88,10 +89,10 @@ function NeedRow({ need, household, myId }: { need: Need; household: Household; 
   const assign = useMutation({
     mutationFn: (userId: string): Promise<unknown> =>
       item.repeats
-        ? api.setChoreDayAssignee(item.choreId, item.day, userId)
+        ? api.setChoreDayAssignees(item.choreId, item.day, [userId])
         : userId === myId && !manages
           ? api.takeChore(item.choreId)
-          : api.updateChore(item.choreId, { assigneeId: userId }),
+          : api.updateChore(item.choreId, { assigneeIds: [userId] }),
     onSuccess: () => setPicking(false),
     onSettled: settle,
   });
@@ -99,7 +100,13 @@ function NeedRow({ need, household, myId }: { need: Need; household: Household; 
 
   const day = shortDay(item.day);
   const when = kind === 'late' ? `Missed ${day === 'Yesterday' ? 'yesterday' : day}` : day;
-  const who = kind === 'late' ? (person ? (person.userId === myId ? 'yours' : person.name) : 'nobody picked') : null;
+  const whose =
+    item.assigneeIds.length === 0
+      ? 'nobody picked'
+      : item.assigneeIds.length === 1 && item.assigneeIds[0] === myId
+        ? 'yours'
+        : whoLabel(household, item.assigneeIds, myId);
+  const who = kind === 'late' ? whose : null;
   const extra =
     more > 0 ? (kind === 'late' ? `missed ${more} more ${more === 1 ? 'time' : 'times'} before` : `${more} more ${more === 1 ? 'time' : 'times'} this week`) : null;
   const detail = [when, item.time, pet ? `for ${pet.name}` : null, who, extra].filter(Boolean).join(' · ');

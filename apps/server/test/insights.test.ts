@@ -51,7 +51,7 @@ beforeAll(async () => {
     startedAt: new Date("2026-12-15T17:00:00Z"), endedAt: new Date("2026-12-15T17:40:00Z"),
   });
 
-  const [bins] = await db.insert(chore).values({ householdId: home, title: "Bins", startDay: "2026-12-01", assigneeId: robin.id }).returning();
+  const [bins] = await db.insert(chore).values({ householdId: home, title: "Bins", startDay: "2026-12-01", assigneeIds: [robin.id] }).returning();
   await db.insert(choreDay).values([
     { choreId: bins!.id, day: "2026-12-08", status: "done", statusBy: robin.id, statusAt: new Date() },
     { choreId: bins!.id, day: "2026-12-15", status: "done", statusBy: robin.id, statusAt: new Date() },

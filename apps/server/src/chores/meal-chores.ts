@@ -81,12 +81,12 @@ async function syncMeals(db: Db, householdId: string, meals: Meal[], settings: M
         const cook = role === "cook" && (await inHousehold(db, householdId, meal.ownerId)) ? meal.ownerId : null;
         const [row] = await db
           .insert(chore)
-          .values({ householdId, ...fields, repeat: null, mealId: meal.id, mealRole: role, assigneeId: cook })
+          .values({ householdId, ...fields, repeat: null, mealId: meal.id, mealRole: role, assigneeIds: cook ? [cook] : [] })
           .onConflictDoNothing()
           .returning();
         if (row) {
           changed = true;
-          if (row.assigneeId) choreChanged(row);
+          if (row.assigneeIds.length) choreChanged(row);
         }
       } else if (wanted && had && (had.title !== fields.title || had.startDay !== fields.startDay || had.time !== fields.time)) {
         const [row] = await db.update(chore).set(fields).where(eq(chore.id, had.id)).returning();

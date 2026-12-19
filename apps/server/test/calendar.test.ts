@@ -286,11 +286,11 @@ describe("Google Calendar", () => {
     const bins = await json<{ id: string }>(
       bob.request("/api/chores", {
         method: "POST",
-        body: { title: "Bins out", startDay: "2027-04-07", time: "19:00", repeat: { every: 1, unit: "week", weekDays: [2, 5] }, assigneeId: alice.id },
+        body: { title: "Bins out", startDay: "2027-04-07", time: "19:00", repeat: { every: 1, unit: "week", weekDays: [2, 5] }, assigneeIds: [alice.id] },
       }),
     );
     const gutters = await json<{ id: string }>(
-      bob.request("/api/chores", { method: "POST", body: { title: "Gutters", startDay: "2027-04-30", repeat: { every: 6, unit: "month" }, assigneeId: bob.id } }),
+      bob.request("/api/chores", { method: "POST", body: { title: "Gutters", startDay: "2027-04-30", repeat: { every: 6, unit: "month" }, assigneeIds: [bob.id] } }),
     );
     await calendarIdle();
     expect(aliceCal.get(choreEventId(bins.id))).toMatchObject({
@@ -305,8 +305,8 @@ describe("Google Calendar", () => {
     expect(gone(aliceCal, choreEventId(gutters.id))).toBe(true);
 
     // Handed to Bob, it leaves Alice's calendar; Bob's comes to her.
-    await bob.request(`/api/chores/${bins.id}`, { method: "PATCH", body: { assigneeId: bob.id } });
-    await bob.request(`/api/chores/${gutters.id}`, { method: "PATCH", body: { assigneeId: alice.id } });
+    await bob.request(`/api/chores/${bins.id}`, { method: "PATCH", body: { assigneeIds: [bob.id] } });
+    await bob.request(`/api/chores/${gutters.id}`, { method: "PATCH", body: { assigneeIds: [alice.id] } });
     await calendarIdle();
     expect(gone(aliceCal, choreEventId(bins.id))).toBe(true);
     expect(aliceCal.get(choreEventId(gutters.id))).toMatchObject({
@@ -331,10 +331,10 @@ describe("Google Calendar", () => {
     const plants = await json<{ id: string }>(
       bob.request("/api/chores", {
         method: "POST",
-        body: { title: "Water plants", startDay: "2027-04-05", time: "08:00", repeat: { every: 1, unit: "week", weekDays: [1] }, assigneeId: alice.id },
+        body: { title: "Water plants", startDay: "2027-04-05", time: "08:00", repeat: { every: 1, unit: "week", weekDays: [1] }, assigneeIds: [alice.id] },
       }),
     );
-    await bob.request(`/api/chores/${plants.id}/days/2027-04-12/assignee`, { method: "PUT", body: { assigneeId: bob.id } });
+    await bob.request(`/api/chores/${plants.id}/days/2027-04-12/assignee`, { method: "PUT", body: { assigneeIds: [bob.id] } });
     await calendarIdle();
     expect(aliceCal.get(choreEventId(plants.id))!.recurrence).toEqual([
       "RRULE:FREQ=WEEKLY;BYDAY=MO;WKST=MO",
@@ -345,10 +345,10 @@ describe("Google Calendar", () => {
     const bikes = await json<{ id: string }>(
       bob.request("/api/chores", {
         method: "POST",
-        body: { title: "Oil the bikes", startDay: "2027-04-05", repeat: { every: 1, unit: "week", weekDays: [1] }, assigneeId: bob.id },
+        body: { title: "Oil the bikes", startDay: "2027-04-05", repeat: { every: 1, unit: "week", weekDays: [1] }, assigneeIds: [bob.id] },
       }),
     );
-    await bob.request(`/api/chores/${bikes.id}/days/2027-04-19/assignee`, { method: "PUT", body: { assigneeId: alice.id } });
+    await bob.request(`/api/chores/${bikes.id}/days/2027-04-19/assignee`, { method: "PUT", body: { assigneeIds: [alice.id] } });
     await calendarIdle();
     expect(gone(aliceCal, choreEventId(bikes.id))).toBe(true);
     expect(aliceCal.get(choreTimeEventId(bikes.id, "2027-04-19"))).toMatchObject({ summary: "Oil the bikes", start: { date: "2027-04-19" } });
@@ -362,11 +362,33 @@ describe("Google Calendar", () => {
     expect(aliceCal.get(choreEventId(plants.id))!.recurrence).toEqual(["RRULE:FREQ=WEEKLY;BYDAY=MO;WKST=MO"]);
   });
 
+  it("puts a shared chore in each person's calendar, and takes it out when they come off it", async () => {
+    // Every Monday, Alice and Bob together; 2027-04-12 is a Monday.
+    const tidy = await json<{ id: string }>(
+      bob.request("/api/chores", {
+        method: "POST",
+        body: { title: "Tidy the shed", startDay: "2027-04-05", repeat: { every: 1, unit: "week", weekDays: [1] }, assigneeIds: [bob.id, alice.id] },
+      }),
+    );
+    await calendarIdle();
+    expect(aliceCal.get(choreEventId(tidy.id))).toMatchObject({ summary: "Tidy the shed", recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO;WKST=MO"] });
+
+    // One Monday is Bob's alone: it's left out of Alice's event.
+    await bob.request(`/api/chores/${tidy.id}/days/2027-04-12/assignee`, { method: "PUT", body: { assigneeIds: [bob.id] } });
+    await calendarIdle();
+    expect((aliceCal.get(choreEventId(tidy.id))!.recurrence as string[]).some((r) => r.startsWith("EXDATE") && r.includes("20270412"))).toBe(true);
+
+    // Off the chore altogether, it leaves her calendar.
+    await bob.request(`/api/chores/${tidy.id}`, { method: "PATCH", body: { assigneeIds: [bob.id] } });
+    await calendarIdle();
+    expect(gone(aliceCal, choreEventId(tidy.id))).toBe(true);
+  });
+
   it("adds the chores someone already does when they connect", async () => {
     const carol = await signUp("carol");
     const home = await household([[carol, "owner"]]);
     const walk = await json<{ id: string }>(
-      carol.request("/api/chores", { method: "POST", body: { title: "Walk the dog", startDay: "2027-04-05", repeat: { every: 1, unit: "day" }, assigneeId: carol.id } }),
+      carol.request("/api/chores", { method: "POST", body: { title: "Walk the dog", startDay: "2027-04-05", repeat: { every: 1, unit: "day" }, assigneeIds: [carol.id] } }),
     );
     expect(home).toBeTruthy();
     await grantGoogle(carol);

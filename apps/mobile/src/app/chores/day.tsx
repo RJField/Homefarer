@@ -4,12 +4,13 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AvatarView, personKind } from '@/components/avatar';
+import { AvatarStack } from '@/components/avatar-stack';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api, type ChoreDayDetail } from '@/lib/api';
 import { dayOf, longDay } from '@/lib/dates';
+import { peopleOn, togglePerson, whoLabel } from '@/lib/people';
 import { keys, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -41,7 +42,8 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
   const me = useMe();
   const household = me.data?.households[0];
   const name = (userId: string | null) => household?.members.find((m) => m.userId === userId)?.name ?? 'Someone';
-  const person = household?.members.find((m) => m.userId === item.assigneeId);
+  const people = peopleOn(household, item.assigneeIds);
+  const nobody = item.assigneeIds.length === 0;
   const pet = household?.pets.find((p) => p.id === item.petId);
   const canManage = household?.role !== 'child';
   const [comment, setComment] = useState('');
@@ -59,11 +61,12 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
     },
   });
   const myId = me.data?.user.id;
+  const mine = myId !== undefined && item.assigneeIds.includes(myId);
   const take = useMutation({
     mutationFn: async (): Promise<unknown> => {
-      // A repeating chore: only this time. Otherwise the chore itself.
-      if (item.repeats) return api.setChoreDayAssignee(item.choreId, item.day, item.assigneeId === myId ? null : myId!);
-      return item.assigneeId === myId ? api.letGoOfChore(item.choreId) : api.takeChore(item.choreId);
+      // A repeating chore: only this time. Otherwise the chore itself. Letting go leaves anyone sharing it on it.
+      if (item.repeats) return api.setChoreDayAssignees(item.choreId, item.day, mine ? item.assigneeIds.filter((id) => id !== myId) : [myId!]);
+      return mine ? api.letGoOfChore(item.choreId) : api.takeChore(item.choreId);
     },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: keys.choreDay(item.choreId, item.day) });
@@ -71,13 +74,15 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
     },
   });
   const pick = useMutation({
-    mutationFn: (userId: string | null) => api.setChoreDayAssignee(item.choreId, item.day, userId),
+    mutationFn: (userIds: string[]) => api.setChoreDayAssignees(item.choreId, item.day, userIds),
     onSuccess: (next) => {
       refresh(next);
       qc.invalidateQueries({ queryKey: keys.plan });
     },
   });
-  const usual = household?.members.find((m) => m.userId === item.usualAssigneeId);
+  const usual = whoLabel(household, item.usualAssigneeIds, myId);
+  const picked = pick.isPending ? pick.variables : item.assigneeIds;
+  const shared = item.assigneeIds.length > 1;
   const remove = useMutation({ mutationFn: (commentId: string) => api.removeChoreComment(item.choreId, item.day, commentId), onSuccess: () => refresh() });
 
   return (
@@ -93,24 +98,30 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
               {item.mealId ? ' · goes with the meal plan' : ` · ${choreRepeatLabel(item)}`}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {person ? `${person.userId === myId ? 'You do' : `${person.name} does`} this one` : 'Nobody picked yet: anyone can do it'}
-              {item.reassigned ? ` (usually ${usual ? (usual.userId === myId ? 'you' : usual.name) : 'nobody'})` : ''}
+              {nobody
+                ? 'Nobody picked yet: anyone can do it'
+                : shared
+                  ? `${whoLabel(household, item.assigneeIds, myId)} share this one: one tick and it’s done for everyone`
+                  : `${mine ? 'You do' : `${people[0]?.name ?? 'Someone'} does`} this one`}
+              {item.reassigned ? ` (usually ${usual ? usual.replace(/^You\b/, 'you') : 'nobody'})` : ''}
             </ThemedText>
           </View>
-          {person ? <AvatarView avatar={person.avatar} fallbackKind={personKind(person.role)} seed={person.userId} size={48} /> : null}
+          <AvatarStack people={people} size={shared ? 40 : 48} />
         </View>
         {item.notes ? <ThemedText type="small">{item.notes}</ThemedText> : null}
-        {(item.assigneeId === null || item.assigneeId === myId) && !(item.repeats && canManage) ? (
+        {(nobody || mine) && !(item.repeats && canManage) ? (
           <Button
-            kind={item.assigneeId === null ? 'primary' : 'secondary'}
+            kind={nobody ? 'primary' : 'secondary'}
             title={
               item.repeats
-                ? item.assigneeId === null
+                ? nobody
                   ? "I'll do it this time"
                   : 'Let go of this time'
-                : item.assigneeId === null
+                : nobody
                   ? "I'll do it"
-                  : 'Let go, someone else can take it'
+                  : shared
+                    ? 'Let go, the others keep it'
+                    : 'Let go, someone else can take it'
             }
             onPress={() => take.mutate()}
             busy={take.isPending}
@@ -129,19 +140,20 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
             {household?.members.map((m) => (
               <Chip
                 key={m.userId}
-                label={m.userId === item.usualAssigneeId ? `${m.name} (usual)` : m.name}
-                selected={(pick.isPending ? pick.variables : item.assigneeId) === m.userId}
-                onPress={() => pick.mutate(m.userId)}
+                role="checkbox"
+                label={item.usualAssigneeIds.includes(m.userId) ? `${m.name} (usual)` : m.name}
+                selected={picked.includes(m.userId)}
+                onPress={() => pick.mutate(togglePerson(picked, m.userId))}
               />
             ))}
             <Chip
-              label={item.usualAssigneeId === null ? 'Nobody (usual)' : 'Nobody'}
-              selected={(pick.isPending ? pick.variables : item.assigneeId) === null}
-              onPress={() => pick.mutate(null)}
+              label={item.usualAssigneeIds.length === 0 ? 'Nobody (usual)' : 'Nobody'}
+              selected={picked.length === 0}
+              onPress={() => pick.mutate([])}
             />
           </View>
           <ThemedText type="small" themeColor="textSecondary">
-            Only changes {longDay(item.day)}. Change who usually does it on the chore.
+            Only changes {longDay(item.day)}. Pick more than one to share it. Change who usually does it on the chore.
           </ThemedText>
           <ErrorText error={pick.error} />
         </Card>
@@ -166,7 +178,7 @@ function ChoreDayView({ item }: { item: ChoreDayDetail }) {
         ) : null}
         {!item.canSetStatus ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Only {person?.name ?? 'the person doing it'} or an adult can change this. You can still leave a comment.
+            Only {nobody ? 'the person doing it' : whoLabel(household, item.assigneeIds, myId)} or an adult can change this. You can still leave a comment.
           </ThemedText>
         ) : null}
         <ErrorText error={status.error} />
