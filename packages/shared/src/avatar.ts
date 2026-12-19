@@ -81,6 +81,13 @@ export type AvatarMood = (typeof AVATAR_MOODS)[number];
 export const AVATAR_POSES = ["down", "wave", "up", "hold", "push", "point", "hips", "think", "shrug", "clap", "cross"] as const;
 export type AvatarPose = (typeof AVATAR_POSES)[number];
 
+/**
+ * Something a person carries, drawn at their hands so a pose reads as doing something: a mug, a book, a laundry
+ * basket. Two-handed things sit between the hands (best with "hold"); one-handed things go in the right hand.
+ */
+export const AVATAR_HELD = ["mug", "book", "spoon", "bowl", "plate", "basket", "towels", "jar", "list", "remote", "tote", "cushion", "duster"] as const;
+export type AvatarHeld = (typeof AVATAR_HELD)[number];
+
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a color like #4F7CF0");
 
 export const avatarSchema = z.object({
@@ -207,6 +214,8 @@ export type AvatarNode =
 export interface AvatarPoseOptions {
   mood?: AvatarMood;
   pose?: AvatarPose;
+  /** Something in their hands. People only. */
+  held?: AvatarHeld;
   /** Face left instead of right (pets) or mirror a person. */
   flip?: boolean;
 }
@@ -568,7 +577,41 @@ function topStyle(style: TopStyle, top: string, bottom: string, skin: string): A
   }
 }
 
-function person(a: Avatar, mood: AvatarMood, pose: AvatarPose): AvatarNode[] {
+// Held things. Each is drawn around its grip point, (0, 0), in the avatar's own units.
+const TWO_HANDED: ReadonlySet<AvatarHeld> = new Set<AvatarHeld>(["book", "bowl", "plate", "basket", "towels", "cushion"]);
+
+function heldShapes(held: AvatarHeld, accent: string): AvatarNode[] {
+  switch (held) {
+    case "mug":
+      return [P("M3 -3.4Q8.4 -3.4 8.4 0.6Q8.4 4.4 3 4.2", "none", "#E9E1D4", 1.8), R(-5, -5.6, 9, 11, 2, "#FFFDF8"), R(-5, -2.4, 9, 2.4, 0, accent), P("M-2 -8Q-3.6 -10.6 -2 -13M1.4 -8.4Q-0.2 -11 1.4 -13.4", "none", "#FFFFFF", 0.9)];
+    case "spoon":
+      return [P("M0 0L9 22", "none", "#9C6B43", 2.6), E(10.4, 25.4, 3, 4.4, "#9C6B43")];
+    case "list":
+      return [G("rotate(-12)", [R(-5, -15, 11, 14, 1, "#FFFDF8"), P("M-3 -11.4h7M-3 -8h5.4M-3 -4.6h6.4", "none", "#B9B1A3", 0.9), P("M-3.6 -11.8l0.8 0.9l1.4 -1.8", "none", accent, 0.8)])];
+    case "remote":
+      return [G("rotate(-18)", [R(-2.6, -12, 5.2, 14, 1.8, "#2F333B"), C(0, -9, 1.1, "#E2524A"), C(0, -5.6, 0.8, "#8C93A0"), C(0, -3.2, 0.8, "#8C93A0")])];
+    case "jar":
+      return [R(-4.6, -15, 9.2, 13, 2.4, "#E9EEF0"), R(-3.4, -11, 6.8, 8.4, 1.4, accent), R(-5.2, -17.6, 10.4, 3.6, 1.4, "#9C6B43"), R(-3.4, -9, 6.8, 3, 0, "#FFFDF8")];
+    case "tote":
+      return [P("M-4 0Q-6 6 -6 9M4 0Q6 6 6 9", "none", shadeOf(accent), 1.4), P("M-9 9H9L8 24H-8Z", accent), P("M3 9H9L8 24H4Z", shadeOf(accent)), P("M-5 9Q-6 3 -2 2Q-1 6 -3 9Z", "#5E9A47"), P("M1 9Q2 2 5 3Q5 7 3 9Z", "#7FB561"), C(-1, 7.4, 2.6, "#E8865A")];
+    case "duster":
+      return [P("M0 0L3 -18", "none", "#9C6B43", 2), E(4, -24, 5, 7.4, "#F4A9C0"), E(2.6, -27, 3, 4.4, "#FFD3E0")];
+    case "book":
+      return [P("M-15 2L0 5L15 2V-11L0 -8L-15 -11Z", "#9A4513"), P("M-13 1L0 3.4V-9.4L-13 -12Z", "#FFFDF8"), P("M13 1L0 3.4V-9.4L13 -12Z", "#F4ECDD"), P("M-10 -7.6l7 1.4M-10 -4.4l7 1.4M3 -6.2l7 -1.4M3 -3l7 -1.4", "none", "#CDBFA8", 0.8)];
+    case "bowl":
+      return [P("M-10 -6Q0 -12 10 -6Z", "#F2C94C"), C(-3, -8, 1.6, "#5E9A47"), C(3, -8.4, 1.6, "#D9523A"), P("M-12 -6H12Q11 5 0 5Q-11 5 -12 -6Z", "#FFFFFF"), P("M4 -6H12Q11 5 0 5Q8 1 4 -6Z", "#E4DCD0")];
+    case "plate":
+      return [E(0, -2, 15, 3.8, "#FFFFFF"), E(0, -1.4, 10, 2.2, "#ECE5DA"), P("M-8 -3Q0 -12 8 -3Z", "#E7B34A"), P("M-5 -5Q0 -9 5 -5", "none", "#D9523A", 2.4), C(2, -8, 1.6, "#5E9A47")];
+    case "basket":
+      return [P("M-6 -9Q-4 -16 2 -13Q6 -16 9 -9Z", "#9EC5F0"), P("M-12 -8Q-8 -14 -3 -10L-4 -8Z", "#F4A9C0"), R(-17, -9, 34, 18, 4, "#C99A62"), R(5, -9, 12, 18, 4, "#A87A45"), P("M-15 -3H15M-15 3H15", "none", "#A87A45", 1), R(-18, -11, 36, 4, 2, "#B5854F")];
+    case "towels":
+      return [R(-13, -14, 26, 6, 2.6, "#9EC5F0"), R(-13, -8.4, 26, 6, 2.6, "#FFFDF8"), R(-13, -2.8, 26, 6, 2.6, accent), P("M-13 -11h26M-13 0.2h26", "none", "#FFFFFF", 0.6)];
+    case "cushion":
+      return [R(-14, -14, 28, 22, 7, accent), R(-14, -14, 10, 22, 7, lightOf(accent)), C(0, -3, 1.6, shadeOf(accent)), P("M-10 -10l-4 -4M10 -10l4 -4M-10 4l-4 4M10 4l4 4", "none", accent, 2)];
+  }
+}
+
+function person(a: Avatar, mood: AvatarMood, pose: AvatarPose, held?: AvatarHeld): AvatarNode[] {
   const style = a.top ?? "tee";
   const { base: skin, top, bottom } = a.colors;
   const kid = a.kind === "kid";
@@ -599,6 +642,14 @@ function person(a: Avatar, mood: AvatarMood, pose: AvatarPose): AvatarNode[] {
     P(`M78 52L${re[0]} ${re[1]}L${rh[0]} ${rh[1]}`, "none", shadeOf(top), 7.6),
     C(rh[0], rh[1], 3.3, shadeOf(skin)),
   ];
+  if (held) {
+    // Two-handed things sit between the hands; anything else goes in the right hand. The hands go back on top to hold it.
+    const two = TWO_HANDED.has(held);
+    const at: Pt = two ? [r1((lh[0] + rh[0]) / 2), r1((lh[1] + rh[1]) / 2 + 2)] : rh;
+    body.push(G(`translate(${at[0]} ${at[1]})`, heldShapes(held, accent)));
+    if (two) body.push(C(lh[0], lh[1], 3.3, skin));
+    body.push(C(rh[0], rh[1], 3.3, shadeOf(skin)));
+  }
   const tilt = TILT[mood];
   // The head sits low on the shoulders (a short neck) and tilts with the mood, turning about the base of the neck at (60, 47).
   // A child: a smaller body and a slightly bigger head for it, so they read as a child without looking like a baby.
@@ -630,7 +681,7 @@ function person(a: Avatar, mood: AvatarMood, pose: AvatarPose): AvatarNode[] {
 export function avatarShapes(a: Avatar, options: AvatarPoseOptions = {}): AvatarNode[] {
   const mood = options.mood ?? "happy";
   const pose = options.pose ?? "down";
-  const nodes = a.kind === "adult" || a.kind === "kid" ? person(a, mood, pose) : petShapes(a, mood);
+  const nodes = a.kind === "adult" || a.kind === "kid" ? person(a, mood, pose, options.held) : petShapes(a, mood);
   return [{ tag: "g", transform: options.flip ? "translate(120 0) scale(-1 1)" : "translate(0 0)", children: nodes }];
 }
 

@@ -1,4 +1,4 @@
-import { avatarShapes, defaultAvatar, type Avatar, type AvatarMood, type AvatarNode, type AvatarPose } from "./avatar";
+import { avatarShapes, defaultAvatar, type Avatar, type AvatarHeld, type AvatarMood, type AvatarNode, type AvatarPose } from "./avatar";
 import { mix, type ScenePlace } from "./scene-styles";
 import { matchMotif, STENCIL_LIBRARY, type MotifRole, type MotifShape, type StencilMotif } from "./stencil-motifs";
 
@@ -172,6 +172,7 @@ interface Actor {
   mood: AvatarMood;
   pose: AvatarPose;
   flip: boolean;
+  held?: AvatarHeld;
 }
 
 type Slot = { kind: "actor"; actor: Actor; width: number } | { kind: "prop"; prop: Prop; width: number };
@@ -193,8 +194,6 @@ const POSES = {
   help: ["hold", "clap", "hips", "think", "shrug", "cross"],
   /** The one nearest the thing everyone's looking at. */
   show: ["point", "point", "wave", "clap", "hips"],
-  /** The one nearest the washer or the fridge, getting on with it. */
-  chore: ["hold", "push", "point", "shrug"],
   kid: ["up", "clap", "up", "wave", "shrug"],
 } as const satisfies Record<string, readonly AvatarPose[]>;
 const MOODS = {
@@ -204,6 +203,90 @@ const MOODS = {
   /** In the bedroom, someone is always a bit sleepy. */
   sleepy: ["sleepy", "happy", "sleepy", "wink"],
 } as const satisfies Record<string, readonly AvatarMood[]>;
+
+/** Something a person is doing: a pose, and maybe something in their hands. */
+export interface Activity {
+  pose: AvatarPose;
+  held?: AvatarHeld;
+}
+const act = (pose: AvatarPose, held?: AvatarHeld): Activity => (held ? { pose, held } : { pose });
+
+/**
+ * What people get up to in each room, so a room's scene shows the room being lived in: stirring the pot in the
+ * kitchen, a list and a jar in the pantry, the laundry basket in the utility room, a book and a mug on the sofa.
+ * `cook` is the one at the stove. Who does what is picked by the scene's seed (the household, the room and the day),
+ * so it changes from day to day but holds still all day, and nobody in a room does the same thing as someone else.
+ */
+export interface RoomActivities {
+  grown: readonly Activity[];
+  kid: readonly Activity[];
+  cook?: readonly Activity[];
+}
+export const ROOM_ACTIVITIES: Record<RoomSceneRoom | ScenePlace, RoomActivities> = {
+  kitchen: {
+    cook: [act("push", "spoon"), act("push", "spoon"), act("point", "spoon"), act("hold", "bowl")],
+    grown: [act("hold", "plate"), act("hold", "bowl"), act("think", "mug"), act("wave"), act("clap"), act("point"), act("hips"), act("cross")],
+    kid: [act("up"), act("clap"), act("hold", "bowl"), act("wave"), act("hold", "plate")],
+  },
+  pantry: {
+    grown: [act("point", "list"), act("up", "jar"), act("wave", "jar"), act("down", "tote"), act("think", "list"), act("hips"), act("cross")],
+    kid: [act("up", "jar"), act("down", "tote"), act("point"), act("clap"), act("wave")],
+  },
+  utility: {
+    grown: [act("hold", "basket"), act("hold", "towels"), act("push"), act("up", "duster"), act("hips"), act("shrug")],
+    kid: [act("hold", "towels"), act("hold", "basket"), act("up", "duster"), act("clap"), act("wave")],
+  },
+  living: {
+    grown: [act("hold", "book"), act("think", "mug"), act("point", "remote"), act("hold", "cushion"), act("wave"), act("cross"), act("clap")],
+    kid: [act("up"), act("hold", "book"), act("hold", "cushion"), act("point", "remote"), act("clap")],
+  },
+  hallway: {
+    grown: [act("wave"), act("down", "tote"), act("hold", "basket"), act("hips"), act("point")],
+    kid: [act("wave"), act("up"), act("down", "tote"), act("clap")],
+  },
+  dining: {
+    grown: [act("hold", "plate"), act("hold", "bowl"), act("think", "mug"), act("clap"), act("wave")],
+    kid: [act("up"), act("clap"), act("hold", "plate"), act("wave")],
+  },
+  garden: {
+    grown: [act("hold", "basket"), act("hips"), act("point"), act("think", "mug"), act("wave")],
+    kid: [act("up"), act("point"), act("hold", "basket"), act("clap")],
+  },
+  market: {
+    grown: [act("down", "tote"), act("point", "list"), act("wave", "jar"), act("think", "list"), act("hips")],
+    kid: [act("down", "tote"), act("up", "jar"), act("point"), act("clap")],
+  },
+  study: {
+    grown: [act("hold", "book"), act("think", "mug"), act("think"), act("point", "list"), act("cross")],
+    kid: [act("hold", "book"), act("up"), act("think"), act("clap")],
+  },
+  bedroom: {
+    grown: [act("hold", "book"), act("think", "mug"), act("up"), act("hold", "cushion"), act("cross")],
+    kid: [act("up"), act("hold", "cushion"), act("hold", "book"), act("clap")],
+  },
+};
+
+/**
+ * Hands out activities from `activities` for one scene: each call picks for the next person, by the seed, and skips
+ * anything someone in the scene is already doing.
+ */
+function activityPicker(activities: RoomActivities, seed: number | string) {
+  const used = new Set<string>();
+  let n = 0;
+  return (role: "cook" | "grown" | "kid"): Activity => {
+    const pool = role === "cook" ? (activities.cook ?? [act("hold")]) : activities[role];
+    const start = mix(hash(`${role}:${n++}:${seed}`)) % pool.length;
+    for (let i = 0; i < pool.length; i++) {
+      const a = pool[(start + i) % pool.length]!;
+      const key = `${a.pose}:${a.held ?? ""}`;
+      if (!used.has(key)) {
+        used.add(key);
+        return a;
+      }
+    }
+    return pool[start]!;
+  };
+}
 
 /** One of `from`, picked by the seed and the part's own `salt`. */
 function choose<T>(from: readonly T[], seed: number | string, salt: string): T {
@@ -279,16 +362,21 @@ export const SCENE_LIMITS: Record<SceneKind, { people: number; pets: number }> =
  * cast; when there are more people or pets than fit, the seed picks who else
  * gets a spot.
  */
-function arrange(cast: CastMember[], scene: SceneKind, cookId: string | null, seed: number): Slot[] {
+function arrange(cast: CastMember[], scene: SceneKind, cookId: string | null, seed: number, activities?: RoomActivities): Slot[] {
   const limits = SCENE_LIMITS[scene];
   const people = cast.filter((m) => !isPet(m));
   const pets = pickCast(cast.filter(isPet), limits.pets, hash(`pets:${seed}`));
   const width = (m: CastMember) => (isPet(m) ? WIDTH.pet : m.avatar.kind === "kid" ? WIDTH.kid : WIDTH.adult);
-  const actor = (member: CastMember, mood: AvatarMood, pose: AvatarPose, flip = false): Slot => ({
-    kind: "actor",
-    actor: { member, mood, pose, flip },
-    width: width(member),
-  });
+  // In a room, what people are doing comes from the room; elsewhere, the scene's own poses.
+  const pickActivity = activities ? activityPicker(activities, seed) : null;
+  const actor = (member: CastMember, mood: AvatarMood, pose: AvatarPose, flip = false, role?: "cook" | "grown" | "kid"): Slot => {
+    const doing = pickActivity && !isPet(member) ? pickActivity(role ?? (member.avatar.kind === "kid" ? "kid" : "grown")) : null;
+    return {
+      kind: "actor",
+      actor: { member, mood, pose: doing?.pose ?? pose, flip, ...(doing?.held ? { held: doing.held } : {}) },
+      width: width(member),
+    };
+  };
   const slots: Slot[] = [];
 
   if (scene === "hangout") return hangout(pickCast(people, limits.people, hash(`people:${seed}`)), pets, actor, seed);
@@ -306,7 +394,7 @@ function arrange(cast: CastMember[], scene: SceneKind, cookId: string | null, se
       const kid = m.avatar.kind === "kid";
       slots.push(actor(m, choose(kid ? MOODS.kid : MOODS.grown, seed, `stove-mood${i}`), choose(kid ? POSES.kid : i % 2 ? POSES.show : POSES.greet, seed, `stove${i}`)));
     });
-    if (cook) slots.push(actor(cook, choose(MOODS.grown, seed, "cook-mood"), "hold"));
+    if (cook) slots.push(actor(cook, choose(MOODS.grown, seed, "cook-mood"), "hold", false, "cook"));
     slots.push({ kind: "prop", prop: "stove", width: WIDTH.stove });
     pets.forEach((m, i) => slots.push(actor(m, choose(MOODS.pet, seed, `stove-pet${i}`), "down", true)));
   } else {
@@ -397,11 +485,11 @@ export function sceneShapes(
   cast: CastMember[],
   box: SceneBox,
   tint: RecipeTint,
-  options: { scene?: SceneKind; cookId?: string | null; seed?: string; align?: "right" | "center" } = {},
+  options: { scene?: SceneKind; cookId?: string | null; seed?: string; align?: "right" | "center"; activities?: RoomActivities } = {},
 ): { nodes: AvatarNode[]; names: string[] } {
   const seed = hash(options.seed ?? "");
   const scene = options.scene ?? RECIPE_SCENES[seed % RECIPE_SCENES.length]!;
-  const slots = arrange(cast, scene, options.cookId ?? null, seed);
+  const slots = arrange(cast, scene, options.cookId ?? null, seed, options.activities);
   if (slots.length === 0) return { nodes: [], names: [] };
 
   const total = slots.reduce((sum, s) => sum + s.width, 0);
@@ -428,12 +516,12 @@ export function sceneShapes(
         children: withOutline(propShapes(slot.prop, tint), tint),
       });
     } else {
-      const { member, mood, pose, flip } = slot.actor;
+      const { member, mood, pose, flip, held } = slot.actor;
       const k = (size / 120) * (isPet(member) ? PET_SCALE : 1);
       nodes.push({
         tag: "g",
         transform: `translate(${round(centre - 60 * k)} ${round(ground - 116 * k)}) scale(${round(k, 4)})`,
-        children: withOutline(avatarShapes(member.avatar, { mood, pose, flip }), tint),
+        children: withOutline(avatarShapes(member.avatar, { mood, pose, flip, held }), tint),
       });
       names.push(member.name);
     }
@@ -600,6 +688,7 @@ export function roomSceneArt(input: {
       scene: "hangout",
       seed,
       align: "center",
+      activities: ROOM_ACTIVITIES.living,
     });
   }
   if (room === "kitchen") {
@@ -610,23 +699,33 @@ export function roomSceneArt(input: {
       cookId: cook?.id ?? null,
       seed,
       align: "center",
+      activities: ROOM_ACTIVITIES.kitchen,
     });
   }
 
   // The pantry, the utility room and the extra places: the furniture stands right of centre, and the household in a row on the left,
   // the child between the grown-ups and the pet at the end, nearest the fridge or the washer.
   const [first, second] = adults;
-  const row: { member: CastMember; mood: AvatarMood; pose: AvatarPose; flip: boolean }[] = [];
+  const row: { member: CastMember; mood: AvatarMood; pose: AvatarPose; flip: boolean; held?: AvatarHeld }[] = [];
   const sleepy = room === "bedroom";
-  if (first) row.push({ member: first, mood: choose(sleepy ? MOODS.sleepy : MOODS.grown, seed, "first-mood"), pose: choose(POSES.greet, seed, "first"), flip: false });
-  if (kid) row.push({ member: kid, mood: choose(sleepy ? MOODS.sleepy : MOODS.kid, seed, "kid-mood"), pose: choose(POSES.kid, seed, "kid"), flip: false });
-  if (second) row.push({ member: second, mood: choose(MOODS.grown, seed, "second-mood"), pose: choose(room === "utility" ? POSES.chore : POSES.show, seed, "second"), flip: false });
-  if (pet) row.push({ member: pet, mood: choose(sleepy ? MOODS.sleepy : MOODS.pet, seed, "pet-mood"), pose: "down", flip: choose([false, false, true], seed, "pet-flip") });
+  const pickActivity = activityPicker(ROOM_ACTIVITIES[room], seed);
+  // What each person is doing comes from the room. Someone may turn the other way for the day, unless they're
+  // pointing or reaching towards the furniture on the right.
+  const person = (member: CastMember, mood: AvatarMood, salt: string) => {
+    const doing = pickActivity(member.avatar.kind === "kid" ? "kid" : "grown");
+    const towards = doing.pose === "point" || doing.pose === "push";
+    row.push({ member, mood, pose: doing.pose, held: doing.held, flip: !towards && choose([false, false, true], seed, `${salt}-flip`) });
+  };
+  if (first) person(first, choose(sleepy ? MOODS.sleepy : MOODS.grown, seed, "first-mood"), "first");
+  if (kid) person(kid, choose(sleepy ? MOODS.sleepy : MOODS.kid, seed, "kid-mood"), "kid");
+  if (second) person(second, choose(MOODS.grown, seed, "second-mood"), "second");
+  if (pet) {
+    // The pet trots ahead to the furniture some days, and hangs back at the other end on others.
+    const entry = { member: pet, mood: choose(sleepy ? MOODS.sleepy : MOODS.pet, seed, "pet-mood"), pose: "down" as AvatarPose, flip: choose([false, false, true], seed, "pet-flip") };
+    if (choose([true, true, false], seed, "pet-end")) row.push(entry);
+    else row.unshift({ ...entry, flip: !entry.flip });
+  }
   if (!row.length) return { nodes: [], names: [] };
-  // The one nearest the furniture points at it, when there's no one else to.
-  const lastPerson = [...row].reverse().find((r) => !isPet(r.member));
-  if (lastPerson && row.length === 1) lastPerson.pose = "point";
-
   const zone = { x: 112, width: 212 };
   const share = (m: CastMember) => (isPet(m) ? WIDTH.pet : m.avatar.kind === "kid" ? WIDTH.kid : WIDTH.adult);
   const total = row.reduce((sum, r) => sum + share(r.member), 0);
@@ -634,13 +733,13 @@ export function roomSceneArt(input: {
   let x = zone.x + (zone.width - total * size) / 2;
   const nodes: AvatarNode[] = [];
   const names: string[] = [];
-  for (const { member, mood, pose, flip } of row) {
+  for (const { member, mood, pose, flip, held } of row) {
     const w = share(member) * size;
     const k = (size / 120) * (isPet(member) ? PET_SCALE : 1);
     nodes.push({
       tag: "g",
       transform: `translate(${round(x + w / 2 - 60 * k)} ${round(floor - 116 * k)}) scale(${round(k, 4)})`,
-      children: avatarShapes(member.avatar, { mood, pose, flip }),
+      children: avatarShapes(member.avatar, { mood, pose, flip, held }),
     });
     names.push(member.name);
     x += w;

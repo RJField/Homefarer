@@ -16,6 +16,7 @@ import {
   RECIPE_TINTS,
   ROOM_SCENE_ROOMS,
   roomSceneArt,
+  ROOM_ACTIVITIES,
   sceneShapes,
   type CastMember,
   type RoomSceneRoom,
@@ -262,6 +263,20 @@ describe("the household in the app's rooms", () => {
     const seen = new Set<string>();
     for (let d = 1; d <= 28; d++) day("living", `2026-12-${String(d).padStart(2, "0")}`).forEach((n) => seen.add(n));
     expect([...seen].sort()).toEqual(big.map((m) => m.name).sort());
+  });
+
+  it("shows people doing something that fits the room, changing day to day", () => {
+    const svg = (room: RoomSceneRoom, rotation: string) => JSON.stringify(roomSceneArt({ room, cast: family, seed: "home-1", rotation }).nodes);
+    for (const room of ROOM_SCENE_ROOMS) {
+      expect(svg(room, "2026-12-18")).toEqual(svg(room, "2026-12-18"));
+      const looks = new Set<string>();
+      for (let d = 1; d <= 14; d++) looks.add(svg(room, `2026-12-${String(d).padStart(2, "0")}`));
+      expect(looks.size).toBeGreaterThan(4);
+    }
+    for (const [room, activities] of Object.entries(ROOM_ACTIVITIES)) {
+      expect(activities.grown.length, room).toBeGreaterThanOrEqual(4);
+      expect(activities.kid.length, room).toBeGreaterThanOrEqual(4);
+    }
   });
 
   it("has no hearts", () => {
