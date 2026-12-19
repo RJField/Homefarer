@@ -61,8 +61,8 @@ function Plan() {
 
   return (
     <Screen>
-      {/* Notes on the coming week's food. Only from today on, so this week only. */}
-      {start === weekStart(now) ? <DietNuggetsCard household={household} /> : null}
+      {/* Notes on the coming week's food, from today on. It stays put, same note, whichever week is shown. */}
+      <DietNuggetsCard household={household} />
       <WeekBar start={start} onChange={changeWeek} range={range} />
       {/* Fills the week's days from today on with recipes, a tap each. A week already gone has nothing left to plan. */}
       {end >= now ? <Button title="Plan menu" onPress={() => setPlanning(true)} /> : null}
