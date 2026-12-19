@@ -1,4 +1,5 @@
 import { mealTimesLabel, plansDay } from '@homefarer/shared';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -14,9 +15,9 @@ import { daysToShow, WeekBar } from '@/components/week-bar';
 import { Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
-import { type Meal } from '@/lib/api';
+import { api, type Meal } from '@/lib/api';
 import { addDays, fromDay, longDay, shortDay, SLOT_LABEL, today, weekStart } from '@/lib/dates';
-import { useMe, useMealPlan, useMealTimes } from '@/lib/queries';
+import { keys, useIsOnline, useMe, useMealPlan, useMealTimes } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 export default function PlanScreen() {
@@ -210,10 +211,20 @@ function DayStrip({
   );
 }
 
-/** The day in focus: each meal in full, with who cooks, whether it's on the list, any clash, and what to do next. */
+/**
+ * The day in focus: each meal in full, with who cooks, whether it's on the list, any clash, and what to do next.
+ * Each has an × to take it off the plan (and its groceries off the list) without opening its details.
+ */
 function DayCard({ day, meals, now, household, myId }: { day: string; meals: Meal[]; now: string; household: Parameters<typeof mealChoresLabel>[1]; myId?: string }) {
   const theme = useTheme();
+  const qc = useQueryClient();
+  const online = useIsOnline();
   const past = day < now;
+  const remove = useMutation({
+    mutationFn: (id: string) => api.removeMeal(id),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.plan }), qc.invalidateQueries({ queryKey: keys.lists })]),
+  });
+  const removing = (id: string) => remove.isPending && remove.variables === id;
   return (
     <Card style={[styles.dayCard, past ? styles.past : undefined]}>
       {meals.length === 0 ? (
@@ -226,19 +237,29 @@ function DayCard({ day, meals, now, household, myId }: { day: string; meals: Mea
           Nothing planned yet.
         </ThemedText>
       ) : null}
+      <ErrorText error={remove.error} />
       {meals.map((m) => {
         const chores = mealChoresLabel(m, household, myId);
         const open = () => router.push({ pathname: '/plan/meal', params: { id: m.id, day: m.day } });
         const when = day === now ? (m.slot === 'dinner' ? 'Tonight' : 'Today') : shortDay(day);
         return (
-          <View key={m.id} style={styles.meal}>
+          <View key={m.id} style={[styles.meal, removing(m.id) ? styles.removing : undefined]}>
             <View style={styles.mealHead}>
-              <ThemedText type="smallBold" style={[styles.eyebrow, { color: theme.tint }]}>
+              <ThemedText type="smallBold" style={[styles.eyebrow, styles.flex, { color: theme.tint }]}>
                 {`${when} · ${SLOT_LABEL[m.slot]}`}
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 Serves {m.servings}
               </ThemedText>
+              <Pressable
+                onPress={() => remove.mutate(m.id)}
+                disabled={!online || remove.isPending}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${m.title} from ${longDay(day)}`}
+                style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
+                <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{removing(m.id) ? '…' : '×'}</ThemedText>
+              </Pressable>
             </View>
             <ThemedText type="subtitle" style={styles.mealTitle}>
               {m.title}
@@ -319,7 +340,10 @@ const styles = StyleSheet.create({
   nextChip: { borderStyle: 'dashed' },
   dayCard: { gap: Spacing.three },
   meal: { gap: Spacing.two },
-  mealHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  mealHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  remove: { width: 28, height: 28, marginRight: -Spacing.one, alignItems: 'center', justifyContent: 'center' },
+  removeText: { fontSize: 20, lineHeight: 22, fontWeight: 700 },
+  removing: { opacity: 0.5 },
   eyebrow: { fontSize: 12, lineHeight: 16, letterSpacing: 0.4, textTransform: 'uppercase' },
   mealTitle: { fontSize: 22, lineHeight: 28 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.three, rowGap: Spacing.half },
