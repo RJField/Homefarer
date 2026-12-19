@@ -55,9 +55,11 @@ cp "$REPO/docker-compose.yml" .
 docker run --rm "$NEW_IMAGE" setup "$URL" > .env
 grep -q '^BETTER_AUTH_SECRET=[0-9a-f]\{64\}$' .env || fail "setup didn't write a secret"
 grep -q "^PUBLIC_URL=$URL$" .env || fail "setup didn't write the address"
-# The nightly backup waits for BACKUP_HOUR (3 by default, in the server's UTC); hour 0 makes it due at any
-# time of day, so a run between midnight and 3 AM UTC doesn't wait for a backup that isn't due yet.
-echo "BACKUP_HOUR=0" >> .env
+grep -q '^BACKUP_HOUR=' .env || fail "setup didn't write a backup hour"
+# The nightly backup only runs once the clock is past BACKUP_HOUR (3 by
+# default), so between midnight and 3 AM UTC none would appear. Hour 0 is
+# always past, whenever CI runs.
+sed -i 's/^BACKUP_HOUR=.*/BACKUP_HOUR=0/' .env
 
 FIRST="${OLD_IMAGE:+install-test-old}"
 step "start ${FIRST:-install-test-new}"
