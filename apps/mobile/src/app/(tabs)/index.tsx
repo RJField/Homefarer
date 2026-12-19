@@ -20,7 +20,7 @@ import { Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { useAppearance } from '@/lib/appearance';
-import { api, type AssistantTurn, type ShoppingListSummary } from '@/lib/api';
+import { api, ApiError, type AssistantTurn, type ShoppingListSummary } from '@/lib/api';
 import { longDay, toDay } from '@/lib/dates';
 import { keys, useIsOnline, useList, useLists, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
@@ -213,7 +213,7 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
       ) : null}
       {ask.error ? (
         <ThemedText type="small" themeColor="textSecondary">
-          Couldn&apos;t reach the assistant. Try again.
+          {ask.error instanceof ApiError ? ask.error.message : "Couldn't reach the assistant. Try again."}
         </ThemedText>
       ) : null}
       <EntryPrompt check={check} onAdded={setAdded} />

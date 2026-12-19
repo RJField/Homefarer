@@ -12,7 +12,23 @@ export interface Ai {
    * Sends `text` with the `system` instructions and returns the answer,
    * checked against `schema`. Only what the caller puts in `text` is sent.
    */
-  structured<S extends z.ZodType>(opts: { system: string; text: string; schema: S }): Promise<z.infer<S>>;
+  structured<S extends z.ZodType>(opts: { system: string; text: string; schema: S; chat?: boolean }): Promise<z.infer<S>>;
+}
+
+/**
+ * With `chat`, someone is watching "Thinking…": the answer must come within
+ * this long, with lighter thinking and no retries, or the call gives up with
+ * AiUnavailable and the feature falls back to its rules. Shorter than the
+ * time-outs of common proxies in front of the server (often 60 seconds), so
+ * the app hears back instead of losing the request.
+ */
+let chatDeadlineMs = 45_000;
+export function chatDeadline(): number {
+  return chatDeadlineMs;
+}
+/** For tests. */
+export function setChatDeadline(ms: number): void {
+  chatDeadlineMs = ms;
 }
 
 export class AiUnavailable extends Error {}

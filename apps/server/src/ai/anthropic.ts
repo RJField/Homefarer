@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 
-import { AiUnavailable, type Ai } from "./provider";
+import { AiUnavailable, chatDeadline, type Ai } from "./provider";
 
 /** Models that take the server-side refusal fallback. */
 const FALLBACK_MODELS = new Set(["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"]);
@@ -13,15 +13,25 @@ export function anthropicAi(options: { model: string; apiKey?: string; baseURL?:
 
   return {
     name: `anthropic:${options.model}`,
-    async structured({ system, text, schema }) {
-      const response = await client.beta.messages.parse({
-        model: options.model,
-        max_tokens: 16000,
-        ...(fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-        output_config: { effort: "medium", format: betaZodOutputFormat(schema) },
-        system,
-        messages: [{ role: "user", content: text }],
-      });
+    async structured({ system, text, schema, chat }) {
+      let response;
+      try {
+        response = await client.beta.messages.parse(
+          {
+            model: options.model,
+            max_tokens: 16000,
+            ...(fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+            // A chat reply is short and someone is waiting: low effort answers sooner.
+            output_config: { effort: chat ? "low" : "medium", format: betaZodOutputFormat(schema) },
+            system,
+            messages: [{ role: "user", content: text }],
+          },
+          chat ? { timeout: chatDeadline(), maxRetries: 0 } : undefined,
+        );
+      } catch (e) {
+        if (e instanceof Anthropic.APIConnectionTimeoutError) throw new AiUnavailable("The AI took too long to answer");
+        throw e;
+      }
       if (response.stop_reason === "refusal") throw new AiUnavailable("The model declined this text");
       if (response.stop_reason === "max_tokens") throw new AiUnavailable("The answer was too long");
       if (!response.parsed_output) throw new AiUnavailable("The model's answer didn't fit the format");

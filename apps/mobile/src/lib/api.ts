@@ -142,13 +142,26 @@ function authHeaders(): Record<string, string> {
   return Platform.OS === 'web' ? {} : { Cookie: sessionCookie() };
 }
 
-async function raw(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
-  const res = await fetch(`${serverUrl()}${path}`, {
-    method: init.method ?? 'GET',
-    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...telemetryHeaders() },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    credentials: Platform.OS === 'web' ? 'include' : 'omit',
-  });
+type RequestInit = { method?: string; body?: unknown; /** Give up after this long, with a plain message. */ timeoutMs?: number };
+
+async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+  const abort = init.timeoutMs ? new AbortController() : null;
+  const timer = abort ? setTimeout(() => abort.abort(), init.timeoutMs) : null;
+  let res: Response;
+  try {
+    res = await fetch(`${serverUrl()}${path}`, {
+      method: init.method ?? 'GET',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(), ...telemetryHeaders() },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      credentials: Platform.OS === 'web' ? 'include' : 'omit',
+      signal: abort?.signal,
+    });
+  } catch (e) {
+    if (abort?.signal.aborted) throw new ApiError(0, 'No answer from the server in time. Try again.');
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: unknown };
     throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Request failed (${res.status})`);
@@ -156,7 +169,7 @@ async function raw(path: string, init: { method?: string; body?: unknown } = {})
   return res;
 }
 
-async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await raw(path, init);
   // 202 and 204 replies (like the test notification) have no body to parse.
   const text = await res.text();
@@ -205,6 +218,8 @@ export const api = {
     request<{ reply: string; changed: boolean; recipes: { id: string; title: string }[] }>(`/api/lists/${listId}/assistant`, {
       method: 'POST',
       body: { message, history: history.map(({ from, text }) => ({ from, text })) },
+      // The server gives the AI 45 seconds, then answers by the rules; past this the request is lost.
+      timeoutMs: 75_000,
     }),
   /** The household's advanced AI settings (owner only). The key itself never comes back. */
   householdAiSettings: (householdId: string) => request<HouseholdAiSettings>(`/api/household/${householdId}/ai`),
@@ -343,7 +358,7 @@ export const api = {
     request<Checkin | null>(`/api/checkins/current?week=${week}&since=${encodeURIComponent(since(week))}&create=0`),
   /** Answers "are this week's staples stocked?": keys of the ones running low, or none. */
   checkStaples: (id: string, low: string[]) => request<Checkin>(`/api/checkins/${id}/staples`, { method: 'POST', body: { low } }),
-  sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body } }),
+  sayInCheckin: (id: string, body: string) => request<Checkin>(`/api/checkins/${id}/messages`, { method: 'POST', body: { body }, timeoutMs: 75_000 }),
   mealPlan: (from: string, to: string) => request<Meal[]>(`/api/meal-plan?from=${from}&to=${to}`),
   /** Notes on the 7 days from `from`. */
   dietNuggets: (from: string) => request<DietNuggets>(`/api/meal-plan/nuggets?from=${from}`),
