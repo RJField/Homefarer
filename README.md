@@ -6,7 +6,7 @@ A privacy-first household app for iOS, Android and the web. It keeps a family's 
 
 Everything is private to its owner until they share it with their household or with picked members. The whole thing runs on your own server with one command, and AI is optional.
 
-<p align="center"><img src="docs/images/home-phone.png" alt="Homefarer's Home screen on a phone: the family scene, quick add and the weekly check-in, in Heather dark and Field light" width="560"></p>
+<p align="center"><img src="docs/images/home-screens.png" alt="Homefarer's Home screen on a phone: the family scene, quick add and the weekly check-in, in Heather dark and Field light" width="560"></p>
 
 **Status:** in active development and in daily use on a self-hosted install. The web app is the most complete. The iOS and Android builds run, but don't yet have passkeys or notifications. See the [roadmap](docs/ROADMAP.md) for what's planned.
 
@@ -22,7 +22,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 | **Utility room** | Chores around the home | Chores and maintenance, by person and by day |
 | **Living room** | Chats, family events and your household | Chats, the family calendar, and the Household page: members, pets, dietary needs, settings, notifications, appearance and your data |
 
-<p align="center"><img src="docs/images/rooms-phone.png" alt="The rooms on a phone, one theme each: the Kitchen's weekly menu (Field light), Pantry lists (Ink &amp; Clay dark), a recipe (Heather light), the Utility room's chores (Workshop light) and Living room chats (Lantern dark)" width="100%"></p>
+<p align="center"><img src="docs/images/room-screens.png" alt="The rooms on a phone, one theme each: the Kitchen's weekly menu (Field light), Pantry lists (Ink &amp; Clay dark), a recipe (Heather light), the Utility room's chores (Workshop light) and Living room chats (Lantern dark)" width="100%"></p>
 
 ### Kitchen: meals
 
