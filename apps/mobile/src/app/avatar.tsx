@@ -6,9 +6,20 @@ import {
   type AvatarKind,
   type AvatarMood,
   type DogShape,
+  EXTRAS,
+  type Extra,
+  FACIAL_HAIR,
+  type FacialHair,
+  GLASSES,
+  type Glasses,
+  HAIR_GROUPS,
   type HairStyle,
-  TOP_PATTERNS,
+  HATS,
+  type Hat,
+  PICKABLE_TOP_PATTERNS,
+  TOP_STYLES,
   type TopPattern,
+  type TopStyle,
 } from '@homefarer/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -26,7 +37,35 @@ import { keys, useMe } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
 const KIND_LABEL: Record<AvatarKind, string> = { adult: 'Grown-up', kid: 'Kid', dog: 'Dog', cat: 'Cat' };
-const HAIR_LABEL: Record<HairStyle, string> = { short: 'Short', long: 'Long', bun: 'Bun', none: 'None' };
+const HAIR_LABEL: Record<HairStyle, string> = {
+  short: 'Short',
+  long: 'Bob',
+  straight: 'Long',
+  ponytail: 'Ponytail',
+  bun: 'Bun',
+  wavy: 'Wavy',
+  curly: 'Curly',
+  coils: 'Short coils',
+  afro: 'Afro',
+  puffs: 'Afro puffs',
+  braids: 'Braids',
+  locs: 'Locs',
+  buzz: 'Buzz cut',
+  none: 'Bald',
+};
+const TOP_LABEL: Record<TopStyle, string> = {
+  tee: 'T-shirt',
+  hoodie: 'Hoodie',
+  shirt: 'Collared shirt',
+  sweater: 'V-neck jumper',
+  jacket: 'Open jacket',
+  overalls: 'Dungarees',
+  dress: 'Dress',
+};
+const GLASSES_LABEL: Record<Glasses, string> = { none: 'None', round: 'Round', square: 'Square', sun: 'Sunglasses' };
+const HAT_LABEL: Record<Hat, string> = { none: 'None', beanie: 'Beanie', cap: 'Cap', sunhat: 'Sun hat', headscarf: 'Headscarf', headband: 'Headband' };
+const FACIAL_HAIR_LABEL: Record<FacialHair, string> = { none: 'None', moustache: 'Moustache', beard: 'Beard' };
+const EXTRA_LABEL: Record<Extra, string> = { earrings: 'Earrings', headphones: 'Headphones', scarf: 'Scarf', freckles: 'Freckles' };
 const DOG_LABEL: Record<DogShape, string> = { classic: 'Classic', doberman: 'Doberman' };
 const PATTERN_LABEL: Record<TopPattern, string> = {
   plain: 'Plain',
@@ -35,6 +74,11 @@ const PATTERN_LABEL: Record<TopPattern, string> = {
   flowers: 'Flowers',
   confetti: 'Confetti',
   pocket: 'Pocket',
+  dots: 'Polka dots',
+  gingham: 'Gingham',
+  stars: 'Stars',
+  zigzag: 'Zigzag',
+  colourblock: 'Colour block',
 };
 const MOOD_LABEL: Record<AvatarMood, string> = {
   happy: 'Happy',
@@ -162,31 +206,77 @@ function AvatarEditor({
         {!isPet ? (
           <>
             <ThemedText type="smallBold">Hair</ThemedText>
-            <View style={styles.row}>
-              {(['short', 'long', 'bun', 'none'] as const).map((h) => (
-                <Chip
-                  key={h}
-                  label={HAIR_LABEL[h]}
-                  selected={avatar.hairStyle === h}
-                  onPress={() => setAvatar({ ...avatar, hairStyle: h })}
-                />
-              ))}
-            </View>
+            {HAIR_GROUPS.map((group) => (
+              <View key={group.label} style={styles.group}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {group.label}
+                </ThemedText>
+                <View style={styles.row}>
+                  {group.styles.map((h) => (
+                    <Chip
+                      key={h}
+                      label={HAIR_LABEL[h]}
+                      selected={avatar.hairStyle === h}
+                      onPress={() => setAvatar({ ...avatar, hairStyle: h })}
+                    />
+                  ))}
+                </View>
+              </View>
+            ))}
             <ThemedText type="smallBold">Top</ThemedText>
             <View style={styles.row}>
-              {TOP_PATTERNS.map((p) => (
+              {TOP_STYLES.map((t) => (
+                <Chip key={t} label={TOP_LABEL[t]} selected={(avatar.top ?? 'tee') === t} onPress={() => setAvatar({ ...avatar, top: t })} />
+              ))}
+            </View>
+            <ThemedText type="smallBold">Pattern</ThemedText>
+            <View style={styles.row}>
+              {PICKABLE_TOP_PATTERNS.map((p) => (
                 <Chip
                   key={p}
                   label={PATTERN_LABEL[p]}
-                  selected={(avatar.pattern ?? 'plain') === p}
+                  // A top saved with the old pocket pattern draws as plain, so that's what shows as picked.
+                  selected={(avatar.pattern === 'pocket' ? 'plain' : (avatar.pattern ?? 'plain')) === p}
                   onPress={() => setAvatar({ ...avatar, pattern: p })}
                 />
               ))}
             </View>
             <ThemedText type="smallBold">Glasses</ThemedText>
             <View style={styles.row}>
-              <Chip label="None" selected={!avatar.glasses} onPress={() => setAvatar({ ...avatar, glasses: false })} />
-              <Chip label="Round" selected={!!avatar.glasses} onPress={() => setAvatar({ ...avatar, glasses: true })} />
+              {GLASSES.map((g) => (
+                <Chip key={g} label={GLASSES_LABEL[g]} selected={glassesOf(avatar) === g} onPress={() => setAvatar({ ...avatar, glasses: g })} />
+              ))}
+            </View>
+            <ThemedText type="smallBold">Hat</ThemedText>
+            <View style={styles.row}>
+              {HATS.map((h) => (
+                <Chip key={h} label={HAT_LABEL[h]} selected={(avatar.hat ?? 'none') === h} onPress={() => setAvatar({ ...avatar, hat: h })} />
+              ))}
+            </View>
+            <ThemedText type="smallBold">Facial hair</ThemedText>
+            <View style={styles.row}>
+              {FACIAL_HAIR.map((f) => (
+                <Chip
+                  key={f}
+                  label={FACIAL_HAIR_LABEL[f]}
+                  selected={(avatar.facialHair ?? 'none') === f}
+                  onPress={() => setAvatar({ ...avatar, facialHair: f })}
+                />
+              ))}
+            </View>
+            <ThemedText type="smallBold">Extras</ThemedText>
+            <View style={styles.row}>
+              {EXTRAS.map((x) => {
+                const on = avatar.extras?.includes(x) ?? false;
+                return (
+                  <Chip
+                    key={x}
+                    label={EXTRA_LABEL[x]}
+                    selected={on}
+                    onPress={() => setAvatar({ ...avatar, extras: on ? (avatar.extras ?? []).filter((e) => e !== x) : [...(avatar.extras ?? []), x] })}
+                  />
+                );
+              })}
             </View>
           </>
         ) : null}
@@ -202,7 +292,7 @@ function AvatarEditor({
                   key={color}
                   color={color}
                   label={`${label} ${color}`}
-                  selected={avatar.colors[slot].toLowerCase() === color.toLowerCase()}
+                  selected={(avatar.colors[slot] ?? '').toLowerCase() === color.toLowerCase()}
                   onPress={() => setAvatar({ ...avatar, colors: { ...avatar.colors, [slot]: color } })}
                 />
               ))}
@@ -215,6 +305,12 @@ function AvatarEditor({
       <Button title="Save" onPress={onSave} busy={busy} />
     </Screen>
   );
+}
+
+/** Avatars saved before there was a choice of frames store glasses as true (round) or false. */
+function glassesOf(a: Avatar): Glasses {
+  if (a.glasses === true) return 'round';
+  return a.glasses || 'none';
 }
 
 function Swatch({
@@ -248,6 +344,7 @@ const styles = StyleSheet.create({
   center: { justifyContent: 'center' },
   centerText: { textAlign: 'center' },
   slot: { gap: Spacing.two, paddingBottom: Spacing.two },
+  group: { gap: Spacing.one },
   swatchRing: { padding: 3, borderRadius: 999, borderWidth: 2 },
   swatch: { width: 32, height: 32, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
 });

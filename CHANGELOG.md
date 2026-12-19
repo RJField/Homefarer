@@ -72,6 +72,20 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 - `HOMEFARER_TAG` picks which image to run: `latest`, a release line such as
   `0.2`, or an exact release.
 
+### Avatars
+
+- Many more ways to look like yourself. Hair now covers straight, wavy,
+  curly and coily hair, braids, locs and shaved styles (14 in all, grouped
+  by hair type). Tops come as a T-shirt, hoodie, collared shirt, V-neck
+  jumper, open jacket, dungarees or dress, with four new patterns and a
+  colour block. There is a new Accent colour, more top, bottom and hair
+  colours, and new accessories: square glasses, sunglasses, a beanie, cap,
+  sun hat, headscarf, headband, earrings, headphones, a scarf, freckles, a
+  moustache and a beard. "Long" hair is now called "Bob" and "None" is
+  "Bald". The Pocket pattern is gone (dungarees and hoodies have pockets);
+  avatars saved with it show a plain top. Saved avatars otherwise look the
+  same.
+
 ### Recipes
 
 - Imported recipes now keep the language they were written in. Before, the AI
