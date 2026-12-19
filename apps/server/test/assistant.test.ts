@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { AiUnavailable } from "../src/ai";
 import { setAi } from "../src/ai/current";
+import { NO_CHORES } from "../src/chores/assistant";
 import { fakeAi, household, signUp, type TestUser } from "./helpers";
 
 let robin: TestUser, sam: TestUser, outsider: TestUser;
@@ -15,6 +16,9 @@ beforeAll(async () => {
 });
 afterEach(() => setAi(null));
 
+/** The Home assistant also answers about chores; these tests are about the list, so it leaves chores alone. */
+const homeAi = (answer: Parameters<typeof fakeAi>[0]) => fakeAi(async (text, system) => ({ chores: NO_CHORES, ...((await answer(text, system)) as object) }));
+
 interface Item { id: string; text: string; quantity: number | null; unit: string | null; sources: { source: string; label: string | null; addedBy: string | null }[] }
 const items = async () => ((await (await robin.request(`/api/lists/${listId}`)).json()) as { items: Item[] }).items;
 const ask = async (u: TestUser, message: string, history: { from: string; text: string }[] = []) => {
@@ -25,7 +29,7 @@ const ask = async (u: TestUser, message: string, history: { from: string; text: 
 describe("Home assistant", () => {
   it("is only there with AI on, and only for people who can edit the list", async () => {
     expect((await ask(robin, "bananas")).status).toBe(409);
-    setAi(fakeAi(async () => ({ say: "", add: [], change: [], remove: [], nothingNeeded: false, recipes: [] })));
+    setAi(homeAi(async () => ({ say: "", add: [], change: [], remove: [], nothingNeeded: false, recipes: [] })));
     expect((await ask(outsider, "bananas")).status).toBe(404);
   });
 
@@ -35,9 +39,9 @@ describe("Home assistant", () => {
       { say: "", add: [{ name: "bananas", quantity: null, unit: null, note: null }], change: [], remove: [], nothingNeeded: false, recipes: [] },
       { say: "", add: [], change: [{ ref: "1", name: "bananas", quantity: 6, unit: null, note: null }], remove: [], nothingNeeded: false, recipes: [] },
     ];
-    setAi(fakeAi(async (text) => (seen.push(text), answers[seen.length - 1])));
+    setAi(homeAi(async (text) => (seen.push(text), answers[seen.length - 1])));
     let r = await ask(robin, "Banananas\\");
-    expect(r.body).toEqual({ reply: "Added bananas to Groceries.", changed: true, recipes: [] });
+    expect(r.body).toEqual({ reply: "Added bananas to Groceries.", changed: true, choresChanged: false, recipes: [] });
     expect(seen[0]).toMatch(/Banananas/);
     r = await ask(robin, "make that 6", [{ from: "person", text: "Banananas\\" }, { from: "homefarer", text: r.body.reply }]);
     expect(r.body.reply).toBe("Changed bananas to 6 bananas.");
@@ -51,22 +55,23 @@ describe("Home assistant", () => {
 
   it("answers without adding, and keeps its own items apart from the check-in", async () => {
     const seen: string[] = [];
-    setAi(fakeAi(async (text) => (seen.push(text), { say: "Bananas are already on the list.", add: [], change: [], remove: [], nothingNeeded: false, recipes: [] })));
+    setAi(homeAi(async (text) => (seen.push(text), { say: "Bananas are already on the list.", add: [], change: [], remove: [], nothingNeeded: false, recipes: [] })));
     const r = await ask(sam, "bananas");
-    expect(r.body).toEqual({ reply: "Bananas are already on the list.", changed: false, recipes: [] });
+    expect(r.body).toEqual({ reply: "Bananas are already on the list.", changed: false, choresChanged: false, recipes: [] });
     // Sam has added nothing; Robin's bananas are part of the rest of the list.
     expect(seen[0]).toMatch(/<their_items>\n\(none yet\)/);
     expect(seen[0]).toMatch(/<rest_of_list>\n6 bananas/);
   });
 
   it("adds what it can read when the AI fails, says why, and doesn't add things twice", async () => {
-    setAi(fakeAi(async () => Promise.reject(new AiUnavailable("The AI server answered 404: model not found"))));
+    setAi(homeAi(async () => Promise.reject(new AiUnavailable("The AI server answered 404: model not found"))));
     let r = await ask(sam, "2 lemons");
     expect(r.body.reply).toBe("Added 2 lemons to Groceries. The AI didn't answer (The AI server answered 404: model not found), so I went by what you typed.");
     r = await ask(sam, "Lemon");
     expect(r.body).toEqual({
       reply: "Lemons is already on the list. The AI didn't answer (The AI server answered 404: model not found), so I went by what you typed.",
       changed: false,
+      choresChanged: false,
       recipes: [],
     });
     expect((await items()).filter((i) => i.text === "lemons")).toHaveLength(1);
@@ -91,9 +96,9 @@ describe("Home assistant and recipes", () => {
 
   it("looks through the recipes this person can see, and links the ones it names", async () => {
     const seen: string[] = [];
-    setAi(fakeAi(async (text) => (seen.push(text), { ...quiet, say: "You could make the chickpea curry.", recipes: ["r1", "r9"] })));
+    setAi(homeAi(async (text) => (seen.push(text), { ...quiet, say: "You could make the chickpea curry.", recipes: ["r1", "r9"] })));
     const r = await ask(sam, "what can I make with chickpeas?");
-    expect(r.body).toEqual({ reply: "You could make the chickpea curry.", changed: false, recipes: [{ id: curry, title: "Chickpea curry" }] });
+    expect(r.body).toEqual({ reply: "You could make the chickpea curry.", changed: false, choresChanged: false, recipes: [{ id: curry, title: "Chickpea curry" }] });
     expect(seen[0]).toMatch(/<recipes>\nref r1: Chickpea curry/);
     expect(seen[0]).toContain("ingredients: chickpeas, coconut milk, spinach");
     // Not Robin's private stew, nor someone else's recipe.
@@ -103,7 +108,7 @@ describe("Home assistant and recipes", () => {
   it("puts the recipes that fit first", async () => {
     await recipe(robin, "Pancakes", ["flour", "eggs", "milk"], true);
     const seen: string[] = [];
-    setAi(fakeAi(async (text) => (seen.push(text), { ...quiet, recipes: [] })));
+    setAi(homeAi(async (text) => (seen.push(text), { ...quiet, recipes: [] })));
     await ask(sam, "anything with spinach?");
     expect(seen[0]).toMatch(/<recipes>\nref r1: Chickpea curry/);
     await ask(sam, "something with eggs");
@@ -118,7 +123,7 @@ describe("Home assistant and recipes", () => {
     expect(me.households[0]!.aiRecipes).toBe(false);
     const seen: string[] = [];
     // Refs it makes up anyway lead nowhere.
-    setAi(fakeAi(async (text) => (seen.push(text), { ...quiet, say: "I can't see your recipes.", recipes: ["r1"] })));
+    setAi(homeAi(async (text) => (seen.push(text), { ...quiet, say: "I can't see your recipes.", recipes: ["r1"] })));
     const r = await ask(sam, "what can I make with chickpeas?");
     expect(r.body.recipes).toEqual([]);
     expect(seen[0]).not.toContain("<recipes>");
@@ -169,7 +174,7 @@ describe("household AI setting", () => {
     const home = await household([[owner, "owner"], [kid, "child"]]);
     await household([[other, "owner"]]);
     const seen: string[] = [];
-    setAi(fakeAi(async (text) => (seen.push(text), { say: "", add: [{ name: "milk", quantity: null, unit: null, note: null }], change: [], remove: [], nothingNeeded: false })));
+    setAi(homeAi(async (text) => (seen.push(text), { say: "", add: [{ name: "milk", quantity: null, unit: null, note: null }], change: [], remove: [], nothingNeeded: false })));
     const me = async (u: TestUser) => (await (await u.request("/api/me")).json()) as { ai: boolean; aiAvailable: boolean; households: { aiEnabled: boolean }[] };
 
     expect(await me(kid)).toMatchObject({ ai: true, aiAvailable: true, households: [{ aiEnabled: true }] });

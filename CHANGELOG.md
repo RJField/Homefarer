@@ -152,6 +152,13 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   does it", or for one time from that day's page. It shows on each of their
   Chores tabs and Google calendars, and when any of them ticks it off it's
   done for everyone. Meal slots work the same way ("Sam and Alex cook").
+- With AI on, the Home assistant looks after chores too: "add watering the
+  Christmas tree as a weekly chore from Monday, for me", "Sam helps with the
+  bins", "I did the hoovering", "stop the tree chore". It follows the Chores
+  tab's rules (only the owner and adults set chores up, change or remove
+  them; anyone can take a chore nobody has and tick off their own) and says
+  what it couldn't do. The AI sees chore titles and schedules but no names:
+  when you name someone, the server finds them in the household.
 
 ### Shopping
 

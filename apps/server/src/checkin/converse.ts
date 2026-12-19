@@ -2,6 +2,7 @@ import { formatAmount, parseUnit } from "@homefarer/shared";
 import { z } from "zod";
 
 import type { Ai } from "../ai/provider";
+import { CHORES_PROMPT, choresAnswerSchema, NO_CHORES, type ChoresAnswer } from "../chores/assistant";
 import { describeRecipe, type AssistantRecipe } from "../recipes/for-assistant";
 import type { WantedItem } from "./extract";
 
@@ -34,6 +35,8 @@ export interface Reply {
   nothingNeeded: boolean;
   /** Refs of the recipes it pointed to in "say", when it could see recipes. */
   recipes: string[];
+  /** What to do with the household's chores, when it could see them. */
+  chores?: ChoresAnswer;
 }
 
 const itemSchema = z.object({
@@ -77,7 +80,8 @@ Recipes:
 const RECIPES_OFF = `
 Recipes: you can't see the family's recipes, because their household settings keep them from the AI. If they ask about recipes, say so briefly and that an adult can turn it on in household settings.`;
 
-const system = (place: Place, recipes: "on" | "off" | null) => `${INTRO[place]}${recipes === "on" ? RECIPES_ON : recipes === "off" ? RECIPES_OFF : ""}
+const system = (place: Place, recipes: "on" | "off" | null, chores: boolean) =>
+  `${INTRO[place]}${chores ? " You also help with the household's chores." : ""}${recipes === "on" ? RECIPES_ON : recipes === "off" ? RECIPES_OFF : ""}${chores ? CHORES_PROMPT : ""}
 
 You get your conversation so far with one family member, the things they already put on the list this week (each with a ref), the other things already on the list, and their new message. Decide what to do with the list, and what to say back.
 
@@ -135,6 +139,8 @@ export async function converseWithAi(
      * keeps recipes from the AI. Left out where recipes don't come up.
      */
     recipes?: { list: AssistantRecipe[]; total: number } | null;
+    /** The household's chores, written out for the AI (see chores/assistant.ts). Left out where chores don't come up. */
+    chores?: string;
   },
 ): Promise<Reply> {
   const recipes = opts.recipes;
@@ -160,15 +166,20 @@ export async function converseWithAi(
           "</recipes>",
         ]
       : []),
+    ...(opts.chores ? [opts.chores] : []),
     "<message>",
     opts.message,
     "</message>",
   ].join("\n");
 
   const mode = recipes ? "on" : recipes === null ? "off" : null;
-  const answer: z.infer<typeof schemaWithRecipes> = recipes
-    ? await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema: schemaWithRecipes, chat: true })
-    : { ...(await ai.structured({ system: system(opts.place ?? "checkin", mode), text, schema, chat: true })), recipes: [] };
+  const chores = !!opts.chores;
+  // Each part of the answer only when it can see what it's about.
+  const full = schemaWithRecipes.extend({ chores: choresAnswerSchema });
+  const shape = recipes ? (chores ? full : schemaWithRecipes) : chores ? full.omit({ recipes: true }) : schema;
+  const raw = (await ai.structured({ system: system(opts.place ?? "checkin", mode, chores), text, schema: shape, chat: true })) as z.infer<typeof schema> &
+    Partial<Pick<z.infer<typeof full>, "recipes" | "chores">>;
+  const answer = { ...raw, recipes: raw.recipes ?? [], chores: raw.chores ?? NO_CHORES };
   const known = new Set(recipes?.list.map((r) => r.ref));
   const pointed = [...new Set(answer.recipes.map((r) => r.trim()).filter((r) => known.has(r)))].slice(0, 5);
   const refs = new Set(opts.mine.map((i) => i.ref));
@@ -188,5 +199,6 @@ export async function converseWithAi(
     remove: [...removed],
     nothingNeeded: answer.nothingNeeded && add.length === 0 && change.length === 0,
     recipes: pointed,
+    chores: answer.chores,
   };
 }

@@ -218,10 +218,11 @@ export const api = {
   addWords: (words: string[]) => request<void>('/api/words', { method: 'POST', body: { words } }),
   removeWord: (word: string) => request<void>(`/api/words/${encodeURIComponent(word)}`, { method: 'DELETE' }),
   /** The Home screen's add box, as a chat with the assistant. Needs AI on. */
-  askAssistant: (listId: string, message: string, history: AssistantTurn[]) =>
-    request<{ reply: string; changed: boolean; recipes: { id: string; title: string }[] }>(`/api/lists/${listId}/assistant`, {
+  askAssistant: (listId: string, message: string, history: AssistantTurn[], today: string) =>
+    request<{ reply: string; changed: boolean; choresChanged: boolean; recipes: { id: string; title: string }[] }>(`/api/lists/${listId}/assistant`, {
       method: 'POST',
-      body: { message, history: history.map(({ from, text }) => ({ from, text })) },
+      // Today on this device, so "starting Monday" means the family's Monday.
+      body: { message, history: history.map(({ from, text }) => ({ from, text })), today },
       // The server gives the AI 45 seconds, then answers by the rules; past this the request is lost.
       timeoutMs: 75_000,
     }),

@@ -140,7 +140,9 @@ function Greeting({ now, name }: { now: Date; name: string }) {
  * The add box on Home. With AI on, it's a short chat with the assistant, which
  * reads what you mean, fixes typos, spots what's already on the list and can
  * change what it just added ("make that 6"). Unless the household turned it
- * off, it also finds your recipes ("anything with chickpeas?") and links them.
+ * off, it also finds your recipes ("anything with chickpeas?") and links them,
+ * and it looks after chores: sets them up, changes them and ticks them off
+ * ("water the tree every Monday, for me"), with the Chores tab's rules.
  * Without AI, or offline, it adds straight away after a quick spelling and
  * duplicate check.
  */
@@ -156,7 +158,7 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const chat = !!me.data?.ai && online;
   const ask = useMutation({
-    mutationFn: (message: string) => api.askAssistant(list.id, message, turns.slice(-12)),
+    mutationFn: (message: string) => api.askAssistant(list.id, message, turns.slice(-12), toDay(new Date())),
     onMutate: (message) => setTurns((t) => [...t, { from: 'person', text: message }]),
     onSuccess: (answer) => {
       setTurns((t) => [...t, { from: 'homefarer', text: answer.reply, recipes: answer.recipes }]);
@@ -164,6 +166,7 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
         qc.invalidateQueries({ queryKey: keys.list(list.id) });
         qc.invalidateQueries({ queryKey: keys.lists });
       }
+      if (answer.choresChanged) qc.invalidateQueries({ queryKey: keys.chores });
     },
     // Not lost: put back in the box to send again.
     onError: (_e, message) => {
@@ -193,7 +196,7 @@ function QuickAdd({ list }: { list: ShoppingListSummary }) {
           onSubmitEditing={submit}
           placeholder={chat ? 'How can I help?' : `Add to ${list.name}…`}
           placeholderTextColor={theme.textSecondary}
-          accessibilityLabel={chat ? `Tell the assistant what to add to ${list.name}, or ask about recipes` : `Add an item to ${list.name}`}
+          accessibilityLabel={chat ? `Tell the assistant what to add to ${list.name}, ask about recipes, or set up a chore` : `Add an item to ${list.name}`}
           returnKeyType={chat ? 'send' : 'done'}
           style={[styles.quickAddInput, { color: theme.text }]}
         />

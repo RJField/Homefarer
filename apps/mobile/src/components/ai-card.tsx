@@ -78,7 +78,7 @@ export function AiCard({ household, available, setup }: { household: Household; 
       <ThemedText type="smallBold">AI</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {household.aiEnabled
-          ? 'On: AI reads imported recipes, suggests tags, chats in the weekly check-in and helps on Home. Only the text it needs is sent, never names.'
+          ? 'On: AI reads imported recipes, suggests tags, chats in the weekly check-in and helps on Home with the list and chores. Only the text it needs is sent, never names.'
           : 'Off: the app uses its own rules for everything, and nothing is sent to the AI.'}
       </ThemedText>
       {canChange ? (
@@ -93,7 +93,7 @@ export function AiCard({ household, available, setup }: { household: Household; 
           <ThemedText type="small" themeColor="textSecondary">
             {household.aiRecipes
               ? 'On: ask on Home for something to cook ("anything with chickpeas?") and it looks through the recipes you can see. Titles, tags and ingredients are sent, never who saved them.'
-              : 'Off: the Home assistant only helps with the shopping list, and no recipes are sent to the AI.'}
+              : 'Off: the Home assistant only helps with the shopping list and chores, and no recipes are sent to the AI.'}
           </ThemedText>
           {canChange ? (
             <View style={styles.chips}>

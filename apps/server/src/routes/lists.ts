@@ -1,5 +1,5 @@
 import {
-  createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema, type MealSlot,
+  createListItemSchema, createShoppingListSchema, daySchema, updateListItemSchema, visibilitySchema, type MealSlot,
 } from "@homefarer/shared";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
@@ -12,6 +12,7 @@ import { converseWithAi, type Reply } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import { asUser } from "../db/request";
 import { notify } from "../live";
+import { applyChores, choresForAssistant } from "../chores/assistant";
 import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
@@ -27,7 +28,12 @@ const assistantSchema = z.object({
   message: z.string().trim().min(1).max(1000),
   /** The conversation so far, kept by the app; only this person's own words and the replies. */
   history: z.array(z.object({ from: z.enum(["person", "homefarer"]), text: z.string().max(1000) })).max(20).default([]),
+  /** The app's own day, for chores ("starting Monday"). The server's day if left out. */
+  today: daySchema.optional(),
 });
+
+/** Asked about chores, so the rules (which only know shopping items) shouldn't put it on the list. */
+const ABOUT_CHORES = /\bchores?\b/i;
 
 const pastMealsQuery = z.object({ today: z.iso.date(), listId: z.uuid().optional() });
 
@@ -355,8 +361,10 @@ export const lists = new Hono<AppEnv>()
    * on it reads what the person means, fixes typos, spots what's already on
    * the list, and can change or take off what it added earlier. Unless the
    * household turned it off, it can also look through the recipes this person
-   * can see, and answers with links to them. If the AI fails, it adds what it
-   * can read with the rules.
+   * can see, and answers with links to them. It also looks after the
+   * household's chores: sets them up, changes, removes and ticks them off,
+   * with the Chores tab's rules (see chores/assistant.ts). If the AI fails,
+   * it adds what it can read with the rules.
    */
   .post("/:id/assistant", async (c) => {
     const { viewer } = c.var;
@@ -381,10 +389,11 @@ export const lists = new Hono<AppEnv>()
       // What they asked just now, and what they said just before, so "and something with rice?" still finds rice.
       const asking = [input.data.message, ...history.filter((t) => t.from === "person").slice(-2).map((t) => t.text)].join(" ");
       const found = recipesOn ? await recipesForAssistant(db, viewer, asking) : null;
-      return { list, ai, history, mine, others, found, message: input.data.message };
+      const chores = await choresForAssistant(db, viewer, input.data.today ?? new Date().toISOString().slice(0, 10));
+      return { list, ai, history, mine, others, found, chores, message: input.data.message };
     });
     if ("error" in prep) return c.json({ error: prep.error }, prep.status);
-    const { list, ai, history, mine, others, found, message } = prep;
+    const { list, ai, history, mine, others, found, chores, message } = prep;
     const recipes: AssistantRecipe[] = found?.recipes ?? [];
 
     let reply: Reply | null = null;
@@ -393,6 +402,7 @@ export const lists = new Hono<AppEnv>()
       reply = await converseWithAi(ai, {
         history, mine, others, message, place: "home",
         recipes: found ? { list: found.recipes, total: found.total } : null,
+        chores: chores?.text,
       });
     } catch (e) {
       failure = aiFailure(ai, "in the Home assistant", e);
@@ -401,8 +411,9 @@ export const lists = new Hono<AppEnv>()
 
     return asUser(viewer.userId, async (db) => {
       let listed: string[] = [];
+      const choreTalk = !reply && ABOUT_CHORES.test(message);
       if (!reply) {
-        const extracted = await leaveOffListed(db, list.id, extractWithRules(message).items);
+        const extracted = await leaveOffListed(db, list.id, choreTalk ? [] : extractWithRules(message).items);
         listed = extracted.listed;
         reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false, recipes: [] };
       }
@@ -410,10 +421,17 @@ export const lists = new Hono<AppEnv>()
       const done = await db.transaction((tx) =>
         applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: "Home" }),
       );
+      const choresDone = chores && r.chores ? await applyChores(db, viewer, chores, r.chores) : null;
+      const choresChanged = choresDone?.changed ?? false;
       const changed = done.put.length > 0 || done.removed.length > 0;
       const parts = done.summary ? [done.summary] : [];
+      if (choresDone?.summary) parts.push(choresDone.summary);
       if (listed.length > 0) parts.push(alreadyListed(listed));
-      if (fallback) {
+      if (fallback && choreTalk) {
+        const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
+        parts.push(`The AI didn't answer${why}, so I couldn't do anything with chores. Try again, or use the Chores tab.`);
+      }
+      else if (fallback) {
         // Says why, so whoever runs the server can fix it. Never secret: no keys in these.
         const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
         parts.push(
@@ -423,12 +441,12 @@ export const lists = new Hono<AppEnv>()
         );
       }
       else if (r.say) parts.push(r.say);
-      else if (!changed) parts.push("Got it.");
+      else if (!changed && !choresDone?.summary) parts.push("Got it.");
       // Something put on an archived list brings it back.
       if (changed) await announce(db, done.put.length > 0 ? await restoreForAdding(db, list) : list);
       // The recipes it named, to open from the reply. Only ones this person can see.
       const pointed = r.recipes.flatMap((ref) => recipes.filter((x) => x.ref === ref).map(({ id, title }) => ({ id, title })));
-      return c.json({ reply: parts.join(" "), changed, recipes: pointed });
+      return c.json({ reply: parts.join(" "), changed, choresChanged, recipes: pointed });
     });
   })
 
