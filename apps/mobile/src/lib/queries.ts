@@ -35,6 +35,13 @@ export const queryClient = new QueryClient({
 
 export const persister = createAsyncStoragePersister({ storage: AsyncStorage, key: 'homefarer-cache' });
 
+/**
+ * The version of what's kept on the device. A cache saved under another one is thrown away when the app opens, so an
+ * update never shows answers shaped the old way (a chore's one `assigneeId` read as its list of people crashed the whole
+ * app into a blank screen). Change it whenever a change to the server's answers would break screens reading old ones.
+ */
+export const CACHE_VERSION = '2026-12-19-chore-people';
+
 // Browsers report connectivity themselves; on phones ask expo-network.
 if (Platform.OS !== 'web') {
   onlineManager.setEventListener((setOnline) => {

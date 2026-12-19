@@ -3,7 +3,8 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppTabBar } from '@/components/app-tab-bar';
 import { DockLayout } from '@/components/dock-space';
@@ -16,7 +17,7 @@ import { useTelemetry } from '@/lib/analytics';
 import { useSendPastMeals } from '@/lib/health-log';
 import { useLiveUpdates } from '@/lib/live';
 import { api } from '@/lib/api';
-import { keys, persister, queryClient } from '@/lib/queries';
+import { CACHE_VERSION, keys, persister, queryClient } from '@/lib/queries';
 import { roomFor } from '@/lib/rooms';
 import { useServer } from '@/lib/server';
 import { useSignedIn } from '@/lib/session';
@@ -26,6 +27,50 @@ SplashScreen.preventAutoHideAsync();
 
 // On the web, keep the app on the device so it opens without a connection.
 registerServiceWorker()?.catch(() => undefined);
+
+/**
+ * If anything still breaks while the app opens, say so instead of leaving a blank screen. Trying again first forgets
+ * what's kept on the device, since an old cache is the likeliest cause; everything is fetched again from the server.
+ * Plain components and colours on purpose: the themed ones may be what broke.
+ */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    SplashScreen.hideAsync().catch(() => undefined);
+  }, []);
+  const tryAgain = async () => {
+    setBusy(true);
+    try {
+      queryClient.clear();
+      await persister.removeClient();
+    } catch {
+      // Nothing kept, or storage unavailable: try again anyway.
+    }
+    await retry();
+    setBusy(false);
+  };
+  return (
+    <View style={boundary.screen}>
+      <Text style={boundary.title}>Something went wrong opening Homefarer</Text>
+      <Text style={boundary.body}>Trying again clears what's saved on this device and loads it fresh from your server.</Text>
+      <Pressable accessibilityRole="button" onPress={tryAgain} disabled={busy} style={boundary.button}>
+        <Text style={boundary.buttonText}>{busy ? 'Trying again…' : 'Try again'}</Text>
+      </Pressable>
+      <Text style={boundary.detail} selectable>
+        {error.message}
+      </Text>
+    </View>
+  );
+}
+
+const boundary = StyleSheet.create({
+  screen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16, backgroundColor: '#faf7f2' },
+  title: { fontSize: 20, fontWeight: '600', color: '#2b2622', textAlign: 'center' },
+  body: { fontSize: 15, color: '#5b534c', textAlign: 'center', maxWidth: 360 },
+  button: { backgroundColor: '#2b2622', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 12 },
+  buttonText: { color: '#faf7f2', fontSize: 16, fontWeight: '600' },
+  detail: { fontSize: 12, color: '#8a8179', textAlign: 'center', maxWidth: 360 },
+});
 
 export default function RootLayout() {
   return (
@@ -73,6 +118,7 @@ function Root() {
       client={queryClient}
       persistOptions={{
         persister,
+        buster: CACHE_VERSION,
         maxAge: 7 * 24 * 60 * 60 * 1000,
         // Shared links are opened by people outside the household, often on someone else's device: keep nothing.
         dehydrateOptions: {
