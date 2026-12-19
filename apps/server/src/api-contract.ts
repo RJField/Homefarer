@@ -76,6 +76,8 @@ export type Contract = [
   Sends<Reply<Pets[":id"]["avatar"]["$put"]>, { avatar: Avatar }>,
 
   Sends<Reply<Lists["index"]["$get"]>, ShoppingListSummary[]>,
+  Sends<Reply<Lists["archived"]["$get"]>, ShoppingListSummary[]>,
+  Sends<Reply<Lists[":id"]["archived"]["$put"]>, Omit<ShoppingListSummary, "openItems" | "checkedItems" | "preview" | "lastAdded">>,
   Sends<Reply<Lists["index"]["$post"]>, Omit<ShoppingListSummary, "openItems" | "checkedItems" | "preview" | "lastAdded">>,
   Sends<Reply<Lists[":id"]["$get"]>, ShoppingList>,
   Sends<Reply<Lists["past-meals"]["$get"]>, PastMeal[]>,

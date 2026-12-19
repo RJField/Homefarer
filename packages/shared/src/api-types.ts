@@ -411,6 +411,8 @@ export interface ShoppingListSummary {
   preview: string[];
   /** Who added the newest open item, and when. */
   lastAdded: { name: string | null; at: string } | null;
+  /** When the list was archived, or null while it's in use. */
+  archivedAt: string | null;
   updatedAt: string;
 }
 

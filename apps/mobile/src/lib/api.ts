@@ -268,6 +268,9 @@ export const api = {
     request<IngredientCategoryEntry[]>('/api/ingredients', { method: 'POST', body: { names, category: 'staple' } }),
   removeIngredientCategory: (key: string) => request<void>(`/api/ingredients/${encodeURIComponent(key)}`, { method: 'DELETE' }),
   lists: () => request<ShoppingListSummary[]>('/api/lists'),
+  archivedLists: () => request<ShoppingListSummary[]>('/api/lists/archived'),
+  setListArchived: (id: string, archived: boolean) =>
+    request<ShoppingListSummary>(`/api/lists/${id}/archived`, { method: 'PUT', body: { archived } }),
   list: (id: string) => request<ShoppingList>(`/api/lists/${id}`),
   createList: (body: Partial<CreateShoppingList> & { name: string }) =>
     request<ShoppingListSummary>('/api/lists', { method: 'POST', body }),

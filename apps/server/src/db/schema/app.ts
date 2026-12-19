@@ -47,6 +47,12 @@ export const shoppingList = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     kind: shoppingListKind("kind").notNull().default("personal"),
+    /**
+     * Set when someone put the list away once it was done. It leaves the Lists
+     * tab and nothing picks it to add to, but it's kept as a record of what
+     * was bought and can be brought back.
+     */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     ...shareable,
     ...timestamps,
   },

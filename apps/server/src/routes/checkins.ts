@@ -199,9 +199,9 @@ export const checkins = new Hono<AppEnv>()
       if (!input.success) return { error: "Write a message first", status: 400 } as const;
       const body = input.data.body;
 
-      // The list may have been deleted since the week started: pick or make another.
+      // The list may have been deleted or archived since the week started: pick or make another.
       let list = row.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, row.listId) }) : undefined;
-      if (!list) {
+      if (!list || list.archivedAt) {
         list = await weeklyList(db, row.householdId, viewer.userId, row.weekStart);
         await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
       }
@@ -298,7 +298,7 @@ export const checkins = new Hono<AppEnv>()
     if (!input.success) return c.json({ error: "Say which staples are running low" }, 400);
 
     let list = row.listId ? await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, row.listId) }) : undefined;
-    if (!list) {
+    if (!list || list.archivedAt) {
       list = await weeklyList(db, row.householdId, viewer.userId, row.weekStart);
       await db.update(checkin).set({ listId: list.id }).where(eq(checkin.id, row.id));
     }

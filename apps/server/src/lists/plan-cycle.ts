@@ -29,14 +29,14 @@ export async function currentCycleList(db: Db, householdId: string): Promise<str
 }
 
 /**
- * The household's list for the week: its most recently used shared list, or a
- * new one named for the days of the cycle starting on `start`.
+ * The household's list for the week: its most recently used shared list that
+ * isn't archived, or a new one named for the days of the cycle starting on `start`.
  */
 export async function weeklyList(db: Db, householdId: string, ownerId: string, start: string) {
   const [existing] = await db
     .select()
     .from(shoppingList)
-    .where(and(eq(shoppingList.householdId, householdId), eq(shoppingList.visibility, "household")))
+    .where(and(eq(shoppingList.householdId, householdId), eq(shoppingList.visibility, "household"), isNull(shoppingList.archivedAt)))
     .orderBy(desc(shoppingList.updatedAt))
     .limit(1);
   if (existing) return existing;
@@ -109,10 +109,11 @@ export async function startCycle(
   if (!claimed) return null; // Someone else got there first.
 
   const cutoff = since.getTime() < Date.now() ? since : new Date();
+  // Archived lists are a record of what was bought, so their basket stays as it was.
   const shared = await db
     .select()
     .from(shoppingList)
-    .where(and(eq(shoppingList.householdId, householdId), eq(shoppingList.visibility, "household")));
+    .where(and(eq(shoppingList.householdId, householdId), eq(shoppingList.visibility, "household"), isNull(shoppingList.archivedAt)));
   const trips = await db
     .select({ listIds: shoppingTrip.listIds, startedAt: shoppingTrip.startedAt })
     .from(shoppingTrip)

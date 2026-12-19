@@ -124,6 +124,47 @@ describe("me and list summaries", () => {
   });
 });
 
+describe("archiving lists", () => {
+  type Summary = { id: string; archivedAt: string | null; checkedItems: number };
+  const ids = async (user: TestUser, path: string) =>
+    ((await (await user.request(path)).json()) as Summary[]).map((l) => l.id);
+
+  it("moves a done list from everyone's lists to the archive, and back", async () => {
+    const list = await createList(alice, { name: "Done shop", householdId: home, visibility: "household" });
+    const item = (await (await alice.request(`/api/lists/${list.id}/items`, { method: "POST", body: { text: "Milk" } })).json()) as { id: string };
+    await alice.request(`/api/lists/${list.id}/items/${item.id}`, { method: "PATCH", body: { checked: true } });
+
+    const res = await bob.request(`/api/lists/${list.id}/archived`, { method: "PUT", body: { archived: true } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Summary).archivedAt).not.toBeNull();
+    expect(await ids(kid, "/api/lists")).not.toContain(list.id);
+    const archived = (await (await kid.request("/api/lists/archived")).json()) as Summary[];
+    // Kept as a record of what was bought, still openable.
+    expect(archived.find((l) => l.id === list.id)?.checkedItems).toBe(1);
+    expect((await kid.request(`/api/lists/${list.id}`)).status).toBe(200);
+
+    expect((await kid.request(`/api/lists/${list.id}/archived`, { method: "PUT", body: { archived: false } })).status).toBe(200);
+    expect(await ids(alice, "/api/lists")).toContain(list.id);
+    expect(await ids(alice, "/api/lists/archived")).not.toContain(list.id);
+  });
+
+  it("shows the archive only to people who could see the list", async () => {
+    const list = await createList(alice, { name: "Mine, done", householdId: home });
+    await alice.request(`/api/lists/${list.id}/archived`, { method: "PUT", body: { archived: true } });
+    expect(await ids(alice, "/api/lists/archived")).toContain(list.id);
+    expect(await ids(bob, "/api/lists/archived")).not.toContain(list.id);
+    expect((await bob.request(`/api/lists/${list.id}/archived`, { method: "PUT", body: { archived: false } })).status).toBe(404);
+    expect((await outsider.request(`/api/lists/${list.id}/archived`, { method: "PUT", body: { archived: false } })).status).toBe(404);
+  });
+
+  it("brings a list back when something is added to it", async () => {
+    const list = await createList(alice, { name: "Back again", householdId: home, visibility: "household" });
+    await alice.request(`/api/lists/${list.id}/archived`, { method: "PUT", body: { archived: true } });
+    expect((await bob.request(`/api/lists/${list.id}/items`, { method: "POST", body: { text: "Eggs" } })).status).toBe(201);
+    expect(await ids(alice, "/api/lists")).toContain(list.id);
+  });
+});
+
 describe("households through Better Auth", () => {
   it("creates a household and lets an invited person join by link", async () => {
     const owner = await signUp("owner");

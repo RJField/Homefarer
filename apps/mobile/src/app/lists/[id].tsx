@@ -12,7 +12,9 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Household, ItemSource, ListItem, ShoppingList } from '@/lib/api';
 import { shortDay, SLOT_LABEL } from '@/lib/dates';
+import { sinceLabel } from '@/components/shopping-trip-card';
 import {
+  useArchiveList,
   useDeleteItem,
   useDeleteList,
   useIsOnline,
@@ -57,17 +59,23 @@ function ListDetail() {
     <Screen>
       <Stack.Screen options={{ title: list.data.name }} />
       <SyncStatus />
-      <AddItem listId={id} items={list.data.items} />
+      {list.data.archivedAt ? (
+        <ArchivedBanner listId={id} archivedAt={list.data.archivedAt} />
+      ) : (
+        <AddItem listId={id} items={list.data.items} />
+      )}
 
-      <Card style={styles.items}>
-        {open.length === 0 ? (
-          <ThemedText type="small" themeColor="textSecondary" style={styles.emptyItems}>
-            Nothing to get. Add something above.
-          </ThemedText>
-        ) : (
-          open.map((item) => <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />)
-        )}
-      </Card>
+      {open.length > 0 || !list.data.archivedAt ? (
+        <Card style={styles.items}>
+          {open.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.emptyItems}>
+              Nothing to get. Add something above.
+            </ThemedText>
+          ) : (
+            open.map((item) => <ItemRow key={item.id} listId={id} item={item} myId={me.data?.user.id ?? null} />)
+          )}
+        </Card>
+      ) : null}
 
       {/* Shows only when meals from before today still have groceries here. */}
       <ClearPastMeals listId={id} />
@@ -84,6 +92,9 @@ function ListDetail() {
           </Card>
         </>
       ) : null}
+
+      {/* Everything bought: offer to put the list away. */}
+      {!list.data.archivedAt && open.length === 0 && done.length > 0 ? <ArchiveList listId={id} /> : null}
 
       {canManage ? (
         <SettingsSection title="List settings" type="list" id={id}>
@@ -374,6 +385,46 @@ function SharingCard({ list, household, myId }: { list: ShoppingList; household:
         </View>
       ) : null}
       <ErrorText error={setSharing.error} />
+    </Card>
+  );
+}
+
+/** Everything on the list is ticked off: archive it, so it leaves the Lists tab but stays as a record. */
+function ArchiveList({ listId }: { listId: string }) {
+  const archive = useArchiveList();
+  const online = useIsOnline();
+  return (
+    <Card>
+      <ThemedText type="smallBold">All done</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Archive this list to take it off the Lists tab for everyone. It stays in the archive, and you can bring it back.
+      </ThemedText>
+      <ErrorText error={archive.error} />
+      <Button
+        kind="secondary"
+        title={online ? 'Archive list' : 'Needs a connection'}
+        disabled={!online}
+        busy={archive.isPending}
+        onPress={() => archive.mutate({ id: listId, archived: true }, { onSuccess: () => router.replace('/lists') })}
+      />
+    </Card>
+  );
+}
+
+/** Shown on an archived list instead of the add box: when it was put away, and a way to bring it back. */
+function ArchivedBanner({ listId, archivedAt }: { listId: string; archivedAt: string }) {
+  const restore = useArchiveList();
+  const online = useIsOnline();
+  return (
+    <Card>
+      <ThemedText type="small">Archived {sinceLabel(archivedAt)}. Bring it back to add to it or shop from it again.</ThemedText>
+      <ErrorText error={restore.error} />
+      <Button
+        title={online ? 'Bring back' : 'Needs a connection'}
+        disabled={!online}
+        busy={restore.isPending}
+        onPress={() => restore.mutate({ id: listId, archived: false })}
+      />
     </Card>
   );
 }

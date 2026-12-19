@@ -1,7 +1,7 @@
 import {
   createListItemSchema, createShoppingListSchema, updateListItemSchema, visibilitySchema, type MealSlot,
 } from "@homefarer/shared";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
@@ -15,6 +15,7 @@ import { notify } from "../live";
 import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
+import { restoreForAdding } from "../lists/archive";
 import { clearPastMeals, pastMeals } from "../lists/past-meals";
 import { tripItemTicked } from "./trips";
 
@@ -136,49 +137,72 @@ async function parse<T extends z.ZodType>(schema: T, req: Request): Promise<z.in
   return result.success ? result.data : result.error;
 }
 
+const archiveSchema = z.object({ archived: z.boolean() });
+
+/**
+ * The lists the viewer can see that match `where`, as the Lists tab shows
+ * them: what's on each at a glance, who added the newest, and how many are
+ * ticked.
+ */
+async function listSummaries(
+  db: Parameters<typeof viewersOf>[0],
+  viewer: AppEnv["Variables"]["viewer"],
+  where: SQL,
+  order: SQL[],
+) {
+  const openItems = db
+    .select({ listId: listItem.listId, count: count().as("open_items") })
+    .from(listItem)
+    .where(eq(listItem.checked, false))
+    .groupBy(listItem.listId)
+    .as("open_items");
+  const rows = await db
+    .select({ list: shoppingList, openItems: openItems.count })
+    .from(shoppingList)
+    .leftJoin(openItems, eq(openItems.listId, shoppingList.id))
+    .where(and(visibleTo(db, viewer, ITEM_TYPE, shoppingList), where))
+    .orderBy(...order);
+  const ids = rows.map((r) => r.list.id);
+  // What's on each list at a glance: a few open items, newest first, who added the newest, and how many are ticked.
+  const open = ids.length
+    ? await db
+      .select({ listId: listItem.listId, text: listItem.text, at: listItem.createdAt, by: user.name })
+      .from(listItem)
+      .leftJoin(user, eq(user.id, listItem.addedBy))
+      .where(and(inArray(listItem.listId, ids), eq(listItem.checked, false)))
+      .orderBy(desc(listItem.createdAt))
+    : [];
+  const ticked = ids.length
+    ? await db
+      .select({ listId: listItem.listId, count: count() })
+      .from(listItem)
+      .where(and(inArray(listItem.listId, ids), eq(listItem.checked, true)))
+      .groupBy(listItem.listId)
+    : [];
+  return rows.map((r) => {
+    const mine = open.filter((i) => i.listId === r.list.id);
+    const newest = mine[0];
+    return {
+      ...r.list,
+      openItems: r.openItems ?? 0,
+      checkedItems: ticked.find((t) => t.listId === r.list.id)?.count ?? 0,
+      preview: mine.slice(0, LIST_PREVIEW).map((i) => i.text),
+      lastAdded: newest ? { name: newest.by, at: newest.at } : null,
+    };
+  });
+}
+
 export const lists = new Hono<AppEnv>()
+  /** The lists in use. Archived ones are under /archived. */
   .get("/", async (c) => {
     const { db, viewer } = c.var;
-    const openItems = db
-      .select({ listId: listItem.listId, count: count().as("open_items") })
-      .from(listItem)
-      .where(eq(listItem.checked, false))
-      .groupBy(listItem.listId)
-      .as("open_items");
-    const rows = await db
-      .select({ list: shoppingList, openItems: openItems.count })
-      .from(shoppingList)
-      .leftJoin(openItems, eq(openItems.listId, shoppingList.id))
-      .where(visibleTo(db, viewer, ITEM_TYPE, shoppingList))
-      .orderBy(desc(shoppingList.updatedAt));
-    const ids = rows.map((r) => r.list.id);
-    // What's on each list at a glance: a few open items, newest first, who added the newest, and how many are ticked.
-    const open = ids.length
-      ? await db
-        .select({ listId: listItem.listId, text: listItem.text, at: listItem.createdAt, by: user.name })
-        .from(listItem)
-        .leftJoin(user, eq(user.id, listItem.addedBy))
-        .where(and(inArray(listItem.listId, ids), eq(listItem.checked, false)))
-        .orderBy(desc(listItem.createdAt))
-      : [];
-    const ticked = ids.length
-      ? await db
-        .select({ listId: listItem.listId, count: count() })
-        .from(listItem)
-        .where(and(inArray(listItem.listId, ids), eq(listItem.checked, true)))
-        .groupBy(listItem.listId)
-      : [];
-    return c.json(rows.map((r) => {
-      const mine = open.filter((i) => i.listId === r.list.id);
-      const newest = mine[0];
-      return {
-        ...r.list,
-        openItems: r.openItems ?? 0,
-        checkedItems: ticked.find((t) => t.listId === r.list.id)?.count ?? 0,
-        preview: mine.slice(0, LIST_PREVIEW).map((i) => i.text),
-        lastAdded: newest ? { name: newest.by, at: newest.at } : null,
-      };
-    }));
+    return c.json(await listSummaries(db, viewer, isNull(shoppingList.archivedAt), [desc(shoppingList.updatedAt)]));
+  })
+
+  /** Lists put away once they were done, most recently archived first. */
+  .get("/archived", async (c) => {
+    const { db, viewer } = c.var;
+    return c.json(await listSummaries(db, viewer, isNotNull(shoppingList.archivedAt), [desc(shoppingList.archivedAt)]));
   })
 
   .post("/", async (c) => {
@@ -268,6 +292,26 @@ export const lists = new Hono<AppEnv>()
     return c.json(updated);
   })
 
+  /**
+   * Archives a list, or brings it back. Anyone who can tick things off it can
+   * put it away; it leaves everyone's Lists tab, and nothing new goes on it
+   * unless someone adds to it, which brings it back.
+   */
+  .put("/:id/archived", async (c) => {
+    const { db, viewer } = c.var;
+    const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
+    const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
+    if (!list || !access?.view) return c.json({ error: "Not found" }, 404);
+    if (!access.edit) return c.json({ error: "Not allowed" }, 403);
+    const input = await parse(archiveSchema, c.req.raw);
+    if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
+    // Archiving twice keeps the first time, so the archive's order doesn't jump.
+    const archivedAt = input.archived ? (list.archivedAt ?? new Date()) : null;
+    const [row] = await db.update(shoppingList).set({ archivedAt }).where(eq(shoppingList.id, list.id)).returning();
+    await announce(db, row!);
+    return c.json(row);
+  })
+
   .delete("/:id", async (c) => {
     const { db, viewer } = c.var;
     const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
@@ -300,7 +344,8 @@ export const lists = new Hono<AppEnv>()
       });
       return existing ? c.json(existing, 200) : c.json({ error: "Item id already used" }, 409);
     }
-    await db.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, list.id));
+    // Adding to an archived list (an edit made offline before it was put away, say) brings it back.
+    await db.update(shoppingList).set({ updatedAt: new Date(), archivedAt: null }).where(eq(shoppingList.id, list.id));
     await announce(db, list);
     return c.json(row, 201);
   })
@@ -379,7 +424,8 @@ export const lists = new Hono<AppEnv>()
       }
       else if (r.say) parts.push(r.say);
       else if (!changed) parts.push("Got it.");
-      if (changed) await announce(db, list);
+      // Something put on an archived list brings it back.
+      if (changed) await announce(db, done.put.length > 0 ? await restoreForAdding(db, list) : list);
       // The recipes it named, to open from the reply. Only ones this person can see.
       const pointed = r.recipes.flatMap((ref) => recipes.filter((x) => x.ref === ref).map(({ id, title }) => ({ id, title })));
       return c.json({ reply: parts.join(" "), changed, recipes: pointed });

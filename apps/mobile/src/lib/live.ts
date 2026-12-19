@@ -94,6 +94,7 @@ export function useLiveUpdates(enabled: boolean) {
           return;
         }
         qc.invalidateQueries({ queryKey: keys.lists, exact: true });
+        qc.invalidateQueries({ queryKey: keys.archivedLists, exact: true });
         if (message.type === 'list') {
           qc.invalidateQueries({ queryKey: keys.list(message.id) });
           // A trip's progress counts the list's ticks.
