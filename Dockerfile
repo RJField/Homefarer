@@ -6,7 +6,7 @@
 # always built with the web app.
 ARG WEB_APP=build
 
-FROM node:22-slim AS base
+FROM node:25-slim AS base
 # pnpm is fetched once at build time into COREPACK_HOME, where the node user
 # can use it too, so `docker compose exec app pnpm demo` needs no download.
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1 COREPACK_HOME=/opt/corepack
@@ -15,7 +15,7 @@ WORKDIR /repo
 
 # The web app is the same on every platform, so it's built once, on the
 # machine doing the build, instead of under emulation for each platform.
-FROM --platform=$BUILDPLATFORM node:22-slim AS web-deps
+FROM --platform=$BUILDPLATFORM node:25-slim AS web-deps
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=1
 RUN corepack enable
 WORKDIR /repo
