@@ -21,8 +21,17 @@ import { serverVersion } from "../version";
  */
 export async function isServerAdmin(userId: string, email: string | null | undefined): Promise<boolean> {
   if (env.SERVER_ADMINS.length > 0) return Boolean(email && env.SERVER_ADMINS.includes(email.toLowerCase()));
-  const [first] = await systemDb.select({ id: user.id }).from(user).orderBy(asc(user.createdAt), asc(user.id)).limit(1);
-  return first?.id === userId;
+  return (await firstAccount()) === userId;
+}
+
+// The first account never changes once there is one, so it's looked up once. This runs inside a request's
+// transaction (GET /api/me), and every lookup would need a second database connection while holding the first.
+let first: string | null = null;
+async function firstAccount(): Promise<string | null> {
+  if (first) return first;
+  const [row] = await systemDb.select({ id: user.id }).from(user).orderBy(asc(user.createdAt), asc(user.id)).limit(1);
+  first = row?.id ?? null;
+  return first;
 }
 
 const origin = new URL(env.PUBLIC_URL).origin;

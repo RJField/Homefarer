@@ -29,6 +29,12 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Self-hosting
 
+- A stuck server restarts itself instead of staying unreachable. If its
+  database connections stop answering for two minutes while Postgres itself is
+  fine, or it stops responding for 90 seconds, it exits with a note in the log,
+  and Docker starts it again. Postgres also ends any query or idle transaction
+  of the server's that runs over a minute, `/api/health` answers 503 within 5
+  seconds instead of hanging, and requests over 20 seconds are logged.
 - CI installs every change the way the README says (`deploy/test/install-test.sh`):
   setup, sign-in, backup, restore, and an upgrade from the last published
   image. An image is only published after that passes.

@@ -7,6 +7,7 @@ import { loadViewer } from "./access";
 import { auth, noAccountsYet, signInOptions } from "./auth";
 import { db, type Db } from "./db";
 import { asUser } from "./db/request";
+import { databaseAnswers } from "./watchdog";
 import { env } from "./env";
 import { requestSizeLimit, sameOriginChanges, securityHeaders } from "./hardening";
 import { addSocket, removeSocket } from "./live";
@@ -62,6 +63,14 @@ app.use(
   }),
 );
 
+// A request that takes over 20 seconds goes in the log, so a server that slows down or gets stuck says where.
+// Ids and tokens in the path are left out.
+app.use("/api/*", async (c, next) => {
+  const started = Date.now();
+  await next();
+  const ms = Date.now() - started;
+  if (ms > 20_000) console.warn(`Slow request: ${c.req.method} ${c.req.path.replace(/\/[A-Za-z0-9_-]{16,}/g, "/…")} took ${Math.round(ms / 1000)}s (${c.res.status})`);
+});
 app.use("/api/*", requestSizeLimit);
 app.use("/api/*", sameOriginChanges);
 // Visitor analytics, when ANALYTICS=on: which features get used (see src/analytics/visitors.ts).
@@ -69,7 +78,7 @@ app.use("/api/*", countApiCall);
 
 // For uptime checks and container health checks: answers 503 when the database can't be reached.
 app.get("/api/health", async (c) => {
-  const ok = await db.execute(sql`select 1`).then(() => true, () => false);
+  const ok = await databaseAnswers();
   c.header("Cache-Control", "no-store");
   return c.json({ ok, version: serverVersion }, ok ? 200 : 503);
 });
