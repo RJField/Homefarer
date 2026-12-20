@@ -1,4 +1,4 @@
-import type { Me, PersonTimeline, VisitorReport } from "@homefarer/shared";
+import type { IpTimeline, Me, PersonTimeline, VisitorReport } from "@homefarer/shared";
 import { screenPattern } from "@homefarer/shared";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -202,6 +202,18 @@ describe("detailed analytics", () => {
     const timeline = (await (await admin.request(`/api/admin/analytics/people/${robin.id}`)).json()) as PersonTimeline;
     expect(timeline.events.map((e) => e.kind)).toEqual(["api", "error", "event", "page", "timing", "page"]);
     expect((await robin.request(`/api/admin/analytics/people/${robin.id}`)).status).toBe(404);
+
+    const ip = report.ips.find((r) => r.ip === "198.51.100.42");
+    // The API call above came without a forwarded address, so only the batch is from this one.
+    expect(ip).toMatchObject({ screens: 2, apiCalls: 0 });
+    const fromIp = (await (await admin.request("/api/admin/analytics/ip?ip=198.51.100.42")).json()) as IpTimeline;
+    expect(fromIp.people).toEqual([{ userId: robin.id, name: "Detailed", email: expect.any(String) }]);
+    expect(fromIp.events.map((e) => e.kind)).toEqual(["error", "event", "page", "timing", "page"]);
+    expect(fromIp.events.every((e) => e.userId === robin.id && e.ip === "198.51.100.42")).toBe(true);
+    const elsewhere = (await (await admin.request("/api/admin/analytics/ip?ip=203.0.113.9")).json()) as IpTimeline;
+    expect(elsewhere.events).toEqual([]);
+    expect((await admin.request("/api/admin/analytics/ip")).status).toBe(404);
+    expect((await robin.request("/api/admin/analytics/ip?ip=198.51.100.42")).status).toBe(404);
   });
 
   it("records nothing of someone who opted out", async () => {

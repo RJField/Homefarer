@@ -692,8 +692,8 @@ export interface VisitorReport {
     ip: string | null;
     ips: number;
   }[];
-  /** Detailed mode only: the IP addresses visits came from, most visitors first. */
-  ips: { ip: string; visitors: number; people: number; lastAt: string }[];
+  /** Detailed mode only: the IP addresses visits and calls came from, most recently seen first. */
+  ips: { ip: string; visitors: number; people: number; screens: number; apiCalls: number; firstAt: string; lastAt: string }[];
 }
 
 /** Detailed mode only: one person's recent activity, newest first. */
@@ -702,23 +702,34 @@ export interface PersonTimeline {
   name: string;
   email: string;
   optedOut: boolean;
-  events: {
-    at: string;
-    kind: "page" | "event" | "error" | "timing" | "api";
-    path: string;
-    name: string | null;
-    props: Record<string, string | number | boolean> | null;
-    status: number | null;
-    durationMs: number | null;
-    session: string | null;
-    platform: string | null;
-    device: string | null;
-    browser: string | null;
-    os: string | null;
-    appVersion: string | null;
-    country: string | null;
-    ip: string | null;
-  }[];
+  events: ActivityEvent[];
+}
+
+/** Detailed mode only: everything recorded from one IP address, signed in or not, newest first. */
+export interface IpTimeline {
+  ip: string;
+  /** The signed-in people seen from it in the period. */
+  people: { userId: string; name: string; email: string }[];
+  events: (ActivityEvent & { userId: string | null })[];
+}
+
+/** One recorded screen, action, error, screen time or API call. */
+export interface ActivityEvent {
+  at: string;
+  kind: "page" | "event" | "error" | "timing" | "api";
+  path: string;
+  name: string | null;
+  props: Record<string, string | number | boolean> | null;
+  status: number | null;
+  durationMs: number | null;
+  session: string | null;
+  platform: string | null;
+  device: string | null;
+  browser: string | null;
+  os: string | null;
+  appVersion: string | null;
+  country: string | null;
+  ip: string | null;
 }
 
 /** GET /api/public/server-info: what the phone apps check before moving to a server. */
