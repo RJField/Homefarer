@@ -59,6 +59,8 @@ export function PlanWeekSheet({
   const recent = useMealPlan(addDays(now, -28), addDays(now, -1));
 
   const [picked, setPicked] = useState<Spot | null>(null);
+  // Whether the day's dish list shows every meal (All, the default) or only the meal in focus.
+  const [showAll, setShowAll] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [busy, setBusy] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export function PlanWeekSheet({
   // What's picked, while it's still one of the days shown; else the first open dinner (or the household's usual meal).
   const focus: Spot | null =
     picked && days.includes(picked.day) ? picked : nextOpen(first) ?? (days[0] ? { day: days[0], slot: slotsOn(days[0]).includes(first) ? first : slotsOn(days[0])[0]! } : null);
-  const focusMeals = focus ? mealsOn(focus.day).sort((a, b) => MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot)) : [];
+  const focusMeals = focus ? mealsOn(focus.day).filter((m) => showAll || m.slot === focus.slot).sort((a, b) => MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot)) : [];
   const everythingPlanned = days.length > 0 && days.every((d) => times.slots.every((s) => !isOpen({ day: d, slot: s })));
   // Where Next goes: the next day with this meal still open, else another open meal.
   const next = focus ? nextOpen(focus.slot, focus.day, focus) : null;
@@ -159,6 +161,7 @@ export function PlanWeekSheet({
       void qc.invalidateQueries({ queryKey: keys.lists });
     }
     setPicked(null);
+    setShowAll(true);
     setAdded(0);
     setChanged(false);
     setSearch('');
@@ -207,6 +210,7 @@ export function PlanWeekSheet({
                       // Keep the meal in focus when the new day has it; else that day's first open meal, else its first.
                       const slot = focus && dots.includes(focus.slot) ? focus.slot : dots.find((s) => isOpen({ day: d, slot: s })) ?? dots[0]!;
                       setPicked({ day: d, slot });
+                      setShowAll(true);
                     }}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
@@ -251,12 +255,17 @@ export function PlanWeekSheet({
 
           {focus && focusSlots.length > 1 ? (
             <View style={styles.mealChips} accessibilityRole="radiogroup">
+              {/* All lists the whole day's dishes; a meal shows only its own, and new recipes go to it. */}
+              <Chip label="All" selected={showAll} onPress={() => setShowAll(true)} />
               {focusSlots.map((s) => (
                 <Chip
                   key={s}
                   label={`${SLOT_LABEL[s]}${has({ day: focus.day, slot: s }) ? ' ✓' : ''}`}
-                  selected={focus.slot === s}
-                  onPress={() => setPicked({ day: focus.day, slot: s })}
+                  selected={!showAll && focus.slot === s}
+                  onPress={() => {
+                    setPicked({ day: focus.day, slot: s });
+                    setShowAll(false);
+                  }}
                 />
               ))}
             </View>
