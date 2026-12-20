@@ -279,6 +279,14 @@ describe("the household in the app's rooms", () => {
     }
   });
 
+  it("lets the pet steal a sock in the utility room some days", () => {
+    const sockDays = Array.from({ length: 30 }, (_, d) => `2026-11-${String(d + 1).padStart(2, "0")}`).filter((rotation) =>
+      paths(roomSceneArt({ room: "utility", cast: family, seed: "home-1", rotation }).nodes).some((d) => d.startsWith("M-3.4 -1.6H3.4")),
+    );
+    expect(sockDays.length).toBeGreaterThan(3);
+    expect(sockDays.length).toBeLessThan(20);
+  });
+
   it("has no hearts", () => {
     for (const room of ROOM_SCENE_ROOMS) {
       expect(paths(roomSceneArt({ room, cast: big, seed: "home-1" }).nodes)).not.toContain("M0 3C-6 -2 -5 -8 0 -5C5 -8 6 -2 0 3Z");
