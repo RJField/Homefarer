@@ -181,6 +181,7 @@ function Root() {
             <Stack.Screen name="dietary" options={{ title: 'Your dietary needs' }} />
             <Stack.Screen name="visitors/index" options={{ title: 'Usage analytics' }} />
             <Stack.Screen name="visitors/person" options={{ title: 'Activity' }} />
+            <Stack.Screen name="visitors/ip" options={{ title: 'Activity from an address' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
             <Stack.Screen name="chores/edit" options={{ title: 'Chore' }} />
             <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />

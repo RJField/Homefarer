@@ -1,5 +1,5 @@
-import type { PersonTimeline, VisitorReport } from "@homefarer/shared";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import type { ActivityEvent, IpTimeline, PersonTimeline, VisitorReport } from "@homefarer/shared";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { systemDb } from "../db/request";
 import { analyticsEvent, analyticsOptOut, user } from "../db/schema";
@@ -191,11 +191,13 @@ export async function visitorReport(days: number, now = new Date()): Promise<Vis
     where e.at >= ${since} and e.user_id is not null
     group by e.user_id, u.name, u.email order by last_at desc limit 200`);
 
-  // Detailed mode: the addresses visits came from, with how many people used each.
+  // Detailed mode: the addresses visits and calls came from, with how many people used each and what came from it.
   const ips = await rows<Record<string, unknown>>(sql`
-    select ip, count(distinct (date_trunc('day', at, 'UTC'), visitor)) as visitors, count(distinct user_id) as people, max(at) as last_at
+    select ip, count(distinct (date_trunc('day', at, 'UTC'), visitor)) as visitors, count(distinct user_id) as people,
+      count(*) filter (where kind = 'page') as screens, count(*) filter (where kind = 'api') as api_calls,
+      min(at) as first_at, max(at) as last_at
     from analytics_event where at >= ${since} and ip is not null
-    group by ip order by visitors desc, last_at desc limit 25`);
+    group by ip order by last_at desc limit 100`);
 
   const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : new Date(String(v)).toISOString());
   const visitors = num(summary?.visitors);
@@ -249,7 +251,10 @@ export async function visitorReport(days: number, now = new Date()): Promise<Vis
     flows: flows.map((f) => ({ from: String(f.from), to: String(f.to), count: num(f.count) })),
     funnel,
     retention,
-    ips: ips.map((r) => ({ ip: String(r.ip), visitors: num(r.visitors), people: num(r.people), lastAt: iso(r.last_at) })),
+    ips: ips.map((r) => ({
+      ip: String(r.ip), visitors: num(r.visitors), people: num(r.people), screens: num(r.screens), apiCalls: num(r.api_calls),
+      firstAt: iso(r.first_at), lastAt: iso(r.last_at),
+    })),
     people: people.map((p) => ({
       userId: String(p.user_id), name: String(p.name), email: String(p.email), firstAt: iso(p.first_at), lastAt: iso(p.last_at),
       sessions: num(p.sessions), screens: num(p.screens), actions: num(p.actions), apiCalls: num(p.api_calls), errors: num(p.errors),
@@ -323,9 +328,29 @@ export async function personTimeline(userId: string, days: number, now = new Dat
     name: person.name,
     email: person.email,
     optedOut: Boolean(optOut),
-    events: events.map((e) => ({
-      at: e.at.toISOString(), kind: e.kind, path: e.path, name: e.name, props: e.props, status: e.status, durationMs: e.durationMs,
-      session: e.session, platform: e.platform, device: e.device, browser: e.browser, os: e.os, appVersion: e.appVersion, country: e.country, ip: e.ip,
-    })),
+    events: events.map(activity),
+  };
+}
+
+/** Everything recorded from one IP address, signed in or not, newest first, for the IP list's drill-down (detailed mode). */
+export async function ipTimeline(ip: string, days: number, now = new Date()): Promise<IpTimeline> {
+  const since = new Date(now.getTime() - days * 86_400_000);
+  const events = await systemDb
+    .select()
+    .from(analyticsEvent)
+    .where(and(eq(analyticsEvent.ip, ip), gte(analyticsEvent.at, since)))
+    .orderBy(desc(analyticsEvent.at))
+    .limit(1000);
+  const ids = [...new Set(events.map((e) => e.userId).filter((id): id is string => id !== null))];
+  const people = ids.length
+    ? await systemDb.select({ userId: user.id, name: user.name, email: user.email }).from(user).where(inArray(user.id, ids))
+    : [];
+  return { ip, people, events: events.map((e) => ({ ...activity(e), userId: e.userId })) };
+}
+
+function activity(e: typeof analyticsEvent.$inferSelect): ActivityEvent {
+  return {
+    at: e.at.toISOString(), kind: e.kind, path: e.path, name: e.name, props: e.props, status: e.status, durationMs: e.durationMs,
+    session: e.session, platform: e.platform, device: e.device, browser: e.browser, os: e.os, appVersion: e.appVersion, country: e.country, ip: e.ip,
   };
 }

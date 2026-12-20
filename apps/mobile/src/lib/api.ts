@@ -44,6 +44,7 @@ import type {
   HouseholdInsights,
   HouseholdPet,
   InvitationPreview,
+  IpTimeline,
   PersonTimeline,
   WaitingInvitations,
   IngredientCategoryEntry,
@@ -199,6 +200,8 @@ export const api = {
   /** One person's recent activity, for the people in ANALYTICS_ADMINS (detailed mode). */
   personTimeline: (userId: string, days: number) =>
     request<PersonTimeline>(`/api/admin/analytics/people/${encodeURIComponent(userId)}?days=${days}`),
+  /** Everything from one IP address, for the people in ANALYTICS_ADMINS (detailed mode). */
+  ipTimeline: (ip: string, days: number) => request<IpTimeline>(`/api/admin/analytics/ip?ip=${encodeURIComponent(ip)}&days=${days}`),
   /** What the household has been up to over the last few weeks, to the given day. */
   insights: (householdId: string, to: string, weeks: number) =>
     request<HouseholdInsights>(`/api/insights?household=${encodeURIComponent(householdId)}&to=${to}&weeks=${weeks}`),

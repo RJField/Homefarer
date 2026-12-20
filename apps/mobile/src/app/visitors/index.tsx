@@ -242,13 +242,29 @@ function Detailed({ report }: { report: VisitorReport }) {
 
       <Card>
         <ThemedText type="smallBold">IP addresses</ThemedText>
-        <BarList
-          rows={report.ips.map((r) => ({
-            label: r.ip,
-            value: r.visitors,
-            detail: `${plural(r.visitors, 'visitor')}${r.people ? ` · ${plural(r.people, 'person', 'people')}` : ''} · ${when(r.lastAt)}`,
-          }))}
-        />
+        <ThemedText type="small" themeColor="textSecondary">
+          Most recently seen first. Tap one for everything that came from it.
+        </ThemedText>
+        {report.ips.length === 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Nothing yet
+          </ThemedText>
+        ) : (
+          report.ips.map((r) => (
+            <Pressable
+              key={r.ip}
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/visitors/ip', params: { ip: r.ip } })}
+              style={({ pressed }) => [styles.person, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}>
+              <ThemedText type="smallBold">{r.ip}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Last seen {when(r.lastAt)} · {plural(r.visitors, 'visitor')}
+                {r.people ? ` · ${plural(r.people, 'person', 'people')}` : ' · signed out'} · {plural(r.screens, 'screen')} ·{' '}
+                {plural(r.apiCalls, 'API call')}
+              </ThemedText>
+            </Pressable>
+          ))
+        )}
       </Card>
 
       <Card>
