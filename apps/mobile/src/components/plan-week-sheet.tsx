@@ -35,7 +35,8 @@ const lower = (slot: MealSlot) => SLOT_LABEL[slot].toLowerCase();
  * "Plan menu": fill the next seven days' meals with recipes, one tap each. The days and meals offered are the ones the
  * household plans (Meal settings). Pick a day and a meal (breakfast, lunch or dinner), tap a recipe, and it's planned
  * there, with its groceries on the list. A meal can hold several dishes (a main, a side, a dessert), so focus stays on
- * it; Next moves on to the next day with that meal still open. The day in focus lists what's already on it, each with an × to take it off again.
+ * it. When the household plans more than one meal a day, every tapped recipe pops up a choice of which meal it's for;
+ * the All / Lunch / Dinner chips only filter the day's dish list. Next moves on to the next day with a meal still open. The day in focus lists what's already on it, each with an × to take it off again.
  */
 export function PlanWeekSheet({
   visible,
@@ -61,6 +62,8 @@ export function PlanWeekSheet({
   const [picked, setPicked] = useState<Spot | null>(null);
   // Whether the day's dish list shows every meal (All, the default) or only the meal in focus.
   const [showAll, setShowAll] = useState(true);
+  // A tapped recipe waits here while you choose which of the day's meals it goes to.
+  const [choosing, setChoosing] = useState<RecipeSummary | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [busy, setBusy] = useState<string | null>(null);
@@ -119,9 +122,10 @@ export function PlanWeekSheet({
   /** The sheet's own copy of the plan, changed in place so the strip follows each tap straight away. */
   const editPlan = (change: (meals: Meal[]) => Meal[]) => qc.setQueryData<Meal[]>(keys.planRange(from, to), (old) => change(old ?? []));
 
-  async function planRecipe(recipe: RecipeSummary) {
+  async function planRecipe(recipe: RecipeSummary, slot?: MealSlot) {
     if (!focus || busy) return;
-    const spot = focus;
+    const spot = { day: focus.day, slot: slot ?? focus.slot };
+    setChoosing(null);
     setBusy(recipe.id);
     setError(null);
     try {
@@ -129,7 +133,7 @@ export function PlanWeekSheet({
       editPlan((meals) => [...meals.filter((m) => m.id !== meal.id), meal]);
       setAdded((n) => n + 1);
       setChanged(true);
-      // Stay on this meal, so a side, salad or dessert can go with it; Next moves on.
+      // Stay on this day and meal, so a side, salad or dessert can go with it; Next moves on.
       setPicked(spot);
     } catch (e) {
       setError(e);
@@ -162,6 +166,7 @@ export function PlanWeekSheet({
     }
     setPicked(null);
     setShowAll(true);
+    setChoosing(null);
     setAdded(0);
     setChanged(false);
     setSearch('');
@@ -171,6 +176,14 @@ export function PlanWeekSheet({
 
   const range = days.length ? `${weekday(days[0]!)} ${fromDay(days[0]!).getDate()} – ${weekday(days[days.length - 1]!)} ${fromDay(days[days.length - 1]!).getDate()}` : '';
   const focusSlots = focus ? slotsOn(focus.day) : [];
+  // The day has more than one meal: every recipe asks which one it's for, never a guess. The meal chips only filter.
+  const asking = focusSlots.length > 1;
+  // Next, while asking: the next day with any meal still open, on its first open meal.
+  const nextDay = (() => {
+    if (!focus) return null;
+    const d = days.find((x) => x > focus.day && slotsOn(x).some((s) => isOpen({ day: x, slot: s })));
+    return d ? { day: d, slot: slotsOn(d).find((s) => isOpen({ day: d, slot: s }))! } : null;
+  })();
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
@@ -211,6 +224,7 @@ export function PlanWeekSheet({
                       const slot = focus && dots.includes(focus.slot) ? focus.slot : dots.find((s) => isOpen({ day: d, slot: s })) ?? dots[0]!;
                       setPicked({ day: d, slot });
                       setShowAll(true);
+                      setChoosing(null);
                     }}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
@@ -233,7 +247,7 @@ export function PlanWeekSheet({
                     <View style={styles.dots}>
                       {dots.map((s) => {
                         const full = planned.some((m) => m.slot === s);
-                        const current = on && focus?.slot === s;
+                        const current = on && !showAll && focus?.slot === s;
                         return (
                           <View
                             key={s}
@@ -255,7 +269,7 @@ export function PlanWeekSheet({
 
           {focus && focusSlots.length > 1 ? (
             <View style={styles.mealChips} accessibilityRole="radiogroup">
-              {/* All lists the whole day's dishes; a meal shows only its own, and new recipes go to it. */}
+              {/* A filter on the day's dish list: All, or one meal's dishes. Where new recipes go is asked on each tap. */}
               <Chip label="All" selected={showAll} onPress={() => setShowAll(true)} />
               {focusSlots.map((s) => (
                 <Chip
@@ -265,13 +279,25 @@ export function PlanWeekSheet({
                   onPress={() => {
                     setPicked({ day: focus.day, slot: s });
                     setShowAll(false);
+                    setChoosing(null);
                   }}
                 />
               ))}
             </View>
           ) : null}
 
-          {focus ? (
+          {focus && asking ? (
+            <View style={styles.helpRow}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                Tap a recipe, then choose which meal on{' '}
+                <ThemedText type="smallBold" themeColor="tint">
+                  {weekdayLong(focus.day)}
+                </ThemedText>{' '}
+                it&apos;s for.
+              </ThemedText>
+              {nextDay ? <Button kind="secondary" title={`${weekday(nextDay.day)} ›`} onPress={() => setPicked(nextDay)} style={styles.next} /> : null}
+            </View>
+          ) : focus ? (
             <View style={styles.helpRow}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
                 {has(focus) ? (
@@ -339,12 +365,43 @@ export function PlanWeekSheet({
               </ThemedText>
             ) : null}
             {shown.map((r) => (
-              <RecipeTile key={r.id} recipe={r} busy={busy === r.id} disabled={!focus || !online || Boolean(busy)} onPress={() => planRecipe(r)} />
+              <RecipeTile key={r.id} recipe={r} busy={busy === r.id} disabled={!focus || !online || Boolean(busy)} onPress={() => (asking ? setChoosing(r) : planRecipe(r))} />
             ))}
           </ScrollView>
 
           <ErrorText error={error} />
-          <Button title={added ? `Done · ${added} ${added === 1 ? 'meal' : 'meals'} added` : changed ? 'Done' : 'Close'} kind={changed ? 'primary' : 'secondary'} onPress={close} />
+          <Button title={added ? `Done · ${added} ${added === 1 ? 'dish' : 'dishes'} added` : changed ? 'Done' : 'Close'} kind={changed ? 'primary' : 'secondary'} onPress={close} />
+
+          {choosing && focus ? (
+            // Which meal the tapped recipe goes to: a pop-up over the sheet, so it's never a guess.
+            <View style={styles.popupLayer}>
+              <Pressable accessibilityLabel="Cancel" onPress={() => setChoosing(null)} style={styles.popupScrim} />
+              <View
+                accessibilityViewIsModal
+                style={[styles.popup, { backgroundColor: theme.background, borderColor: theme.border }]}>
+                <ThemedText type="smallBold" accessibilityRole="header">
+                  Add {choosing.title} to {weekdayLong(focus.day)}&apos;s…
+                </ThemedText>
+                {focusSlots.map((s) => {
+                  const there = mealsOn(focus.day).filter((m) => m.slot === s);
+                  return (
+                    <Pressable
+                      key={s}
+                      onPress={() => planRecipe(choosing, s)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${SLOT_LABEL[s]}${there.length ? `, has ${there.map((m) => m.title).join(', ')}` : ''}`}
+                      style={({ pressed }) => [styles.popupOption, { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.8 : 1 }]}>
+                      <ThemedText type="smallBold">{SLOT_LABEL[s]}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                        {there.length ? `With ${there.map((m) => m.title).join(', ')}` : 'Nothing yet'}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+                <Button kind="secondary" title="Cancel" onPress={() => setChoosing(null)} />
+              </View>
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -410,6 +467,10 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 3, height: 8, alignItems: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, borderWidth: 1 },
   dotCurrent: { width: 8, height: 8, borderRadius: 4, borderWidth: 2 },
+  popupLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'center', padding: Spacing.four },
+  popupScrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.5)', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  popup: { borderWidth: 1, borderRadius: 18, padding: Spacing.three, gap: Spacing.two },
+  popupOption: { borderRadius: 12, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three, gap: 2, minHeight: 52, justifyContent: 'center' },
   helpRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   next: { paddingHorizontal: Spacing.three, minHeight: 36 },
   mealChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
