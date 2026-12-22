@@ -8,7 +8,7 @@
  * Adding a route the app uses? Add its line here.
  */
 import type {
-  Avatar, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
+  Avatar, BuildTurn, BuiltRecipe, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
   DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, StaplesToConfirm, Me, Meal, MealChoreSettings,
   MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ServerCheck, ServerStatus, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
@@ -29,6 +29,7 @@ import type { mealPlan } from "./routes/meal-plan";
 import type { mealProposals } from "./routes/meal-proposals";
 import type { pets } from "./routes/pets";
 import type { push } from "./routes/push";
+import type { recipeBuilder } from "./routes/recipe-builder";
 import type { recipes } from "./routes/recipes";
 import type { adminServer } from "./routes/server";
 import type { publicShares, shares } from "./routes/shares";
@@ -95,6 +96,8 @@ export type Contract = [
   Sends<Reply<Recipes[":id"]["sharing"]["$put"]>, SavedRecipe>,
   Sends<Reply<Recipes[":id"]["to-list"]["$post"]>, { added: number; merged: number }>,
   Sends<Reply<Recipes["suggest-tags"]["$post"]>, { tags: string[]; suggestedWith: "ai" | "rules" }>,
+  Sends<Reply<Client<typeof recipeBuilder>["turn"]["$post"]>, BuildTurn>,
+  Sends<Reply<Client<typeof recipeBuilder>["recipe"]["$post"]>, BuiltRecipe>,
 
   Sends<Reply<MealPlan["index"]["$get"]>, Meal[]>,
   Sends<Reply<MealPlan["index"]["$post"]>, Meal>,
