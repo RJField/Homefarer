@@ -9,6 +9,16 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Text messages
+
+- **Ask someone without the app to help with an event**, by text message.
+  They reply in their own words, their answer shows on the event, they get a
+  reminder before it starts, and they see only what you sent.
+- **Answer Homefarer by text**: link your phone on the Household page to get
+  the weekly check-in as a text, and, with AI on, to text the Home assistant.
+- Off until you set `TEXT_PROVIDER`: your own Android phone and SIM, or
+  Twilio. See "Text messages" in the self-hosting guide.
+
 ### Recipes
 
 - **Let's build a recipe**, under Add a recipe: with AI on, answer a few

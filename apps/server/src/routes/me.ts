@@ -12,6 +12,7 @@ import type { AppEnv } from "../app";
 import { analyticsOptOut, dietaryNeed, householdPet, member, organization, user, userAvatar } from "../db/schema";
 import { asRole } from "../access";
 import { isAnalyticsAdmin, rememberOptOut } from "../analytics/visitors";
+import { textChannel } from "../text/channel";
 import { isServerAdmin } from "./server";
 import { afterCommit } from "../db/request";
 
@@ -48,6 +49,7 @@ export const me = new Hono<AppEnv>()
       analyticsAdmin,
       analyticsOptOut: analyticsOptOutRow.length > 0,
       serverAdmin: await isServerAdmin(viewer.userId, person.email),
+      texts: textChannel() !== null,
     };
     if (householdIds.length === 0) return c.json({ user: person, households: [], ai, aiAvailable, aiSetup, ...analytics });
 

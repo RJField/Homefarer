@@ -12,6 +12,7 @@ import { systemDb } from "../db/request";
 import { user } from "../db/schema";
 import { env } from "../env";
 import { mailEnabled, mailFrom, sendMailOrThrow } from "../mail";
+import { incomingUrl, textChannel } from "../text/channel";
 import { serverVersion } from "../version";
 
 /**
@@ -67,6 +68,7 @@ export const adminServer = new Hono<AppEnv>()
         model: currentAi()?.name.replace(/^[^:]+:/, "") ?? null,
         limitPerHour: env.AI_LIMIT_PER_HOUR,
       },
+      texts: { provider: textChannel()?.name ?? "off", incomingUrl, limitPerDay: env.TEXT_LIMIT_PER_DAY },
       push: {
         keys: env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? "environment" : "generated",
         subject: env.VAPID_SUBJECT ?? null,

@@ -13,6 +13,7 @@ import { dietarySummary } from '@/components/dietary';
 import { InviteCard } from '@/components/invite-card';
 import { NotificationsCard } from '@/components/notifications-card';
 import { SignInMethodsCard } from '@/components/sign-in-methods-card';
+import { MyTextsCard, PeopleToTextCard } from '@/components/texts-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -52,6 +53,7 @@ function HouseholdDetail() {
       {household && household.role === 'owner' ? <InviteCard household={household} /> : null}
       {household && me.data ? <AiCard household={household} available={me.data.aiAvailable} setup={me.data.aiSetup} /> : null}
       {household ? <WordsCard canChange={household.role === 'owner'} keeper={settingsKeeper(household)} /> : null}
+      {me.data?.texts && (household?.role === 'owner' || household?.role === 'adult') ? <PeopleToTextCard /> : null}
       {me.data?.serverAdmin ? <ServerCard /> : null}
       {/* Below here is about you and this device, not the household. */}
       <ThemedText type="subtitle" style={styles.section} accessibilityRole="header">
@@ -60,6 +62,7 @@ function HouseholdDetail() {
       {/* Whoever runs the server can set up Google; only the owner needs to hear that it isn't. */}
       {me.data ? <CalendarCard showUnavailable={!household || household.role === 'owner'} /> : null}
       {me.data ? <NotificationsCard /> : null}
+      {household && me.data?.texts ? <MyTextsCard ai={me.data.ai} /> : null}
       {me.data ? <SignInMethodsCard returnTo="/household" /> : null}
       <AppearanceCard />
       {me.data ? <Account name={me.data.user.name} email={me.data.user.email} optedOut={Boolean(me.data.analyticsOptOut)} /> : null}

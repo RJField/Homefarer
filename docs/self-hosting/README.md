@@ -230,6 +230,40 @@ A household on its own AI never falls back to the server's: if its key stops wor
 
 Each person can make up to 60 AI calls an hour (`AI_LIMIT_PER_HOUR`, 0 for no cap), so a runaway client or a stranger can't run up your AI bill. Over the cap, imports and tags use the simple rules and the chat features say to try again later.
 
+### Text messages (optional)
+
+Off by default. With it on:
+
+- An adult can ask **someone without Homefarer** (a grandparent, a sitter) to help with a family event. They get a plain text, reply in their own words, and their yes or no shows on the event. If they say yes they get a reminder. Anything they ask is passed on to whoever asked them, who can answer from the event.
+- Everyone in the household can link **their own phone** (Household, You, Text Homefarer) and answer the weekly check-in by text, or, with AI on, text the Home assistant ("we need milk", "I did the bins").
+
+Replies arrive at `PUBLIC_URL/api/public/texts/incoming`, so whatever sends the texts has to be able to reach your server over https. Each one is checked against the provider's signature, and texts from numbers nobody here knows are dropped without being kept.
+
+| Setting | Use |
+| --- | --- |
+| `TEXT_PROVIDER=android` | Your own Android phone and SIM, through the open-source [SMS Gateway for Android](https://sms-gate.app) app. Texts cost what your phone plan charges, and no texting company beyond your own carrier sees them. Set `TEXT_GATEWAY_URL`, `TEXT_GATEWAY_USER`, `TEXT_GATEWAY_PASSWORD` and `TEXT_GATEWAY_SIGNING_KEY`. |
+| `TEXT_PROVIDER=twilio` | A [Twilio](https://www.twilio.com) number, paid per message. Twilio sees every text and the numbers. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM` (the number, or a messaging service's `MG…` id). |
+| `TEXT_LIMIT_PER_DAY` | Most texts one household can send in 24 hours (default 100, 0 for no cap). |
+
+**An Android phone.** Install the app from its site and turn on its local server. `TEXT_GATEWAY_URL` is the phone's address, such as `http://192.168.1.20:8080` (give the phone a fixed address in your router), and the user and password are on the app's Home tab. The signing key is under Settings, Webhooks. Then tell the phone where replies go, once:
+
+```bash
+curl -u USER:PASSWORD -H "Content-Type: application/json" \
+  -d '{"url": "https://homefarer.example.com/api/public/texts/incoming", "event": "sms:received"}' \
+  http://192.168.1.20:8080/webhooks
+```
+
+The phone sends every text it receives to that address, so use a spare phone and SIM rather than your own. The phone's clock has to be right: signatures more than 5 minutes off are refused.
+
+**Twilio.** In the console, open the number's messaging settings and set "A message comes in" to a webhook, `https://homefarer.example.com/api/public/texts/incoming`, with HTTP POST. The address has to match `PUBLIC_URL` exactly, since it's part of the signature. Some countries ask you to register before a number may send texts.
+
+Good to know:
+
+- **What someone outside sees:** the words you send them (shown in full before they go), your first name and the household's name. Nothing else about the household, and the AI that reads their reply sees only that conversation.
+- **STOP** ends all texts to a number, for every household on the server, until it texts START.
+- **A sender's number can be faked.** Someone who knows a member's number could add things to the grocery list or change chores by text, but never see an answer: those go to the real phone.
+- Numbers are kept in your database, and are only shown to the household's adults (your own only to you).
+
 ### Usage analytics (optional)
 
 For whoever runs the server. Off by default, and in either mode everything stays in this server's database: no third-party script, service or cookie. List who may see the dashboard in `ANALYTICS_ADMINS` (email addresses, comma-separated); they get **Open usage analytics** on the Insights screen. Rows are deleted after `ANALYTICS_RETENTION_DAYS` (180 by default), and signed-in requests can't read them at all: only the server's own connection can. Browsers sending Do Not Track or Global Privacy Control, bots and link previews aren't counted.

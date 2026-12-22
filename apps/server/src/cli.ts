@@ -72,6 +72,8 @@ AI_MODEL=
 # Email for invites and "forgot password", such as smtps://user:password@mail.example.com:465
 SMTP_URL=
 MAIL_FROM=
+# Text messages: off, android (your own phone and SIM) or twilio. The guide lists the other settings each needs.
+TEXT_PROVIDER=off
 # Sign in with Google and Google Calendar
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=`);

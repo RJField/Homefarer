@@ -16,6 +16,7 @@ import type { MealTimes } from "./meal-times";
 import type { PlanCycle } from "./plan-cycle";
 import type { MealSlot, RecipeIngredient } from "./schemas";
 import type { Role, Visibility } from "./sharing";
+import type { EventHelper } from "./texts";
 
 export interface ChatSummary {
   id: string;
@@ -274,6 +275,8 @@ export interface FamilyEvent {
   ownerId: string;
   canEdit: boolean;
   canManage: boolean;
+  /** People outside the household asked by text to help with it. */
+  helpers?: EventHelper[];
 }
 
 export interface ShareLink {
@@ -360,6 +363,8 @@ export interface Me {
   analyticsOptOut?: boolean;
   /** Whether this person runs the server (SERVER_ADMINS, or else the first account): they see its setup. */
   serverAdmin?: boolean;
+  /** Whether this server can send and receive text messages. */
+  texts?: boolean;
 }
 
 /** How each part of the server is set up, for whoever runs it (GET /api/admin/server). Never includes a secret. */
@@ -374,6 +379,7 @@ export interface ServerStatus {
   google: { configured: boolean; redirectUri: string; origin: string };
   apple: { configured: boolean; returnUrl: string };
   ai: { provider: 'off' | 'anthropic' | 'openai-compatible'; model: string | null; limitPerHour: number };
+  texts: { provider: 'off' | 'android' | 'twilio'; incomingUrl: string; limitPerDay: number };
   push: { keys: 'environment' | 'generated'; subject: string | null };
   backups: { dir: string | null; hour: number; keepDays: number; keepWeeks: number; latest: { name: string; at: string } | null };
   analytics: 'off' | 'on' | 'detailed';
