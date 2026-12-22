@@ -79,6 +79,13 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Avatars
 
+- Everyone has been redrawn, people and pets, in a bolder flat style: rounder
+  faces with ears, noses and livelier eyes, big solid hair, patterns that run
+  right off the edge of the clothes, and crisp coloured shadows. Dogs and cats
+  have proper heads, legs and paws, and every coat, ear, tail and outfit was
+  drawn again. The Doberman keeps its show stance with a cleaner outline.
+  Saved avatars keep all their choices and simply appear in the new drawing,
+  in the rooms, cook mode, recipes and printed cookbooks too.
 - Many more ways to look like yourself. Hair now covers straight, wavy,
   curly and coily hair, braids, locs and shaved styles (14 in all, grouped
   by hair type). Tops come as a T-shirt, hoodie, collared shirt, V-neck
@@ -88,8 +95,7 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   sun hat, headscarf, headband, earrings, headphones, a scarf, freckles, a
   moustache and a beard. "Long" hair is now called "Bob" and "None" is
   "Bald". The Pocket pattern is gone (dungarees and hoodies have pockets);
-  avatars saved with it show a plain top. Saved avatars otherwise look the
-  same.
+  avatars saved with it show a plain top.
 - The avatar editor fits on one screen. Your avatar stands in a new dressing
   room, painted in your theme like the other rooms, with faces at the side
   to try each mood. Below it, tabs pick what to change, each option is a

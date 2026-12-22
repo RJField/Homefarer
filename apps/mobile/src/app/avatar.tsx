@@ -287,7 +287,7 @@ const CROPS = {
   person: '18 4 84 116',
   head: { adult: '33 2 54 54', kid: '35 22 50 50' },
   top: { adult: '30 40 60 54', kid: '32 52 56 50' },
-  outfit: { adult: '26 28 68 90', kid: '30 42 60 78' },
+  outfit: { adult: '20 40 80 80', kid: '30 58 60 60' },
 } as const;
 
 function option<K extends string>(

@@ -12,7 +12,7 @@ import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
 /**
- * A family avatar in the Bean style. Draws the shared shape tree with
+ * A family avatar. Draws the shared shape tree with
  * react-native-svg, so the app, the web build and exports look the same.
  * Someone without a saved avatar gets a steady default from their id.
  */
