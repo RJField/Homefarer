@@ -1,4 +1,5 @@
 import type { Avatar, AvatarMood, AvatarNode } from "./avatar";
+import { C, CREAM, cut, cutNode, E, G, GOLD, INK, LIGHT_INK, lit, luminance, mix, outlineOf, P, PINK, polygon, r1, radial, ribbon, S, seam, shadow, type Pt } from "./avatar-draw";
 
 /**
  * Pet avatars: cats and dogs in the same "Poster" style as people, on the same 120 × 120 grid with the ground at y = 116.
@@ -27,44 +28,6 @@ export type PetNeckwear = (typeof PET_NECKWEAR)[number];
 export const PET_HEADWEAR = ["none", "bow", "flower", "beanie"] as const;
 export type PetHeadwear = (typeof PET_HEADWEAR)[number];
 
-type Pt = [number, number];
-const INK = "#1B1512";
-const LIGHT_INK = "#F4EFE8";
-const NIGHT = "#3A1C7A";
-const RIM = "#FFE6B0";
-const GOLD = "#F2C14E";
-const PINK = "#F07C8A";
-
-function mix(a: string, b: string, t: number): string {
-  const pa = parseInt(a.slice(1), 16) || 0;
-  const pb = parseInt(b.slice(1), 16) || 0;
-  const ch = (s: number) => Math.round(((pa >> s) & 255) + (((pb >> s) & 255) - ((pa >> s) & 255)) * t).toString(16).padStart(2, "0");
-  return "#" + ch(16) + ch(8) + ch(0);
-}
-function luminance(color: string): number {
-  const n = parseInt(color.slice(1), 16) || 0;
-  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-}
-/** The shadow side. A near-white coat gets a lighter shadow, so it reads as white fur rather than lilac. */
-const shadeOf = (c: string) => mix(c, NIGHT, luminance(c) > 0.85 ? 0.2 : 0.36);
-const lightOf = (c: string) => mix(c, "#FFF3DC", 0.3);
-const r1 = (n: number) => Math.round(n * 10) / 10;
-const P = (d: string, fill: string, stroke?: string, strokeWidth?: number): AvatarNode =>
-  stroke ? { tag: "path", d, fill, stroke, strokeWidth } : { tag: "path", d, fill };
-const C = (cx: number, cy: number, r: number, fill: string): AvatarNode => ({ tag: "circle", cx: r1(cx), cy: r1(cy), r: r1(r), fill });
-const E = (cx: number, cy: number, rx: number, ry: number, fill: string): AvatarNode => ({ tag: "ellipse", cx: r1(cx), cy: r1(cy), rx: r1(rx), ry: r1(ry), fill });
-const R = (x: number, y: number, width: number, height: number, rx: number, fill: string): AvatarNode => ({ tag: "rect", x: r1(x), y: r1(y), width: r1(width), height: r1(height), rx: r1(rx), fill });
-const G = (transform: string, children: AvatarNode[]): AvatarNode => ({ tag: "g", transform, children });
-const dot = (x: number, y: number, r: number) => `M${r1(x - r)} ${r1(y)}a${r} ${r} 0 1 0 ${r1(2 * r)} 0a${r} ${r} 0 1 0 ${r1(-2 * r)} 0`;
-
-type EyeStyle = "dot" | "joy" | "wow" | "sleepy";
-const EYES: Record<AvatarMood, [EyeStyle, EyeStyle]> = { happy: ["dot", "dot"], joy: ["joy", "joy"], wink: ["joy", "dot"], wow: ["wow", "wow"], sleepy: ["sleepy", "sleepy"] };
-function eye(x: number, y: number, style: EyeStyle, ink: string): AvatarNode {
-  if (style === "dot" || style === "wow") return P(dot(x, y, style === "wow" ? 3.2 : 2.3), ink);
-  const d = style === "joy" ? `M${r1(x - 3)} ${r1(y + 1)}Q${x} ${r1(y - 3.5)} ${r1(x + 3)} ${r1(y + 1)}` : `M${r1(x - 3)} ${r1(y - 0.5)}Q${x} ${r1(y + 2.5)} ${r1(x + 3)} ${r1(y - 0.5)}`;
-  return P(d, "none", ink, 2.2);
-}
-
 // ---------------------------------------------------------------------------
 // Body plans. Everything faces right and stands on y = 116.
 
@@ -89,7 +52,7 @@ interface Plan {
 
 const DOG_PLANS: Record<Exclude<DogShape, "doberman">, Omit<Plan, "kind">> = {
   classic: { body: { x: 28, y: 64, w: 62, h: 34 }, near: [[36, 9], [71, 9]], far: [[44, 8], [80, 8]], legTop: 92, head: { cx: 88, cy: 54, s: 1 }, snout: "normal", tailRoot: [32, 76], ears: "floppy", tail: "long" },
-  long: { body: { x: 18, y: 80, w: 76, h: 24 }, near: [[25, 9], [77, 9]], far: [[32, 8], [85, 8]], legTop: 98, head: { cx: 96, cy: 68, s: 0.9 }, snout: "long", tailRoot: [21, 87], tailScale: 0.85, ears: "floppy", tail: "long" },
+  long: { body: { x: 18, y: 80, w: 76, h: 24 }, near: [[25, 9], [77, 9]], far: [[32, 8], [85, 8]], legTop: 98, head: { cx: 88, cy: 67, s: 0.9 }, snout: "long", tailRoot: [21, 87], tailScale: 0.7, ears: "floppy", tail: "long" },
   fluffy: { body: { x: 28, y: 62, w: 60, h: 34 }, fur: "fluff", near: [[36, 10], [70, 10]], far: [[44, 9], [79, 9]], legTop: 90, head: { cx: 88, cy: 50, s: 1 }, snout: "normal", tailRoot: [33, 70], ruff: true, ears: "pointy", tail: "curled" },
   curly: { body: { x: 30, y: 62, w: 56, h: 32 }, fur: "curls", near: [[37, 10], [69, 10]], far: [[45, 9], [77, 9]], legTop: 88, head: { cx: 86, cy: 50, s: 1 }, snout: "normal", tailRoot: [33, 68], ears: "floppy", tail: "fluffy" },
   stocky: { body: { x: 30, y: 72, w: 56, h: 30 }, near: [[36, 11], [70, 11]], far: [[44, 10], [78, 10]], legTop: 98, head: { cx: 86, cy: 62, s: 1.08 }, snout: "flat", tailRoot: [32, 80], ears: "tipped", tail: "short" },
@@ -132,149 +95,199 @@ interface Ctx {
   acc: string;
   coat: CoatPattern;
   mood: AvatarMood;
-  ink: string;
+  /** The body's outline as points, for cutting shadows and markings to it. */
+  frame: Pt[];
 }
 
-function tail(c: Ctx): AvatarNode[] {
-  const [x, y] = c.plan.tailRoot;
-  const k = c.plan.tailScale ?? 1;
-  const joy = c.mood === "joy";
-  const cat = c.plan.kind === "cat";
-  const col = c.coat === "points" && cat ? c.mark : c.base;
-  const w = cat ? 5 : 6;
-  const s = (n: number) => r1(n * k);
-  switch (c.plan.tail) {
-    case "curled":
-      return [P(`M${x} ${y}C${x - s(10)} ${y - s(10)} ${x - s(6)} ${y - s(24)} ${x + s(5)} ${y - s(20)}C${x + s(12)} ${y - s(17)} ${x + s(8)} ${y - s(9)} ${x + s(2)} ${y - s(11)}`, "none", col, w + 1)];
-    case "short":
-      return [P(`M${x} ${y}l${s(-6)} ${s(joy ? -9 : -6)}`, "none", col, w + 1)];
-    case "fluffy": {
-      // The long tail's curve, drawn fat with a lighter tip, reads as a plume.
-      const d = cat
-        ? joy ? `M${x} ${y - 2}Q${x - s(14)} ${y - s(18)} ${x - s(6)} ${y - s(32)}` : `M${x} ${y}Q${x - s(18)} ${y - s(4)} ${x - s(14)} ${y - s(26)}`
-        : joy ? `M${x} ${y - 4}Q${x - s(12)} ${y - s(14)} ${x - s(4)} ${y - s(28)}` : `M${x} ${y}Q${x - s(14)} ${y - s(4)} ${x - s(13)} ${y - s(22)}`;
-      return [P(d, "none", col, cat ? 10 : 11), P(d, "none", shadeOf(col), 2.2)];
-    }
-    default:
-      if (cat) return [P(joy ? `M${x} ${y - 2}Q${x - s(14)} ${y - s(20)} ${x - s(4)} ${y - s(36)}Q${x} ${y - s(42)} ${x + s(6)} ${y - s(38)}` : `M${x} ${y}Q${x - s(20)} ${y - s(6)} ${x - s(14)} ${y - s(28)}Q${x - s(11)} ${y - s(38)} ${x - s(2)} ${y - s(34)}`, "none", col, w)];
-      return [P(joy ? `M${x} ${y - 4}Q${x - s(10)} ${y - s(16)} ${x - s(2)} ${y - s(28)}` : `M${x} ${y}Q${x - s(12)} ${y - s(6)} ${x - s(10)} ${y - s(20)}`, "none", col, w)];
+const EYE: Record<AvatarMood, ["open" | "joy" | "wow" | "sleepy", "open" | "joy" | "wow" | "sleepy"]> = {
+  happy: ["open", "open"],
+  joy: ["joy", "joy"],
+  wink: ["joy", "open"],
+  wow: ["wow", "wow"],
+  sleepy: ["sleepy", "sleepy"],
+};
+
+/** One eye. On a dark coat it's a light ring with a dark pupil, so it never sinks into the fur. */
+function eye(x: number, y: number, style: "open" | "joy" | "wow" | "sleepy", on: string, ring = LIGHT_INK): AvatarNode[] {
+  const dark = luminance(on) < 0.34;
+  if (style === "open" || style === "wow") {
+    const k = style === "wow" ? 1.25 : 1;
+    return [...(dark ? [E(x, y, 3.3 * k, 3.6 * k, ring)] : []), E(x + (dark ? 0.4 : 0), y, 2.3 * k, 2.9 * k, INK), C(x + 0.9, y - 1.1, 0.85 * k, "#FFFFFF")];
   }
+  const d = style === "joy" ? `M${r1(x - 3.2)} ${r1(y + 1.2)}Q${x} ${r1(y - 3.6)} ${r1(x + 3.2)} ${r1(y + 1.2)}` : `M${r1(x - 3.2)} ${r1(y - 0.4)}Q${x} ${r1(y + 2.8)} ${r1(x + 3.2)} ${r1(y - 0.4)}`;
+  return [S(d, dark ? LIGHT_INK : INK, 1.9)];
 }
 
-/** Points around a stadium (a rect with fully round ends), for the cloud fur. */
-function stadiumPoints(b: Plan["body"], step: number): Pt[] {
-  const r = b.h / 2;
-  const out: Pt[] = [];
-  const straight = b.w - b.h;
-  const per = 2 * straight + 2 * Math.PI * r;
-  const n = Math.round(per / step);
-  for (let i = 0; i < n; i++) {
-    let t = (i / n) * per;
-    if (t < straight) { out.push([b.x + r + t, b.y]); continue; }
-    t -= straight;
-    if (t < Math.PI * r) { const a = -Math.PI / 2 + t / r; out.push([b.x + b.w - r + Math.cos(a) * r, b.y + r + Math.sin(a) * r]); continue; }
-    t -= Math.PI * r;
-    if (t < straight) { out.push([b.x + b.w - r - t, b.y + b.h]); continue; }
-    t -= straight;
-    const a = Math.PI / 2 + t / r;
-    out.push([b.x + r + Math.cos(a) * r, b.y + r + Math.sin(a) * r]);
+/** Points along a cubic curve. */
+function curve([x0, y0]: Pt, [x1, y1]: Pt, [x2, y2]: Pt, [x3, y3]: Pt, n = 14): Pt[] {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n;
+    const u = 1 - t;
+    return [u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3, u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3] as Pt;
+  });
+}
+
+/** A tail along a curve from its root, thinning (or, for a plume, swelling) towards the tip, with the tip in the markings colour on coats that have one. */
+function tailShapes(kind: PetTail, root: Pt, k: number, w: number, joy: boolean, col: string, tip: string | null, cat: boolean): AvatarNode[] {
+  const at = (x: number, y: number): Pt => [root[0] + x * k, root[1] + y * k];
+  const up = joy ? -7 : 0;
+  let line: Pt[];
+  let width: (t: number) => number = (t) => w * (1.15 - 0.4 * t);
+  switch (kind) {
+    case "short":
+      line = curve(at(4, 2), at(-1, -1), at(-4, -4), at(-6, -9 + up / 2), 6);
+      break;
+    case "curled":
+      line = curve(at(3, 2), at(-22, -8), at(-14, -36), at(4, -25), 10).concat(curve(at(4, -25), at(11, -20), at(5, -10), at(-2, -15), 8).slice(1));
+      break;
+    case "fluffy":
+      line = curve(at(4, 1), at(-16, 2), at(-22, -12), at(-14, -32 + up));
+      width = (t) => w * (0.9 + 2 * Math.sin(Math.PI * Math.min(1, t * 0.94)) ** 0.8);
+      break;
+    default:
+      line = cat ? curve(at(4, 1), at(-22, 0), at(-22, -26), at(-6, -38 + up)) : curve(at(4, 2), at(-12, 0), at(-16, -12), at(-13, -26 + up));
+  }
+  const end = line[line.length - 1]!;
+  const cap = width(1);
+  const out = [P(polygon(ribbon(line, width)), col), C(end[0], end[1], cap / 2, col)];
+  if (tip) {
+    const from = Math.floor(line.length * 0.7);
+    out.push(P(polygon(ribbon(line.slice(from), (t) => width((from + t * (line.length - 1 - from)) / (line.length - 1)))), tip), C(end[0], end[1], cap / 2, tip));
+  }
+  if (kind === "fluffy") {
+    const mid = line.slice(3, -3);
+    out.push(S(`M${mid.map(([x, y]) => `${r1(x + 1.5)} ${r1(y)}`).join("L")}`, shadow(col), 1.6));
   }
   return out;
 }
 
-function legs(c: Ctx): AvatarNode[] {
-  const { plan, base } = c;
+/** The body as one shape: a rounded rump, a level back and a chest that sits deeper than the belly. Convex, clockwise. */
+function bodyPath({ x, y, w, h }: Plan["body"], cat: boolean): string {
+  const right = x + w + 1;
+  const low = y + h * (cat ? 1 : 1.06);
+  const p = (...n: number[]) => n.map(r1).join(" ");
+  return `M${p(x, y + h * 0.48)}Q${p(x, y)} ${p(x + w * 0.28, y)}H${r1(x + w * 0.76)}Q${p(right, y)} ${p(right, y + h * 0.52)}Q${p(right, low)} ${p(x + w * 0.76, low)}L${p(x + w * 0.24, y + h * 0.96)}Q${p(x, y + h * 0.94)} ${p(x, y + h * 0.48)}Z`;
+}
+
+/** Fur along an outline: pointed tufts, or tight round curls. */
+function furEdge(frame: Pt[], cy: number, fur: "fluff" | "curls", base: string): AvatarNode[] {
+  // Even steps round the outline.
+  const step = fur === "curls" ? 7 : 5;
+  const pts: Pt[] = [];
+  let carry = 0;
+  frame.forEach((a, i) => {
+    const b = frame[(i + 1) % frame.length]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let d = carry;
+    for (; d < len; d += step) pts.push([a[0] + ((b[0] - a[0]) * d) / len, a[1] + ((b[1] - a[1]) * d) / len]);
+    carry = d - len;
+  });
+  if (fur === "curls") return pts.map(([x, y]) => C(x, y, 5, y > cy + 8 ? shadow(base) : base));
+  const cx = pts.reduce((n, p) => n + p[0], 0) / pts.length;
+  const spiky = pts.map(([x, y], i): Pt => {
+    const len = Math.hypot(x - cx, y - cy) || 1;
+    // Fur lies flat along the back and hangs in points below it.
+    const out = i % 2 ? (y > cy - 4 ? 5 : 1.6) : 0;
+    return [x + ((x - cx) / len) * out - (i % 2 ? 1.5 : 0), y + ((y - cy) / len) * out];
+  });
+  return [P(polygon(spiky), base, base, 1.6)];
+}
+
+function legs(c: Ctx, far: boolean): AvatarNode[] {
+  const { plan, base, coat } = c;
+  const cat = plan.kind === "cat";
   const out: AvatarNode[] = [];
-  const bottom = 116;
-  const paw = (x: number, w: number, top: number, far: boolean) => {
-    const h = bottom - (far ? 2 : 0) - top;
-    out.push(R(x, top, w, h, w / 2, far ? shadeOf(base) : base));
-    const sock = c.coat === "socks" ? 0.45 : c.coat === "tuxedo" ? 0.28 : c.coat === "points" ? (plan.kind === "cat" ? 0.7 : 0.3) : c.coat === "tricolour" && plan.kind === "dog" ? 0.3 : 0;
+  const tone = (col: string) => (far ? shadow(col) : col);
+  const sock = coat === "socks" ? 0.5 : coat === "tuxedo" ? 0.3 : coat === "points" ? (cat ? 0.62 : 0.36) : coat === "tricolour" && !cat ? 0.36 : 0;
+  const sockCol = tone(coat === "tricolour" ? c.second : c.mark);
+  const list = far ? plan.far : plan.near;
+  const bottom = far ? 114.6 : 116;
+  list.forEach(([x, w], i) => {
+    const hind = i === 0;
+    // Tapered to the ankle, with a paw that points forward. The hind leg starts as a round thigh and bends at the hock;
+    // near legs start up on the body, so they lie over its shaded belly.
+    const b = plan.body;
+    const top = far ? plan.legTop - 8 : b.y + b.h * (hind ? 0.5 : 0.56);
+    const back = hind ? x - 1.4 : x + 0.6;
+    const hock = Math.max(plan.legTop + 4, bottom - 13);
+    const wide = far ? 2 : hind ? w * 0.62 : 1.6;
+    const rear = Math.max(b.x + 0.4, x - wide);
+    const leg = outlineOf(
+      `M${r1(x + w / 2)} ${r1(top)}Q${r1(x + w + wide)} ${r1(top)} ${r1(x + w + wide)} ${r1(top + (hock - top) * 0.42)}Q${r1(x + w + wide * 0.6)} ${r1(top + (hock - top) * 0.8)} ${r1(x + w * 0.94)} ${r1(hock)}L${r1(x + w * 0.92)} ${bottom - 5}Q${r1(x + w + 3.4)} ${bottom - 5} ${r1(x + w + 3.4)} ${bottom - 1.2}Q${r1(x + w + 3.4)} ${bottom} ${r1(x + w + 2)} ${bottom}H${r1(x + 1)}Q${r1(back)} ${bottom} ${r1(back)} ${bottom - 2}L${r1(back - (hind ? 0.6 : 0))} ${r1(hock)}Q${r1(rear)} ${r1(top + (hock - top) * 0.7)} ${r1(rear)} ${r1(top + (hock - top) * 0.42)}Q${r1(rear)} ${r1(top)} ${r1(x + w / 2)} ${r1(top)}Z`,
+      6,
+    );
+    out.push(P(polygon(leg), tone(base)));
     if (sock) {
-      const col = c.coat === "tricolour" ? c.second : c.mark;
-      const sh = h * sock;
-      out.push(R(x, top + h - sh, w, sh, Math.min(w / 2, sh / 2), far ? shadeOf(col) : col));
+      const y = r1(bottom - (bottom - plan.legTop + 4) * sock);
+      // Sliced by hand, since the leg's own outline isn't convex: everything below y.
+      out.push(...cutNode(leg, [[0, y], [130, y], [130, 120], [0, 120]], sockCol));
     }
-    if (plan.fur === "curls") out.push(C(x + w / 2, top + h - 3, w * 0.68, far ? shadeOf(base) : base));
-  };
-  for (const [x, w] of plan.far) paw(x, w, plan.legTop - 2, true);
-  for (const [x, w] of plan.near) paw(x, w, plan.legTop, false);
+    if (plan.fur === "curls") out.push(C(x + w / 2 + 0.4, bottom - 6.4, w * 0.74, tone(base)));
+    if (!far) out.push(S(`M${r1(x + w + 0.4)} ${bottom - 2.6}V${bottom - 1.2}`, seam(sock ? sockCol : base), 0.9));
+  });
   return out;
 }
 
 function body(c: Ctx): AvatarNode[] {
-  const { plan, base } = c;
+  const { plan, base, frame } = c;
   const b = plan.body;
-  const r = b.h / 2;
   const out: AvatarNode[] = [];
-  const dark = shadeOf(base);
-  if (plan.fur) {
-    const bump = plan.fur === "curls" ? 4.6 : 5.2;
-    for (const [x, y] of stadiumPoints(b, plan.fur === "curls" ? 6.5 : 7.5)) out.push(C(x, y, bump, y > b.y + b.h * 0.72 ? dark : base));
-  }
-  out.push(R(b.x, b.y, b.w, b.h, r, base));
-  const sy = b.y + b.h * 0.65;
-  out.push(P(`M${r1(b.x + 1.2)} ${r1(sy)}H${r1(b.x + b.w - 1.2)}Q${r1(b.x + b.w - 4)} ${b.y + b.h} ${r1(b.x + b.w - r * 1.1)} ${b.y + b.h}H${r1(b.x + r * 1.1)}Q${r1(b.x + 4)} ${b.y + b.h} ${r1(b.x + 1.2)} ${r1(sy)}Z`, dark));
-  out.push(...bodyCoat(c));
-  if (plan.fur === "curls") {
-    for (const [x, y] of [[0.22, 0.3], [0.42, 0.22], [0.62, 0.32], [0.32, 0.55], [0.52, 0.5], [0.74, 0.55], [0.82, 0.25]] as Pt[]) {
-      out.push(P(`M${r1(b.x + b.w * x - 2.2)} ${r1(b.y + b.h * y + 1)}a2.4 2.4 0 1 1 3.6 1.6`, "none", mix(base, NIGHT, 0.22), 1.1));
-    }
-  }
-  out.push(P(`M${r1(b.x + r * 0.7)} ${r1(b.y + 0.8)}H${r1(b.x + b.w - r * 1.4)}`, "none", RIM, 1.2));
+  if (plan.fur) out.push(...furEdge(frame, b.y + b.h / 2, plan.fur, base));
+  out.push(P(bodyPath(b, plan.kind === "cat"), base));
+  const marks = bodyCoat(c);
+  out.push(...marks.flatMap(([shape, fill]) => cutNode(shape, frame, fill)));
+  // The belly's shadow, a slim hard-edged band that the markings carry on into.
+  const y = b.y + b.h * 0.7;
+  const belly: Pt[] = [[b.x - 8, y], [b.x + b.w + 8, y], [b.x + b.w + 8, y + 40], [b.x - 8, y + 40]];
+  if (plan.fur !== "fluff") {
+    const strip = cut(belly, frame);
+    out.push(P(polygon(strip), shadow(base)), ...marks.flatMap(([shape, fill]) => cutNode(shape, strip, shadow(fill))));
+  } else out.push(S(tufts(b.x + b.w * 0.26, b.x + b.w * 0.74, b.y + b.h * 0.62), shadow(base), 1.8));
+  if (plan.fur === "curls")
+    for (const [u, v] of [[0.2, 0.3], [0.42, 0.2], [0.64, 0.3], [0.32, 0.54], [0.54, 0.5], [0.76, 0.56]] as Pt[]) out.push(S(`M${r1(b.x + b.w * u - 2.4)} ${r1(b.y + b.h * v + 1)}a2.6 2.6 0 1 1 4 1.8`, seam(base), 1.2));
   return out;
 }
 
-function bodyCoat(c: Ctx): AvatarNode[] {
+const tufts = (x0: number, x1: number, y: number) => {
+  let d = "";
+  for (let x = x0; x < x1; x += 9) d += `M${r1(x)} ${r1(y)}L${r1(x + 3.4)} ${r1(y + 4.4)}L${r1(x + 5)} ${r1(y + 0.4)}`;
+  return d;
+};
+
+/** The coat's markings on the body, as loose shapes that get cut to its outline. */
+function bodyCoat(c: Ctx): [Pt[], string][] {
   const { plan, mark, second, coat } = c;
   const b = plan.body;
-  const out: AvatarNode[] = [];
-  const at = (u: number, v: number): Pt => [b.x + b.w * u, b.y + b.h * v];
-  const blob = (u: number, v: number, rr: number, col: string) => { const [x, y] = at(u, v); out.push(C(x, y, b.h * rr, col)); };
+  const cat = plan.kind === "cat";
+  const blob = (u: number, v: number, k: number, col: string, turn = 0): [Pt[], string] => [radial(b.x + b.w * u, b.y + b.h * v, 22, (a) => b.h * k * (1 + 0.16 * Math.cos(2 * a) + 0.1 * Math.cos(3 * a + 1)), turn), col];
   switch (coat) {
     case "patches":
-      blob(0.29, 0.32, 0.235, mark);
-      if (plan.kind === "cat") blob(0.62, 0.42, 0.18, mark);
-      break;
+      return [blob(0.26, 0.2, 0.4, mark, 0.3), ...(cat ? [blob(0.66, 0.12, 0.3, mark, 1.2)] : [])];
     case "spots":
-      for (const [u, v, rr] of [[0.2, 0.3, 0.07], [0.33, 0.55, 0.09], [0.45, 0.25, 0.08], [0.58, 0.5, 0.07], [0.7, 0.28, 0.09], [0.8, 0.58, 0.06], [0.27, 0.15, 0.05], [0.52, 0.12, 0.05], [0.12, 0.55, 0.05]] as [number, number, number][]) blob(u, v, rr, mark);
-      break;
+      return ([[0.1, 0.34, 0.07], [0.2, 0.14, 0.09], [0.3, 0.44, 0.08], [0.4, 0.16, 0.07], [0.5, 0.42, 0.1], [0.6, 0.14, 0.09], [0.7, 0.46, 0.07], [0.8, 0.2, 0.08], [0.9, 0.5, 0.07], [0.18, 0.66, 0.06], [0.6, 0.68, 0.06]] as const).map(([u, v, k], i) => blob(u, v, k * (cat ? 1.15 : 1), mark, i));
     case "stripes": {
-      const n = b.w > 60 ? 4 : 3;
-      for (let i = 0; i < n; i++) {
-        const x = b.x + b.w * (0.32 + (i * 0.4) / (n - 1));
-        const len = b.h * (i % 2 ? 0.3 : 0.24);
-        out.push(P(`M${r1(x)} ${r1(b.y + 1.5)}v${r1(len)}`, "none", mark, plan.kind === "cat" ? 4 : 3.6));
-      }
-      break;
+      const n = b.w > 60 ? 6 : 5;
+      return Array.from({ length: n }, (_, i): [Pt[], string] => {
+        const x = b.x + b.w * (0.14 + (i * 0.66) / (n - 1));
+        const len = b.h * (i % 2 ? 0.56 : 0.42);
+        // Tapered to a point, like a tabby's.
+        return [[[x - 2.6, b.y - 1], [x + 2.6, b.y - 1], [x + 0.4, b.y + len], [x - 1, b.y + len]], mark];
+      });
     }
     case "tuxedo":
+      return [[radial(b.x + b.w + 1, b.y + b.h * 0.66, 24, () => b.h * 0.46), mark]];
     case "points":
-      if (coat === "tuxedo" || plan.kind === "dog") {
-        const col = coat === "tuxedo" ? mark : mark;
-        const [x, y] = [b.x + b.w - b.h * 0.42, b.y + b.h * 0.58];
-        out.push(E(x, y, b.h * (coat === "tuxedo" ? 0.3 : 0.2), b.h * (coat === "tuxedo" ? 0.36 : 0.24), col));
-      }
-      break;
+      return cat ? [] : [[radial(b.x + b.w - 1, b.y + b.h * 0.6, 20, () => b.h * 0.2), mark]];
     case "saddle":
     case "tricolour":
-      if (coat === "tricolour" && plan.kind === "cat") {
-        blob(0.28, 0.34, 0.24, mark);
-        blob(0.58, 0.28, 0.18, second);
-        blob(0.48, 0.62, 0.15, mark);
-        break;
-      }
-      {
-        const r = b.h / 2;
-        const x0 = b.x + r * 0.55;
-        const x1 = b.x + b.w - r * 1.25;
-        const d = b.h * 0.42;
-        out.push(P(`M${r1(x0)} ${r1(b.y + 3.2)}Q${r1(x0 + 2)} ${b.y} ${r1(x0 + 8)} ${b.y}H${r1(x1 - 4)}Q${r1(x1 + 3)} ${b.y} ${r1(x1)} ${r1(b.y + d * 0.8)}Q${r1(x1 - 6)} ${r1(b.y + d * 1.2)} ${r1((x0 + x1) / 2)} ${r1(b.y + d)}Q${r1(x0 + 4)} ${r1(b.y + d)} ${r1(x0)} ${r1(b.y + 3.2)}Z`, mark));
-        if (coat === "tricolour") out.push(E(b.x + b.w - b.h * 0.42, b.y + b.h * 0.58, b.h * 0.26, b.h * 0.32, second));
-      }
-      break;
+      if (coat === "tricolour" && cat) return [blob(0.2, 0.16, 0.42, mark, 0.4), blob(0.56, 0.1, 0.36, second, 1), blob(0.42, 0.7, 0.2, mark, 2)];
+      return [
+        [outlineOf(`M${b.x + b.w * 0.06} ${b.y - 2}H${b.x + b.w * 0.8}Q${b.x + b.w * 0.76} ${b.y + b.h * 0.56} ${b.x + b.w * 0.42} ${b.y + b.h * 0.5}Q${b.x + b.w * 0.1} ${b.y + b.h * 0.5} ${b.x + b.w * 0.06} ${b.y - 2}Z`), mark],
+        ...(coat === "tricolour" ? [[radial(b.x + b.w + 1, b.y + b.h * 0.66, 24, () => b.h * 0.42), second] as [Pt[], string]] : []),
+      ];
+    default:
+      return [];
   }
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,113 +298,145 @@ function headAt(p: Plan) {
 }
 
 function earColor(c: Ctx): string {
-  if (c.coat === "patches" || c.coat === "points" || (c.coat === "saddle" && c.plan.kind === "dog") || (c.coat === "tricolour" && c.plan.kind === "dog")) return c.mark;
-  return mix(c.base, NIGHT, 0.12);
+  const dog = c.plan.kind === "dog";
+  if (c.coat === "patches" || c.coat === "points" || (dog && (c.coat === "saddle" || c.coat === "tricolour"))) return c.mark;
+  return dog ? mix(c.base, shadow(c.base), 0.7) : c.base;
 }
 
 function dogEars(c: Ctx, front: boolean): AvatarNode[] {
   const col = earColor(c);
-  const inner = c.coat === "points" ? shadeOf(c.mark) : mix(c.base, PINK, 0.35);
+  const back = shadow(col);
+  const inner = mix(col, PINK, 0.42);
   switch (c.plan.ears) {
     case "pointy":
-      if (!front) return [P("M2 -15L8 -26L13 -10Z", shadeOf(col), shadeOf(col), 1.6)];
-      return [P("M-11 -9L-6 -27L4 -14Z", col, col, 1.6), P("M-7.6 -12L-5.6 -21.6L0.4 -14.6Z", inner)];
+      if (!front) return [P("M1 -14Q3 -24 9.6 -29Q13 -20 11 -10Z", back)];
+      return [P("M-13 -9Q-13 -22 -7.4 -30.4Q1 -24 4 -13Z", col), P("M-8.8 -12Q-9 -20 -6.8 -25Q-2 -20 -0.6 -13.6Z", inner)];
     case "tipped":
-      if (!front) return [P("M1 -15L7 -26L12 -11Z", shadeOf(col), shadeOf(col), 1.6)];
-      return [P("M-11 -9L-7 -25L3 -14Z", col, col, 1.6), P("M-7 -25L3 -14L4.6 -19Q0 -26 -7 -25Z", shadeOf(col), shadeOf(col), 1.4)];
+      if (!front) return [P("M2 -13Q4 -22 8 -23.4Q14.6 -21 14 -14L11 -9Z", back)];
+      return [P("M-13.6 -7Q-14 -17 -10.4 -24.6Q-2.6 -21 2.6 -12.4Z", col), P("M-10.4 -24.6Q-3 -27.4 2 -22Q5.6 -17.6 5.6 -11Q-3.4 -13.6 -10.4 -24.6Z", mix(col, back, 0.8))];
     default:
       if (!front) return [];
-      return [P("M-8 -14Q-18 -10 -16 8Q-7 6 -2 -10Z", col)];
+      return [P("M-5 -15C-12 -16.6 -19 -9 -19.4 1C-19.8 9.4 -15 14 -10.4 11.4C-5.4 8.6 -2 -2 -1.4 -9.4Q-1.4 -14 -5 -15Z", col), S("M-13.4 6.6Q-9 2 -7 -4.6", seam(col), 1)];
   }
 }
 
-function catEars(c: Ctx, front: boolean): AvatarNode[] {
-  if (!front) return [];
+/** The thick fur round a fluffy pet's neck. It lies under the collar. */
+function ruff(c: Ctx): AvatarNode[] {
+  if (!c.plan.ruff) return [];
+  const d = c.plan.kind === "cat" ? "M-15 -4L-22 3L-17 5L-20 12L-13 12L-13 19L-6 16L-1 23L4 16L11 19L12 12L19 12L16.4 5L21 3L15 -4Z" : "M-14 -6L-21 0L-15.6 3L-20 10L-13 11L-14.4 19L-6.4 16.4L-3 24L2 17L9 20L9.4 8Z";
+  return [P(d, c.base, c.base, 1.6)];
+}
+
+function dogHead(c: Ctx): AvatarNode[] {
+  const { base, mark, coat, mood, plan } = c;
+  const snout = plan.snout ?? "normal";
+  const out: AvatarNode[] = [...dogEars(c, false)];
+  const flat = snout === "flat";
+  const long = snout === "long";
+  // Skull, brow and muzzle in one outline.
+  const skull = flat
+    ? "M-16 0C-16 -12 -8 -16.6 1 -16.6C10 -16.6 15.4 -10.6 16.4 -3Q20.4 0 20 6C19.6 13 13 16 3 16C-8.6 16 -16 11 -16 0Z"
+    : long
+      ? "M-14.6 0C-14.6 -11 -7.4 -15.4 0 -15.4C6.6 -15.4 10.6 -11.6 13 -6.4L28 -1.6Q32 0 31.4 4.4Q30.6 9 25 9.6L10 12.8C-4 16.6 -14.6 12 -14.6 0Z"
+      : "M-15.6 0C-15.6 -11.6 -8 -16.4 0 -16.4C7.4 -16.4 11.6 -12 13.4 -6L22.6 -3.4Q26.6 -2 26.4 3Q26 9.6 20 11.4L9 14.4C-5 18 -15.6 12.4 -15.6 0Z";
+  if (plan.fur === "curls") for (const [x, y, r] of [[-9, -13, 7], [-1, -18, 7.6], [7.4, -14, 6.4], [-13, -5, 6]] as [number, number, number][]) out.push(C(x, y, r, base));
+  out.push(P(skull, base));
+  // Under the jaw.
+  const jaw = flat ? "M-12.6 9.4C-8 14 8 14 19 9.6C16.6 14.6 10.4 16 3 16C-4 16 -9.6 14 -12.6 9.4Z" : long ? "M-11 8.4C-2 12.6 12 9.4 30.6 6.6Q29.4 9.2 25 9.6L10 12.8C0 15.4 -7.6 13.6 -11 8.4Z" : "M-12 9C-3 13.6 12 11 25.4 6.8Q24 10.2 20 11.4L9 14.4C-1 17 -8.6 15 -12 9Z";
+  const muzzleCol = coat === "tuxedo" || coat === "points" ? mark : coat === "tricolour" ? c.second : flat && coat === "patches" ? mark : lit(base, 0.42);
+  // Coat on the head.
+  if (coat === "spots") out.push(C(-6, -9, 2, mark), C(-10, 3, 1.7, mark), C(3, 9, 1.5, mark));
+  if (coat === "stripes") out.push(P("M-3.6 -16.2L-0.8 -16.4L-1.2 -9ZM2.4 -16.4L5.4 -15.4L3 -9.4Z", mark));
+  if (coat === "tuxedo" || coat === "tricolour") out.push(P("M2.6 -16.2Q6.4 -15.8 9 -13.6Q12.4 -9 14 -1L6.6 1Q6.4 -9 2.6 -16.2Z", coat === "tuxedo" ? mark : c.second));
+  out.push(
+    P(flat ? "M4 5C4 -0.6 9.4 -3.4 16.2 -3.4Q20.4 0 20 6C19.6 11.4 15.4 14.4 9.6 14.4C6 13 4 9.4 4 5Z" : long ? "M11 1C14.4 -2.4 21.4 -3.6 28 -1.6Q32 0 31.4 4.4Q30.6 9 25 9.6L12.6 12.2C9 9.4 8.4 4 11 1Z" : "M7.6 4C8.6 -1.4 15 -5 22.6 -3.4Q26.6 -2 26.4 3Q26 9.6 20 11.4L11.4 13.8C8 11.6 6.8 8 7.6 4Z", muzzleCol),
+    P(jaw, shadow(base)),
+  );
+  out.push(...dogEars(c, true));
+  if (coat === "points") out.push(E(5.4, -10, 2.2, 1.6, mark));
+  // Nose, mouth and eye.
+  const nose: Pt = flat ? [17.6, 0] : long ? [29, -0.4] : [23.6, -2];
+  if (flat) out.push(S("M8 -1.4Q10.4 -4 13.4 -3.2", seam(base), 1.2));
+  const [mx, my] = flat ? [11, 7.4] : long ? [19, 6] : [15.4, 6.4];
+  if (mood === "joy") out.push(P(`M${mx - 1} ${my + 0.6}Q${mx} ${my + 11} ${mx + 4.4} ${my + 9.4}Q${mx + 7} ${my + 7} ${mx + 5.6} ${my}Z`, PINK));
+  // On a dark muzzle the mouth is drawn light.
+  const line = luminance(muzzleCol) < 0.3 ? seam(muzzleCol) : INK;
+  if (mood === "wow") out.push(E(mx + 3, my + 2, 2.4, 2.8, luminance(muzzleCol) < 0.3 ? PINK : INK));
+  else out.push(S(mood === "sleepy" ? `M${mx} ${my + 1}h5.6` : `M${mx - 3.4} ${my - 1}Q${mx - 1} ${my + 3} ${mx + 7} ${my - 0.6}`, line, 1.6));
+  out.push(E(nose[0], nose[1], flat ? 3.2 : 3.8, flat ? 2.6 : 3.2, INK), S(`M${nose[0] - 1} ${nose[1] - 1.4}h1.6`, "#8A80B8", 1));
+  out.push(...eye(flat ? 2.6 : 3.4, flat ? -4.6 : -4.4, EYE[mood][0], base));
+  return out;
+}
+
+function catEars(c: Ctx): AvatarNode[] {
   const col = c.coat === "points" ? c.mark : c.base;
-  const inner = c.coat === "points" ? shadeOf(c.mark) : c.coat === "stripes" || c.coat === "patches" ? c.mark : mix(c.base, PINK, 0.45);
-  const narrow = c.plan.face === "narrow";
+  const right = c.coat === "tricolour" ? c.mark : col;
+  const left = c.coat === "patches" ? c.mark : c.coat === "tricolour" ? c.second : col;
+  const inner = (e: string) => mix(e, PINK, luminance(e) < 0.3 ? 0.4 : 0.6);
   switch (c.plan.ears) {
     case "folded":
-      return [P("M-13 -7Q-13 -15 -5 -14.5L-3 -10Z", col, col, 2), P("M2 -10L4 -15Q12 -16 13 -7Z", col, col, 2), P("M-11 -8.5Q-10 -12.5 -6 -12.5", "none", shadeOf(col), 1.4), P("M5 -12.5Q9.5 -13.4 11 -9", "none", shadeOf(col), 1.4)];
+      return [P("M-14 -5Q-14.4 -16 -8.6 -16.6Q-3.4 -16 -2.4 -11Z", left), P("M14 -5Q14.4 -16 8.6 -16.6Q3.4 -16 2.4 -11Z", right), P("M-13.4 -9Q-9 -7 -3 -12Q-7 -17.6 -11 -15.4Q-13.4 -13.4 -13.4 -9Z", shadow(left, 0.7)), P("M13.4 -9Q9 -7 3 -12Q7 -17.6 11 -15.4Q13.4 -13.4 13.4 -9Z", shadow(right, 0.7))];
     case "tufted":
       return [
-        P("M-13 -5L-11 -24L-1 -13ZM1 -14L12 -25L13 -6Z", col, col, 1.2),
-        P("M-10.5 -9L-9.6 -18.6L-4 -13ZM4 -13L10 -19L10.4 -9Z", inner),
-        P("M-11 -24l-1.4 -4.6M12 -25l1.8 -4.2", "none", col, 1.6),
+        S("M-12.6 -24L-14.6 -30M12.6 -24L14.6 -30", c.coat === "points" ? c.mark : seam(col), 1.5),
+        P("M-15 -3L-13 -26Q-4.6 -21 -1 -12Z", left), P("M15 -3L13 -26Q4.6 -21 1 -12Z", right),
+        P("M-12.4 -9L-11.4 -20Q-6.4 -16.6 -4.6 -12.4Z", inner(left)), P("M12.4 -9L11.4 -20Q6.4 -16.6 4.6 -12.4Z", inner(right)),
       ];
     default: {
-      const s = narrow ? 1.25 : 1;
+      const big = c.plan.face === "narrow";
+      const tip = big ? -27 : -22.6;
+      const x = big ? 14.6 : 12.4;
       return [
-        G(`scale(${s})`, [P("M-12 -6L-10 -21L-1 -13ZM1 -14L11 -22L12 -7Z", col), P("M-9.5 -10L-8.5 -17L-4 -13ZM3.5 -13L9 -17.5L9.5 -10Z", inner)]),
+        P(`M-14.8 -3L${-x} ${tip}Q-4.6 ${tip + 4} -0.6 -12Z`, left), P(`M14.8 -3L${x} ${tip}Q4.6 ${tip + 4} 0.6 -12Z`, right),
+        P(`M-12.4 -8.6L${r1(-x + 1.4)} ${tip + 5}Q-6 ${tip + 7.6} -4 -12.4Z`, inner(left)), P(`M12.4 -8.6L${r1(x - 1.4)} ${tip + 5}Q6 ${tip + 7.6} 4 -12.4Z`, inner(right)),
       ];
     }
   }
 }
 
-function dogHead(c: Ctx): AvatarNode[] {
-  const { base, mark, coat, mood, ink, plan } = c;
-  const snout = plan.snout ?? "normal";
-  const out: AvatarNode[] = [...dogEars(c, false)];
-  if (plan.ruff) for (let i = 0; i < 8; i++) { const a = 0.2 + i * 0.36; out.push(C(Math.cos(a) * 14 - 3, Math.sin(a) * 12 + 4, 5.5, base)); }
-  if (plan.fur === "curls") for (const [x, y, r] of [[-9, -13, 7], [-1, -17, 7.5], [7, -14, 6.5]] as [number, number, number][]) out.push(C(x, y, r, base));
-  out.push(C(0, 0, 17, base));
-  out.push(P("M-8 15Q4 16 11 8L16 10Q8 20 -8 15Z", shadeOf(base)));
-  out.push(P("M-15.6 -4Q-14 -14.4 -3.4 -16.6", "none", RIM, 1.2));
-  // Coat on the head.
-  const muzzleCol = coat === "tuxedo" || coat === "points" ? mark : coat === "tricolour" ? c.second : lightOf(base);
-  if (coat === "spots") out.push(C(-6, -8, 2, mark), C(-9, 4, 1.6, mark));
-  if (coat === "stripes") out.push(P("M2 -16.5v4.5M-3 -16v4", "none", mark, 2.4));
-  if (coat === "tuxedo" || coat === "tricolour") out.push(P("M6 -16.4Q9 -8 12 2L5 2Q4 -8 6 -16.4Z", coat === "tuxedo" ? mark : c.second));
-  // Snout.
-  let nose: Pt, mouth: Pt;
-  if (snout === "flat") {
-    out.push(E(12, 7, 7.5, 6.5, coat === "points" || coat === "patches" ? shadeOf(mark) : muzzleCol));
-    out.push(P("M8 2Q12 0 16 3", "none", mix(base, NIGHT, 0.45), 1.2));
-    nose = [16.5, 4.5];
-    mouth = [12, 10];
-    out.push(E(nose[0], nose[1], 3, 2.4, INK));
-  } else {
-    const long = snout === "long";
-    out.push(E(long ? 15 : 13, 6, long ? 12 : 10, long ? 6.5 : 7.5, muzzleCol));
-    nose = [long ? 25.5 : 21, 3];
-    mouth = [long ? 16 : 15, 12];
-    out.push(E(nose[0], nose[1], 3.4, 2.8, INK));
-  }
-  out.push(...dogEars(c, true));
-  if (coat === "points") out.push(C(6.5, -9, 1.8, mark));
-  // Eye: a light ring keeps it readable on a dark head.
-  const style = EYES[mood][0];
-  out.push(eye(4, -4, style, ink));
-  const [mx, my] = mouth;
-  if (mood === "joy") out.push(P(`M${mx - 2} ${my + 0.5}Q${mx - 0.5} ${my + 10} ${mx + 4} ${my + 1}Z`, PINK));
-  const md = mood === "wow" ? dot(mx + 1, my + 1.5, 2) : mood === "sleepy" ? `M${mx - 3} ${my + 1}h5` : `M${mx - 4} ${my}Q${mx} ${my + 3} ${mx + 4} ${my}`;
-  out.push(P(md, mood === "wow" ? INK : "none", INK, 1.8));
-  return out;
-}
+const CAT_FACES = {
+  round: "M-15.4 -3C-15.4 -11 -9 -14.4 0 -14.4C9 -14.4 15.4 -11 15.4 -3C15.4 7 9 12.6 0 12.6C-9 12.6 -15.4 7 -15.4 -3Z",
+  wide: "M-17.6 -1C-17.6 -10.6 -10 -14.4 0 -14.4C10 -14.4 17.6 -10.6 17.6 -1C17.6 8 11 13 0 13C-11 13 -17.6 8 -17.6 -1Z",
+  narrow: "M-14.8 -6C-14.4 -12.4 -8 -14.4 0 -14.4C8 -14.4 14.4 -12.4 14.8 -6C14.4 2 8.4 9 4 12.6Q0 15 -4 12.6C-8.4 9 -14.4 2 -14.8 -6Z",
+} as const;
 
 function catHead(c: Ctx): AvatarNode[] {
-  const { base, mark, coat, mood, ink, plan } = c;
-  const [left, right] = EYES[mood];
-  const face = plan.face ?? "round";
+  const { base, mark, coat, mood, plan } = c;
+  const kind = plan.face ?? "round";
+  const frame = outlineOf(CAT_FACES[kind]);
   const out: AvatarNode[] = [];
-  if (plan.ruff) for (let i = 0; i < 9; i++) { const a = 0.15 + i * 0.36; out.push(C(Math.cos(a) * 13.5, Math.sin(a) * 11.5 + 3, 5.2, base)); }
-  out.push(...catEars(c, true));
-  if (face === "wide") out.push(E(0, 0, 17, 14.5, base));
-  else if (face === "narrow") out.push(P("M-13 -6Q-12 -14 0 -14Q12 -14 13 -6Q13 6 5 13Q0 16 -5 13Q-13 6 -13 -6Z", base));
-  else out.push(C(0, 0, 15, base));
-  out.push(P(face === "wide" ? "M-9 12Q4 16 13 8L16 7Q9 18 -9 12Z" : "M-7 13Q4 16 11 8L14 9Q7 19 -7 13Z", shadeOf(base)));
-  out.push(P(face === "wide" ? "M-16.4 -3Q-14.6 -12 -4 -14" : "M-14.4 -3Q-13 -12.4 -3.6 -14.6", "none", RIM, 1.2));
-  if (coat === "stripes") out.push(P("M0 -14v4.6M-4 -13.4l0.8 3.6M4 -13.4l-0.8 3.6", "none", mark, 1.8));
-  if (coat === "patches") out.push(P("M-14.8 -2Q-14 -13 -3 -14.6Q-1 -8 -6 -4Q-10 -1 -14.8 -2Z", mark));
-  if (coat === "tricolour") out.push(P("M14.8 -2Q14 -13 3 -14.6Q1 -8 6 -4Q10 -1 14.8 -2Z", mark), C(-8, -8, 3.4, c.second));
-  if (coat === "spots") out.push(C(-7, -8, 1.5, mark), C(-2, -11, 1.3, mark), C(7, -9, 1.5, mark));
-  if (coat === "points") out.push(E(8, 6, 8, 6.5, mark));
-  if (coat === "tuxedo") out.push(P("M3 -2Q8 -1 9 4Q15 5 14 10Q9 15 2 14Q-1 9 1 4Q1 0 3 -2Z", mark));
-  const eyeInk = coat === "points" && luminance(mark) < 0.3 ? LIGHT_INK : ink;
-  out.push(eye(-2, -1, left, coat === "patches" && luminance(mark) < 0.3 ? LIGHT_INK : ink), eye(6.5, -1, right, eyeInk));
-  out.push(C(11.5, 4, 1.9, PINK));
-  out.push(P(mood === "wow" ? dot(10, 9, 1.6) : "M8 7.5q2 2 4 0", mood === "wow" ? INK : "none", INK, 1.5));
-  out.push(P("M14 4.5h8M14 7.5l7 2", "none", shadeOf(base), 1));
+  out.push(...catEars(c), P(CAT_FACES[kind], base));
+  const on = (shape: Pt[], fill: string) => out.push(...cutNode(shape, frame, fill));
+  // The markings, cut to the face.
+  if (coat === "stripes") {
+    on([[-1.8, -16], [1.8, -16], [0.3, -8], [-0.3, -8]], mark);
+    on([[-7, -16], [-3.8, -16], [-3.4, -9.4], [-4, -9.4]], mark);
+    on([[7, -16], [3.8, -16], [3.4, -9.4], [4, -9.4]], mark);
+    on([[-20, 0], [-10.4, 2], [-20, 3.4]], mark);
+    on([[20, 0], [12, 2], [20, 3.4]], mark);
+  }
+  if (coat === "patches") on(outlineOf("M-20 -20H-0.6Q1 -8 -2 -1Q-8 5 -20 2Z"), mark);
+  if (coat === "tricolour") {
+    on(outlineOf("M0.6 -20H20V2Q8 5 3 -1Q-0.6 -8 0.6 -20Z"), mark);
+    on(outlineOf("M-20 -20H-4Q-3 -11 -8 -8Q-13 -6 -20 -7Z"), c.second);
+  }
+  if (coat === "spots") for (const [x, y, r] of [[-8, -9.4, 1.7], [-2.6, -12, 1.4], [3.4, -11.4, 1.6], [9, -9, 1.6], [-13, 1, 1.4], [13.6, 1, 1.3]] as const) on(radial(x, y, 10, () => r), mark);
+  if (coat === "points") on(radial(2, 4, 24, () => 9.6), mark);
+  if (coat === "tuxedo") on(outlineOf("M2 -9Q4 -1 10.6 3Q14 9 9 20H-6Q-10 9 -6.4 3Q0 -1 2 -9Z"), mark);
+  on(outlineOf("M-20 9Q2 13 18 -2H30V30H-20Z"), shadow(coat === "tuxedo" ? mix(base, mark, 0.75) : coat === "points" ? mix(base, mark, 0.3) : base));
+  const muzzle = coat === "points" ? lit(mark, 0.16) : coat === "tuxedo" ? mark : lit(base, luminance(base) < 0.2 ? 0.3 : 0.5);
+  out.push(E(-0.8, 5.6, 4.4, 3.6, muzzle), E(5.2, 5.6, 4.4, 3.6, muzzle));
+  // Under each eye: which colour it sits on, so it can be drawn to stand out. Dark cats get golden eyes.
+  const leftOn = coat === "patches" ? mark : base;
+  const rightOn = coat === "tricolour" ? mark : base;
+  const ring = "#FFD36B";
+  out.push(...eye(-5.6, -1.4, EYE[mood][0], coat === "points" ? mark : leftOn, ring), ...eye(9, -1.4, EYE[mood][1], coat === "points" ? mark : rightOn, ring));
+  out.push(P("M0.2 2.4H4.4Q4.8 3.4 2.3 5.2Q-0.2 3.4 0.2 2.4Z", PINK, PINK, 0.8));
+  const line = luminance(muzzle) < 0.34 ? LIGHT_INK : INK;
+  if (mood === "wow") out.push(E(2.3, 8.2, 1.7, 2, line));
+  else if (mood === "joy") out.push(P("M-0.8 6.8H5.4Q5 11 2.3 11Q-0.4 11 -0.8 6.8Z", INK), E(2.3, 9.6, 1.5, 0.9, PINK));
+  else out.push(S(mood === "sleepy" ? "M0.6 7.4H4" : "M-1 6.6Q0.8 8.6 2.3 6.4Q3.8 8.6 5.6 6.6", line, 1.2));
+  out.push(S("M12 5L20 3.6M12 7.4L19.4 8.8M-8 5L-16 3.6M-8 7.4L-15.4 8.8", mix(seam(base), base, 0.2), 0.9));
   return out;
 }
 
@@ -416,13 +461,13 @@ function neckwear(c: Ctx, kind: PetNeckwear): AvatarNode[] {
       const tip: Pt = [low[0] + 2, low[1] + (dog ? 13 : 11)];
       return [
         P(`M${a[0]} ${a[1] - 1}Q${q[0]} ${q[1] - 1} ${z[0]} ${z[1] - 1}L${tip[0]} ${tip[1]}Z`, acc, acc, 2),
-        P(`M${tip[0] + 2} ${tip[1] - 2}L${z[0]} ${z[1] - 1}L${tip[0]} ${tip[1]}Z`, shadeOf(acc)),
-        C(low[0] - 2, low[1] + 2.4, 1, "#FFF7EA"), C(low[0] + 3, low[1] + 5, 1, "#FFF7EA"), C(low[0] + 1, low[1] - 0.5, 0.9, "#FFF7EA"),
+        P(`M${tip[0] + 2} ${tip[1] - 2}L${z[0]} ${z[1] - 1}L${tip[0]} ${tip[1]}Z`, shadow(acc)),
+        C(low[0] - 2, low[1] + 2.4, 1, CREAM), C(low[0] + 3, low[1] + 5, 1, CREAM), C(low[0] + 1, low[1] - 0.5, 0.9, CREAM),
       ];
     }
     case "bowtie": {
       const [x, y] = [low[0] + 2, low[1] + 1];
-      return [P(`M${x} ${y}L${x - 6} ${y - 4}V${y + 4}ZM${x} ${y}L${x + 6} ${y - 4}V${y + 4}Z`, acc, acc, 1.4), C(x, y, 1.8, shadeOf(acc))];
+      return [P(`M${x} ${y}L${x - 6} ${y - 4}V${y + 4}ZM${x} ${y}L${x + 6} ${y - 4}V${y + 4}Z`, acc, acc, 1.4), C(x, y, 1.8, shadow(acc))];
     }
     default:
       return [band];
@@ -434,7 +479,7 @@ function headwear(c: Ctx, kind: PetHeadwear): AvatarNode[] {
   const dog = c.plan.kind === "dog";
   if (kind === "bow") {
     const [x, y] = dog ? [-4, -16] : [-8, -13];
-    return [G(`translate(${x} ${y}) rotate(-20)`, [P("M0 0L-7 -4.5V4.5ZM0 0L7 -4.5V4.5Z", acc, acc, 1.6), C(0, 0, 2, shadeOf(acc))])];
+    return [G(`translate(${x} ${y}) rotate(-20)`, [P("M0 0L-7 -4.5V4.5ZM0 0L7 -4.5V4.5Z", acc, acc, 1.6), C(0, 0, 2, shadow(acc))])];
   }
   if (kind === "flower") {
     const [x, y] = dog ? [-6, -15] : [-9, -12];
@@ -446,14 +491,12 @@ function headwear(c: Ctx, kind: PetHeadwear): AvatarNode[] {
   if (kind === "beanie") {
     return [
       P(dog ? "M-14 -8Q-14 -22 0 -22Q12 -22 12 -10Z" : "M-13 -9Q-12 -22 0 -22Q12 -22 13 -9Z", acc),
-      P(dog ? "M-15 -9Q0 -14 13 -10V-6Q0 -10 -15 -5Z" : "M-14 -10Q0 -13 14 -10V-6Q0 -9 -14 -6Z", shadeOf(acc)),
-      C(dog ? -2 : 0, -23.5, 3.4, lightOf(acc)),
+      P(dog ? "M-15 -9Q0 -14 13 -10V-6Q0 -10 -15 -5Z" : "M-14 -10Q0 -13 14 -10V-6Q0 -9 -14 -6Z", shadow(acc)),
+      C(dog ? -2 : 0, -23.5, 3.4, lit(acc)),
     ];
   }
   return [];
 }
-
-// ---------------------------------------------------------------------------
 
 /** The ears and tail a pet shows: its own picks, or its shape's. */
 export function petFeatures(a: Avatar): { ears: PetEars; tail: PetTail } {
@@ -462,27 +505,33 @@ export function petFeatures(a: Avatar): { ears: PetEars; tail: PetTail } {
   return { ears: plan.ears as PetEars, tail: plan.tail as PetTail };
 }
 
-/** The shapes that draw a cat or dog, facing right. */
 /**
  * A pet, facing right. `carry` is drawn in its mouth, its (0, 0) at the corner of the mouth: a stolen sock, say.
  */
 export function petShapes(a: Avatar, mood: AvatarMood, carry?: AvatarNode[]): AvatarNode[] {
   const plan = petPlan(a);
   const { base, hair, top, bottom } = a.colors;
-  const ink = luminance(base) < 0.3 ? LIGHT_INK : INK;
   const neck = a.neckwear ?? "collar";
   const head = a.headwear ?? "none";
-  if (!plan) return doberman(a, mood, ink, neck, head, carry);
-  const c: Ctx = { plan, base, mark: hair, second: bottom, acc: top, coat: coatOf(a), mood, ink };
+  if (!plan) return doberman(a, mood, neck, head, carry);
+  const cat = plan.kind === "cat";
+  const c: Ctx = { plan, base, mark: hair, second: bottom, acc: top, coat: coatOf(a), mood, frame: outlineOf(bodyPath(plan.body, cat)) };
   const hx = headAt(plan);
+  const b = plan.body;
+  const tailCol = c.coat === "points" && cat ? hair : base;
+  const tip = c.coat === "tuxedo" || c.coat === "socks" ? hair : c.coat === "tricolour" ? bottom : null;
+  // From the shoulders up into the back of the head.
+  const neckLine = P(polygon(ribbon([[b.x + b.w - b.h * 0.34, b.y + b.h * 0.42], [plan.head.cx - 1, plan.head.cy + 4]], (t) => (cat ? 21 - 3 * t : 25 - 3 * t) * plan.head.s)), base);
   // A collar goes under the chin; a bandana or bow tie hangs in front of it.
   const hangs = neck === "bowtie" || neck === "bandana";
   return [
-    ...tail(c),
-    ...legs(c),
+    ...tailShapes(plan.tail, plan.tailRoot, plan.tailScale ?? 1, cat ? 5.4 : 6.4, mood === "joy", tailCol, tip, cat),
+    ...legs(c, true),
+    neckLine,
     ...body(c),
-    G(hx, hangs ? [] : neckwear(c, neck)),
-    G(hx, plan.kind === "dog" ? dogHead(c) : catHead(c)),
+    ...legs(c, false),
+    G(hx, [...ruff(c), ...(hangs ? [] : neckwear(c, neck))]),
+    G(hx, cat ? catHead(c) : dogHead(c)),
     G(hx, [...(hangs ? neckwear(c, neck) : []), ...headwear(c, head)]),
     ...(carry ? [G(hx, [G(`translate(${mouthOf(plan).join(" ")})`, carry)])] : []),
   ];
@@ -490,84 +539,86 @@ export function petShapes(a: Avatar, mood: AvatarMood, carry?: AvatarNode[]): Av
 
 /** Where the mouth is, in the head's own units (see dogHead and catHead). */
 function mouthOf(p: Plan): Pt {
-  if (p.kind === "cat") return [10, 8];
-  if (p.snout === "flat") return [12, 10];
-  return [p.snout === "long" ? 16 : 15, 12];
+  if (p.kind === "cat") return [2.3, 9];
+  if (p.snout === "flat") return [13, 9];
+  return p.snout === "long" ? [21, 8] : [17, 8.6];
 }
 
-/**
- * The Doberman keeps its own one-piece outline, drawn with the same parts as the other pets: a shaded far side and belly,
- * coat patterns, the shared eyes and mouth, and swappable ears and tails.
- */
-const DOBERMAN_BODY =
-  "M26 62C26 57 29 55 34 55L68 51C74 49 77 44 79 37C80 31 81 27 84 24L92 22L109 28Q113 29 112.5 32L104 36Q96 38 93 40C91 46 92 52 94 58Q96 67 90 72L90 112Q90.5 116 87 116L84 116L83 80Q72 80 62 70Q52 78 42 86L27.5 99L27.5 112Q28 116 25 116L22 116L21 100Q19 92 26 84Q22 76 24 68Q24 64 26 62Z";
+// ---------------------------------------------------------------------------
 
-function doberman(a: Avatar, mood: AvatarMood, ink: string, neck: PetNeckwear, head: PetHeadwear, carry?: AvatarNode[]): AvatarNode[] {
+/**
+ * The Doberman, one continuous outline in the show stance: a tall arched neck, a long wedge of a head, a deep chest, a
+ * tucked belly, straight forelegs and hind legs set back with a clear hock. It has its own drawing, at 120 units tall
+ * and then shrunk to stand about as high as the cat.
+ */
+const DOBERMAN =
+  "M30 56C40 52 56 52.6 68 49.4C75 47.4 78 40 80 33C81 28.4 82 25 85 22.8C89 20.4 94 21 97 23.6L110.6 26.8C113.6 27.6 114.2 30.6 112 32.2C108 35 103 35.8 99 36.8C95.8 38.8 95.2 43 95.8 48C99.4 54 100 63 96.4 69C94 72.6 92.2 75 91.8 79L90.8 108Q90.9 110.6 93.2 111.6Q95.8 112.8 95.4 116H85L83.6 82C76 80.8 64 77 57 69.8C55 77 50.6 82 45.8 87L37.6 98L36.6 108.4Q36.8 110.6 39.2 111.6Q41.8 112.8 41.4 116H31L29.4 99.8C28.6 95.6 31.8 90.6 32.8 86C24.4 79 21.6 65 30 56Z";
+
+function doberman(a: Avatar, mood: AvatarMood, neck: PetNeckwear, head: PetHeadwear, carry?: AvatarNode[]): AvatarNode[] {
   const { base, hair: mark, top: acc, bottom: second } = a.colors;
   const coat = coatOf(a);
-  const style = EYES[mood][0];
-  const dark = shadeOf(base);
-  const { ears, tail: tailKind } = petFeatures(a);
-  const outline = (d: string, fill: string): AvatarNode => P(d, fill, fill, 2);
-  const nodes: AvatarNode[] = [];
-  // Tail, from the top of the rump.
+  const dark = shadow(base);
+  const { ears, tail } = petFeatures(a);
+  const out: AvatarNode[] = [];
   const joy = mood === "joy";
-  if (tailKind === "short") nodes.push(P(joy ? "M28 59L25 47" : "M28 59L22 49", "none", base, 5));
-  else if (tailKind === "long") nodes.push(P(joy ? "M28 59Q20 46 26 32" : "M28 60Q16 62 14 46", "none", base, 4.4));
-  else if (tailKind === "curled") nodes.push(P("M28 59C20 50 22 38 32 40C38 42 36 50 31 49", "none", base, 5));
-  else { const d = joy ? "M28 59Q20 46 25 34" : "M28 60Q16 60 15 46"; nodes.push(P(d, "none", base, 9), P(d, "none", dark, 2)); }
-  // Far legs, in shadow.
-  const farLegs = ["M81 76V113", "M37 84L33 98V113"];
-  for (const d of farLegs) nodes.push(P(d, "none", dark, 5.6));
-  const sock = coat === "socks" ? 99 : coat === "points" ? 105 : coat === "tuxedo" || coat === "tricolour" ? 107 : 0;
+  out.push(...tailShapes(tail, tail === "short" ? [31, 58] : [32, 59], tail === "short" ? 1.1 : 0.9, 5.4, joy, base, coat === "tuxedo" || coat === "socks" ? mark : coat === "tricolour" ? second : null, false));
+  // The far legs, set a step ahead of the near ones.
+  out.push(P("M74 74H85L82.4 108Q82.6 110.6 84.6 111.4Q86.8 112.4 86.6 114.8H76.6Z", dark), P("M46 66H62C61 82 55 88 50.6 97.4L49.8 107.6Q50 109.8 52.2 110.6Q54.6 111.8 54.2 114.8H44.4L43 98Z", dark));
+  const sock = coat === "socks" ? 98 : coat === "points" ? 100 : coat === "tuxedo" || coat === "tricolour" ? 105 : 0;
   const sockCol = coat === "tricolour" ? second : mark;
-  if (sock) nodes.push(P(`M81 ${sock + 1}V113M33 ${sock + 1}V113`, "none", shadeOf(sockCol), 5.6));
-  // Far ear sits behind the head.
-  if (ears === "pointy") nodes.push(outline("M81.5 27L81 9L87 24Z", dark));
-  if (ears === "tipped") nodes.push(outline("M81.5 27L81.5 14L87 24Z", dark));
-  // Body, then its shadow side along the belly.
-  nodes.push(outline(DOBERMAN_BODY, base));
-  nodes.push(P("M30 77Q46 78 61 65Q74 75 93.6 66Q93.6 69 90 72L90 80L83 80Q72 80 62 70Q52 78 42 86L36.6 91Q36 83 30 77Z", dark));
-  nodes.push(P("M28.4 58.6C29 56.2 31 55.4 34 55.2L68 51.2C73.6 49.4 76.4 44.6 78.4 37.6", "none", RIM, 1.5));
-  // Coat.
-  const saddle = "M32 56.4L68 52.4Q73 51 75.4 47Q74 57 64 60Q48 64 32 63Q29 60 32 56.4Z";
-  switch (coat) {
-    case "patches": nodes.push(C(44, 62, 5.6, mark)); break;
-    case "spots": for (const [x, y, r] of [[36, 61, 1.5], [44, 65, 1.8], [50, 58, 1.5], [57, 63, 1.7], [66, 57, 1.5], [72, 62, 1.6], [84, 50, 1.3], [41, 71, 1.3], [87, 88, 1.2], [24, 104, 1.1]] as [number, number, number][]) nodes.push(C(x, y, r, mark)); break;
-    case "stripes": for (const [x, l] of [[42, 6], [50, 7], [58, 6], [66, 6]] as Pt[]) nodes.push(P(`M${x} ${r1(57.4 - (x - 34) * 0.12)}v${l}`, "none", mark, 2.6)); break;
-    case "saddle": case "tricolour": nodes.push(P(saddle, mark)); break;
+  if (sock) {
+    const farSock = shadow(sockCol);
+    out.push(P(`M${r1(74 + (sock - 74) * 0.064)} ${sock}H${r1(85 - (sock - 74) * 0.076)}L82.4 108Q82.6 110.6 84.6 111.4Q86.8 112.4 86.6 114.8H76.6Z`, farSock), P(`M${r1(43 + (sock - 98) * 0.083)} ${sock}H${r1(50.6 - (sock - 97.4) * 0.078)}L49.8 107.6Q50 109.8 52.2 110.6Q54.6 111.8 54.2 114.8H44.4Z`, farSock));
   }
-  const chest = coat === "points" ? [92.5, 58, 2.6, 4.2] : coat === "tuxedo" || coat === "tricolour" ? [92, 60, 3.4, 8.4] : null;
-  if (chest) nodes.push(E(chest[0]!, chest[1]!, chest[2]!, chest[3]!, coat === "tricolour" ? second : mark));
-  if (sock) nodes.push(outline(`M84 ${sock}H90V112Q90.5 116 87 116H84Z`, sockCol), outline(`M21.2 ${sock}L27.5 ${sock}L27.5 112Q28 116 25 116H22Z`, sockCol));
-  // Head: muzzle, near ear, brow.
-  const muzzle = coat === "points" || coat === "tuxedo" ? mark : coat === "tricolour" ? second : lightOf(base);
-  nodes.push(P("M98 31.5L111.5 31Q113 32 112 33L104 36Q98 37.5 95.5 35Z", muzzle));
-  if (coat === "spots") nodes.push(C(88, 30, 1.2, mark));
   const earCol = coat === "patches" || coat === "saddle" || coat === "tricolour" ? mark : base;
-  const inner = mix(earCol, PINK, 0.3);
-  if (ears === "pointy") nodes.push(outline("M85.5 25L88 6L93 23Z", earCol), P("M87.5 21L88.6 12L91 21Z", luminance(earCol) < 0.3 ? mix(earCol, "#6A5AA8", 0.3) : inner));
-  else if (ears === "tipped") nodes.push(outline("M85.5 25L88 12L93 23Z", earCol), outline("M88 12L93 23L94 17Q92 12 88 12Z", shadeOf(earCol)));
-  else nodes.push(outline("M84 24Q80 30 82 38Q87 37 89 29L88 23Z", earCol));
-  if (coat === "points") nodes.push(C(93, 24.6, 1.4, mark));
-  // Collar and neckwear.
-  if (neck !== "none") {
-    if (neck !== "bowtie") nodes.push(P("M80.6 40.6L92 44", "none", acc, 4.4));
-    if (neck === "tag") nodes.push(C(86.6, 47, 2.4, GOLD), C(86.6, 47, 1, mix(GOLD, "#8A5A00", 0.5)));
-    if (neck === "bell") nodes.push(P("M84 50Q84 45 86.6 45Q89.2 45 89.2 50Z", GOLD));
-    if (neck === "bandana") nodes.push(P("M80.6 40.4L92.2 43.8L85 53Z", acc, acc, 1.6), P("M88 49L92.2 43.8L85 53Z", shadeOf(acc)), C(84.6, 45.4, 0.8, "#FFF7EA"), C(87.6, 45.6, 0.8, "#FFF7EA"), C(85.4, 49, 0.8, "#FFF7EA"));
-    if (neck === "bowtie") nodes.push(P("M87 44L82 40.6V47.4ZM87 44L92 40.6V47.4Z", acc, acc, 1.2), C(87, 44, 1.6, shadeOf(acc)));
+  if (ears === "pointy") out.push(P("M90 24Q91 11 95.6 4.4Q98.6 13 97 24.6Z", shadow(earCol)));
+  if (ears === "tipped") out.push(P("M90 24L93.4 11L100.4 17.4L97 24.6Z", shadow(earCol)));
+  out.push(P(DOBERMAN, base));
+  // Shadow under the chest and belly, and down the back of each near leg.
+  out.push(P("M31 78C40 77 50 71 57 64C66 71 82 74.6 97.6 66Q97.2 67.8 96.4 69C94 72.6 92.2 75 91.8 79L91.7 81.4L83.6 82C76 80.8 64 77 57 69.8C55 77 50.6 82 45.8 87L41.6 92.6Q38 84 31 78Z", dark));
+  switch (coat) {
+    case "patches": out.push(P("M38 53.6Q49 52.4 55 52.2Q58 61 49 64.4Q38 66 36 59.4Q35.6 55.6 38 53.6Z", mark)); break;
+    case "spots": for (const [x, y, r] of [[34, 62, 1.8], [41, 58, 1.6], [47, 65, 2], [54, 57.4, 1.7], [61, 62, 1.9], [69, 56, 1.7], [76, 62, 1.9], [85, 54, 1.6], [84, 42, 1.4], [90, 63, 1.6], [87.6, 90, 1.4], [35, 72, 1.6]] as [number, number, number][]) out.push(C(x, y, r, mark)); break;
+    case "stripes": for (const [x, y, l] of [[38, 53.8, 9], [46, 52.8, 12], [54, 52.2, 9], [62, 51, 12], [70, 48.8, 9]] as [number, number, number][]) out.push(P(`M${x - 1.7} ${y}H${x + 1.7}L${x + 0.4} ${y + l}H${x - 0.4}Z`, mark)); break;
+    case "saddle": case "tricolour": out.push(P("M30 56C40 52 56 52.6 68 49.4Q74 47.8 76.8 42.6Q80 58 66 61.4Q48 65.6 28.4 66Q26.6 60 30 56Z", mark)); break;
   }
-  if (head === "bow") nodes.push(G("translate(84 24) rotate(-15)", [P("M0 0L-5.6 -3.6V3.6ZM0 0L5.6 -3.6V3.6Z", acc, acc, 1.4), C(0, 0, 1.7, shadeOf(acc))]));
-  if (head === "flower") { for (let i = 0; i < 5; i++) { const t = (i / 5) * Math.PI * 2; nodes.push(C(84 + Math.cos(t) * 2.5, 24 + Math.sin(t) * 2.5, 2.1, acc)); } nodes.push(C(84, 24, 1.5, GOLD)); }
-  if (head === "beanie") nodes.push(P("M80 27Q81 16 91 17Q98 18 98 27Z", acc), P("M79 28Q89 24 99 27V30Q89 27 79 31Z", shadeOf(acc)), C(89, 15, 3, lightOf(acc)));
-  // Face: the shared eye, a nose and a mouth that follow the mood.
-  nodes.push(E(111, 29.6, 2.4, 2, INK));
-  if (style === "dot" || style === "wow") nodes.push(P(dot(95, 28.6, style === "wow" ? 3 : 2.3), ink));
-  else nodes.push(G("translate(95 29) scale(0.85) translate(-95 -29)", [eye(95, 29, style, ink)]));
-  if (joy) nodes.push(P("M102 35.4Q104 42 107 34.6Z", PINK));
-  const mouth = mood === "wow" ? dot(106, 36.6, 1.5) : mood === "sleepy" ? "M103 35.6h4" : "M101.6 35.2Q104.8 37.4 108 34.8";
-  nodes.push(P(mouth, mood === "wow" ? INK : "none", INK, 1.5));
-  if (carry) nodes.push(G("translate(104 36) scale(1.05)", carry));
-  return [G("translate(62 116) scale(0.72) translate(-62 -116)", nodes)];
+  const chestCol = coat === "tricolour" ? second : mark;
+  if (coat === "points") out.push(P("M97.3 51.4C99.4 56 99.6 62.6 97 67.8Q92.6 64 93.4 57.4Q94.4 53 97.3 51.4Z", chestCol));
+  if (coat === "tuxedo" || coat === "tricolour") out.push(P("M95.8 47C99.4 54 100 63 96.4 69L94 72.4Q87.6 66 89 56Q91 49.6 95.8 47Z", chestCol));
+  if (sock)
+    out.push(
+      P(`M${r1(83.6 + (sock - 82) * 0.041)} ${sock}H${r1(91.8 - (sock - 79) * 0.034)}L90.8 108Q90.9 110.6 93.2 111.6Q95.8 112.8 95.4 116H85Z`, sockCol),
+      P(`M${r1(29.4 + (sock - 99.8) * 0.099)} ${sock}H${r1(37.6 - (sock - 98) * 0.096)}L36.6 108.4Q36.8 110.6 39.2 111.6Q41.8 112.8 41.4 116H31Z`, sockCol),
+    );
+  // A line of light along the back and up the neck, so a black dog stands out in a dark room.
+  out.push(S("M33 56.2C42 53.4 56 53.8 68.4 50.6C76 48.6 79.4 41 81.2 33.6", lit(mix(base, dark, 0.3), 0.5), 1.4));
+  out.push(S("M58 66Q56.4 74 50 80", seam(base), 1.1), S("M84 66Q82.4 72 84 78", seam(base), 1.1));
+  // Head: tan muzzle, ear, brow.
+  const muzzle = coat === "points" || coat === "tuxedo" ? mark : coat === "tricolour" ? second : lit(base, 0.36);
+  out.push(P("M99 30.4Q105 31.4 112.8 30.6Q112.8 31.6 112 32.2C108 35 103 35.8 99 36.8Q96.8 38.2 96 40.6Q92.6 38 93.6 34Q95 30.6 99 30.4Z", muzzle));
+  const inner = mix(earCol, PINK, 0.4);
+  if (ears === "pointy") out.push(P("M83.6 25.4Q83.6 11 88.4 2.4Q93.6 12 93.4 24.4Z", earCol), P("M86.6 21.6Q86.6 13.4 88.6 8.4Q91 14.4 90.8 21.4Z", inner));
+  else if (ears === "tipped") out.push(P("M83.6 25.4L87 10L93.4 24.4Z", earCol), P("M87 10Q94 10 96 18.6Q92 20 90.6 18Z", shadow(earCol)));
+  else out.push(P("M85.4 22.6C80 23 78.4 31 79.6 37Q80.6 41.6 84 39.4C88 36.4 90 30 90.4 25.4Q89 22.2 85.4 22.6Z", earCol === base ? mix(base, dark, 0.8) : earCol));
+  if (coat === "points") out.push(E(97, 25.6, 1.8, 1.3, mark));
+  if (coat === "spots") out.push(C(91, 33, 1.3, mark));
+  if (neck !== "none") {
+    if (neck !== "bowtie") out.push(S("M80.6 39.4Q87 45.4 95 44.4", acc, 4.4));
+    if (neck === "tag") out.push(C(92, 49, 2.8, GOLD), C(92, 49, 1.1, shadow(GOLD, 1.6)));
+    if (neck === "bell") out.push(P("M88.6 52Q88.6 46 91.6 46Q94.6 46 94.6 52Z", GOLD), S("M89.6 50.4H93.6", shadow(GOLD, 1.6), 0.9));
+    if (neck === "bandana") out.push(P("M80.6 38.8Q87 44.8 95.2 43.8L91.6 56.6Z", acc, acc, 1.8), P("M91.6 56.6L95.2 43.8L90 44Z", shadow(acc)), C(86.4, 45.2, 1, CREAM), C(90.4, 50.6, 1, CREAM), C(91.6, 46, 0.9, CREAM));
+    if (neck === "bowtie") out.push(P("M93 45.4L87 41.2V49.6ZM93 45.4L99 41.2V49.6Z", acc, acc, 1.4), C(93, 45.4, 1.8, shadow(acc)));
+  }
+  if (head === "bow") out.push(G("translate(86 21) rotate(-18)", [P("M0 0L-6 -4V4ZM0 0L6 -4V4Z", acc, acc, 1.6), C(0, 0, 1.9, shadow(acc))]));
+  if (head === "flower") out.push(P(polygon(radial(86, 21, 40, (t) => 5.4 * (0.76 + 0.24 * Math.cos(5 * t)))), acc), C(86, 21, 1.7, GOLD));
+  if (head === "beanie") out.push(P("M82 26Q81 13 91 13Q100 14 100.4 25.4Z", acc), P("M80.6 25.6Q91 21.4 101.6 24.6V28.4Q91 25.6 80.6 29.8Z", shadow(acc)), C(90, 11.6, 3.2, lit(acc, 0.5)));
+  // Face.
+  if (joy) out.push(P("M102.6 34.8Q103 42.4 106 41.8Q109 41 108 33.4Z", PINK));
+  const line = luminance(muzzle) < 0.3 ? seam(muzzle) : INK;
+  if (mood === "wow") out.push(E(105, 35, 1.9, 2.2, INK));
+  else out.push(S(mood === "sleepy" ? "M102 34.4L107 33.8" : "M100.4 33Q104 35.8 109.4 32.6", line, 1.4));
+  out.push(E(111.4, 28.4, 2.7, 2.2, INK));
+  out.push(G("translate(95.4 28.6) scale(0.78)", eye(0, 0, EYE[mood][0], base)));
+  if (carry) out.push(G("translate(104 34.6) scale(1.05)", carry));
+  return [G("translate(62 116) scale(0.74) translate(-62 -116)", out)];
 }
