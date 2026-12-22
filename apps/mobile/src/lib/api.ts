@@ -57,6 +57,7 @@ import type {
   Me,
   Meal,
   MealProposal,
+  MealSwaps,
   MealVote,
   NotificationSettings,
   OwnEvent,
@@ -112,8 +113,13 @@ export type {
   Me,
   Meal,
   MealChoreSlot,
+  Grocery,
   MealProposal,
+  MealSwaps,
   MealVote,
+  ShoppedFor,
+  SwapEffect,
+  SwapOption,
   NotificationSettings,
   OwnEvent,
   PastMeal,
@@ -142,6 +148,8 @@ export class ApiError extends Error {
     message: string,
     /** What went wrong, for the few answers the app treats differently, such as "ai_off". */
     readonly code?: string,
+    /** The whole answer, for the few that say more than what went wrong, such as what a meal has been shopped for. */
+    readonly body?: unknown,
   ) {
     super(message);
   }
@@ -173,7 +181,7 @@ async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: unknown };
-    throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Request failed (${res.status})`);
+    throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Request failed (${res.status})`, undefined, body);
   }
   return res;
 }
@@ -430,7 +438,11 @@ export const api = {
   acceptMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/accept`, { method: 'POST' }),
   cancelMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/cancel`, { method: 'POST' }),
   updateMeal: (id: string, body: UpdateMeal) => request<Meal>(`/api/meal-plan/${id}`, { method: 'PATCH', body }),
-  removeMeal: (id: string) => request<void>(`/api/meal-plan/${id}`, { method: 'DELETE' }),
+  /** Takes a meal off the plan. With `unlessShopped`, one that's been shopped for stays, and the error (409) says what was bought. */
+  removeMeal: (id: string, unlessShopped = false) =>
+    request<void>(`/api/meal-plan/${id}${unlessShopped ? '?unlessShopped=1' : ''}`, { method: 'DELETE' }),
+  /** What a planned meal could be swapped for, and what each would do to the grocery list. */
+  mealSwaps: (id: string) => request<MealSwaps>(`/api/meal-plan/${id}/swaps`),
   recipeToList: (id: string, body: { listId: string; servings: number; skip: number[] }) =>
     request<{ added: number; merged: number }>(`/api/recipes/${id}/to-list`, { method: 'POST', body }),
   /** Address of the cookbook zip: all recipes, or the ones picked. */

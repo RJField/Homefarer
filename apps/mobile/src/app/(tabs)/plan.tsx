@@ -1,5 +1,5 @@
 import { MEAL_SLOTS, mealTimesLabel, plansDay, plansMeal, type MealSlot, type MealTimes } from '@homefarer/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -9,13 +9,14 @@ import { DietNuggetsCard } from '@/components/diet-nuggets-card';
 import { ConflictNotes } from '@/components/dietary';
 import { mealChoresLabel } from '@/components/meal-chores';
 import { PlanWeekSheet } from '@/components/plan-week-sheet';
+import { useRemoveMeal } from '@/components/shopped-for';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen } from '@/components/ui';
 import { daysToShow, WeekBar } from '@/components/week-bar';
 import { Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Meal } from '@/lib/api';
+import { type Meal } from '@/lib/api';
 import { addDays, fromDay, longDay, shortDay, SLOT_LABEL, today, weekStart } from '@/lib/dates';
 import { keys, useIsOnline, useMe, useMealPlan, useMealTimes } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
@@ -238,22 +239,24 @@ function DayCard({
   const past = day < now;
   // The meal leaves the card as soon as the server has removed it; the plan and the grocery list refresh behind it.
   // Waiting on that refresh here kept the meal dimmed with "…" on iPhone, for as long as a refetch hung.
-  const remove = useMutation({
-    mutationFn: (id: string) => api.removeMeal(id),
-    onSuccess: (_, id) => {
+  // A meal that's been shopped for asks first.
+  const swap = (m: Pick<Meal, 'id' | 'day'>) => router.push({ pathname: '/plan/swap', params: { id: m.id, day: m.day } });
+  const { remove, removing, error: removeError, sheet } = useRemoveMeal({
+    onSwap: swap,
+    onRemoved: ({ id }) => {
       // Only the plan's day ranges: food for thought sits under the same key, and isn't a list of meals.
       qc.setQueriesData<unknown>({ queryKey: keys.plan }, (old: unknown) => (Array.isArray(old) ? (old as Meal[]).filter((m) => m.id !== id) : old));
       void qc.invalidateQueries({ queryKey: keys.plan });
       void qc.invalidateQueries({ queryKey: keys.lists });
     },
   });
-  const removing = (id: string) => remove.isPending && remove.variables === id;
   const slots = MEAL_SLOTS.filter((s) => plansMeal(times, day, s) || meals.some((m) => m.slot === s));
   const whenOf = (slot: MealSlot) => (day === now ? (slot === 'dinner' ? 'Tonight' : 'Today') : shortDay(day));
 
   return (
     <Card style={[styles.dayCard, past ? styles.past : undefined]}>
-      <ErrorText error={remove.error} />
+      <ErrorText error={removeError} />
+      {sheet}
       {slots.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           Nothing planned.
@@ -291,19 +294,19 @@ function DayCard({
               return (
                 <View
                   key={m.id}
-                  style={[styles.meal, i > 0 ? [styles.nextDish, { borderTopColor: theme.border }] : undefined, removing(m.id) ? styles.removing : undefined]}>
+                  style={[styles.meal, i > 0 ? [styles.nextDish, { borderTopColor: theme.border }] : undefined, removing === m.id ? styles.removing : undefined]}>
                   <View style={styles.mealHead}>
                     <ThemedText type="subtitle" style={[styles.mealTitle, styles.flex]}>
                       {m.title}
                     </ThemedText>
                     <Pressable
-                      onPress={() => remove.mutate(m.id)}
-                      disabled={!online || remove.isPending}
+                      onPress={() => remove(m)}
+                      disabled={!online || removing !== null}
                       hitSlop={8}
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${m.title} from ${longDay(day)}`}
                       style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
-                      <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{removing(m.id) ? '…' : '×'}</ThemedText>
+                      <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{removing === m.id ? '…' : '×'}</ThemedText>
                     </Pressable>
                   </View>
                   <View style={styles.meta}>
@@ -323,9 +326,10 @@ function DayCard({
                   <ConflictNotes conflicts={m.conflicts ?? []} />
                   <View style={styles.actions}>
                     {m.recipeId ? (
-                      <Button title="Open recipe" onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: m.recipeId! } })} style={styles.action} />
+                      <Button title="Recipe" onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: m.recipeId! } })} style={styles.action} />
                     ) : null}
                     <Button kind="secondary" title={m.cook?.assigneeIds.length === 0 ? 'Who cooks?' : 'Details'} onPress={open} style={styles.action} />
+                    {past ? null : <Button kind="secondary" title="Swap" onPress={() => swap(m)} style={styles.action} />}
                   </View>
                 </View>
               );

@@ -1,4 +1,4 @@
-import { AISLES, aisleOf, forTripDays, formatAmount, parseQuickEntry, requestedItems, type Aisle } from '@homefarer/shared';
+import { AISLES, aisleOf, forTripDays, parseQuickEntry, requestedItems, type Aisle } from '@homefarer/shared';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -15,6 +15,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChatMessage, type ListItem, type ShoppingList } from '@/lib/api';
 import { shortDay } from '@/lib/dates';
+import { oneRowEach, rowItems, type ListRow } from '@/lib/list-groups';
 import { keys, useAddItem, useChat, useChats, useIsOnline, useMe, useTickItem, useTrip } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -26,7 +27,7 @@ export default function ShoppingTripScreen() {
   );
 }
 
-type Row = { item: ListItem; list: ShoppingList };
+type Row = ListRow & { list: ShoppingList };
 
 /** "3 min ago", "1 h ago" */
 function ago(iso: string): string {
@@ -86,9 +87,12 @@ function Trip() {
   const names = new Map(me.data?.households.flatMap((h) => h.members.map((m) => [m.userId, m.name] as const)));
 
   const loaded = lists.map((q) => q.data).filter((l): l is ShoppingList => Boolean(l));
-  const everything: Row[] = loaded.flatMap((list) => list.items.map((item) => ({ item, list })));
+  // One row per thing on each list. What's ticked and what isn't stay apart, so more of something bought earlier shows.
+  const rowsOf = (list: ShoppingList, items: ListItem[]): Row[] =>
+    [false, true].flatMap((checked) => oneRowEach(items.filter((i) => i.checked === checked)).map((r) => ({ ...r, list })));
+  const everything = loaded.flatMap((list) => rowsOf(list, list.items));
   const days = t.days ?? null;
-  const forDays = everything.filter((r) => forTripDays(r.item.sources, days));
+  const forDays = loaded.flatMap((list) => rowsOf(list, list.items.filter((i) => forTripDays(i.sources, days))));
   const rows = allDays ? everything : forDays;
   const otherDays = everything.length - forDays.length;
   const done = rows.filter((r) => r.item.checked).length;
@@ -340,10 +344,10 @@ function TripFooter({
   );
 }
 
-function ItemRow({ row: { item, list }, myId, names, showList }: { row: Row; myId?: string; names: Map<string, string>; showList: boolean }) {
+function ItemRow({ row, myId, names, showList }: { row: Row; myId?: string; names: Map<string, string>; showList: boolean }) {
   const theme = useTheme();
+  const { item, list, amount } = row;
   const tick = useTickItem(list.id);
-  const amount = formatAmount(item.quantity, item.unit);
   // Ticked by someone else: say who, so the shopper doesn't look for it twice.
   const by = item.checked && item.checkedBy && item.checkedBy !== myId ? names.get(item.checkedBy) : undefined;
   const detail = [amount, by ? `${by} ticked this${item.checkedAt ? ` ${ago(item.checkedAt)}` : ''}` : null].filter(Boolean).join(' · ');
@@ -353,7 +357,7 @@ function ItemRow({ row: { item, list }, myId, names, showList }: { row: Row; myI
       accessibilityRole="checkbox"
       accessibilityState={{ checked: item.checked }}
       accessibilityLabel={`${item.text}, from ${list.name}`}
-      onPress={() => tick(item)}
+      onPress={() => rowItems(row).forEach(tick)}
       style={styles.itemRow}>
       <View style={[styles.checkbox, { borderColor: item.checked ? theme.tint : theme.textSecondary }, item.checked && { backgroundColor: theme.tint }]}>
         {item.checked ? <ThemedText style={[styles.tick, { color: theme.onTint }]}>✓</ThemedText> : null}
@@ -365,6 +369,11 @@ function ItemRow({ row: { item, list }, myId, names, showList }: { row: Row; myI
         {detail ? (
           <ThemedText type="small" themeColor="textSecondary">
             {detail}
+          </ThemedText>
+        ) : null}
+        {row.detail && !item.checked ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2} style={styles.neededFor}>
+            {row.detail}
           </ThemedText>
         ) : null}
       </View>
@@ -422,6 +431,7 @@ const styles = StyleSheet.create({
   checkbox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   tick: { fontSize: 15, lineHeight: 17, fontWeight: 700 },
   checkedText: { textDecorationLine: 'line-through' },
+  neededFor: { fontSize: 12.5, lineHeight: 17 },
   tag: { borderRadius: 999, paddingVertical: 2, paddingHorizontal: Spacing.two, maxWidth: 120 },
   tagText: { fontSize: 12, fontWeight: 600 },
   addRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' },

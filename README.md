@@ -26,7 +26,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 
 ### Kitchen: meals
 
-- **Weekly menu** with the meal slots your household uses, at your own meal times. **Plan menu** fills the week a tap at a time: pick a recipe from a grid (with search and filters such as Cooked lately, Quick and Veggie) and it lands on the next open day. Planning a meal puts its ingredients on the grocery list, minus the staples you always have, and the list shows which recipe each item came from.
+- **Weekly menu** with the meal slots your household uses, at your own meal times. **Plan menu** fills the week a tap at a time: pick a recipe from a grid (with search and filters such as Cooked lately, Quick and Veggie) and it lands on the next open day. Planning a meal puts its ingredients on the grocery list, minus the staples you always have, and the list shows what each recipe needs of every item. **Swap** a planned meal and each suggestion says what it adds to the shop or takes off it; taking off a meal that has already been shopped for asks first.
 - **Meal suggestions**: suggest a recipe for a day, the family votes yes, meh or no, and you add it to the plan.
 - **Who cooks**: whoever plans a meal cooks it until they hand it on, and a meal can have more than one cook ("Sam and Alex cook"). Cooking (and, if the household wants, cleaning up after) shows up as a chore.
 - **Dietary needs** per person, with warnings on the plan and on recipes when a meal clashes with someone's needs.

@@ -10,7 +10,7 @@
 import type {
   Avatar, BuildTurn, BuiltRecipe, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
   DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, StaplesToConfirm, Me, Meal, MealChoreSettings,
-  MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
+  MealProposal, MealSwaps, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ServerCheck, ServerStatus, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
 } from "@homefarer/shared";
 import type { Hono } from "hono";
@@ -102,6 +102,7 @@ export type Contract = [
   Sends<Reply<MealPlan["index"]["$get"]>, Meal[]>,
   Sends<Reply<MealPlan["index"]["$post"]>, Meal>,
   Sends<Reply<MealPlan[":id"]["$patch"]>, Meal>,
+  Sends<Reply<MealPlan[":id"]["swaps"]["$get"]>, MealSwaps>,
   Sends<Reply<MealPlan["nuggets"]["$get"]>, DietNuggets>,
   Sends<Reply<Proposals["index"]["$get"]>, MealProposal[]>,
   Sends<Reply<Proposals["index"]["$post"]>, { id: string; chatId: string }>,

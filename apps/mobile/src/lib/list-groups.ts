@@ -1,4 +1,4 @@
-import { addAmounts, AISLES, aisleOf, formatAmount, UNITS, type Amount } from '@homefarer/shared';
+import { addAmounts, AISLES, aisleOf, formatAmount, ingredientKey, UNITS, type Amount } from '@homefarer/shared';
 
 import type { ItemSource, ListItem } from './api';
 import { shortDay, SLOT_LABEL } from './dates';
@@ -17,6 +17,10 @@ export const GROUPINGS: { id: ListGrouping; label: string }[] = [
 
 export interface ListRow {
   item: ListItem;
+  /** The same thing in amounts that don't add up ("300 g" and "2"): kept as lines of their own, shown and ticked as one. */
+  also?: ListItem[];
+  /** What each meal needs of it, "Curry 2 · Soup 1", when that's not already said by the group. */
+  detail?: string;
   /** The amount for this group: one meal's share when grouped by recipe or person, the whole line by aisle. */
   amount: string;
   /** Who asked for or typed it in, shown as faces on rows in the "Asked for" and "Added" groups. */
@@ -117,12 +121,52 @@ function shareOf(item: ListItem, parts: ItemSource[], onlyGroup: boolean): strin
 
 const isMine = (s: ItemSource, myId: string | null) => !!myId && s.addedBy === myId;
 
-/** Each item once under its store aisle, in the order most shops are walked, with the line's whole amount. */
+/** Everything behind a row: its line, and any others for the same thing. */
+export const rowItems = (row: Pick<ListRow, 'item' | 'also'>): ListItem[] => [row.item, ...(row.also ?? [])];
+
+/**
+ * What each recipe needs of an item, a recipe planned twice added up: "Curry 2 · Soup 1". Amounts typed in or asked
+ * for are named too when a recipe shares the line, so the parts always make the whole. Empty when no recipe does.
+ */
+export function neededFor(items: ListItem[]): string {
+  const groups = groupSources(items.flatMap((i) => i.sources ?? []));
+  if (!groups.some((g) => g.parts.some((p) => p.source === 'meal_plan' || p.source === 'recipe'))) return '';
+  return groups
+    .map((g) => {
+      // Different units for one recipe: each on its own, "300 g + 2".
+      const amount = g.total || [...new Set(g.parts.map((p) => formatAmount(p.quantity, p.unit)).filter(Boolean))].join(' + ');
+      return groups.length > 1 && amount ? `${g.title} ${amount}` : g.title;
+    })
+    .join(' · ');
+}
+
+/** One row per thing: lines of the same name whose units don't add up share a row, "300 g + 2". */
+export function oneRowEach(items: ListItem[]): ListRow[] {
+  const rows = new Map<string, ListItem[]>();
+  for (const item of items) {
+    const key = ingredientKey(item.text);
+    rows.set(key, [...(rows.get(key) ?? []), item]);
+  }
+  return [...rows.values()].map(([item, ...also]) => ({
+    item: item!,
+    ...(also.length ? { also } : {}),
+    amount: [item!, ...also].map((i) => formatAmount(i.quantity, i.unit)).filter(Boolean).join(' + '),
+    detail: neededFor([item!, ...also]),
+    people: [],
+  }));
+}
+
+/** How many recipe lines the rows were added up from: an onion in three recipes is three. */
+export function recipeLines(items: ListItem[]): number {
+  return items.flatMap((i) => i.sources ?? []).filter((s) => s.source === 'meal_plan' || s.source === 'recipe').length;
+}
+
+/** Each thing once under its store aisle, in the order most shops are walked, with its whole amount and what it's for. */
 function byAisle(items: ListItem[]): ListGroup[] {
   const groups = new Map<string, ListRow[]>();
-  for (const item of items) {
-    const aisle = aisleOf(item.text);
-    groups.set(aisle, [...(groups.get(aisle) ?? []), { item, amount: formatAmount(item.quantity, item.unit), people: [] }]);
+  for (const row of oneRowEach(items)) {
+    const aisle = aisleOf(row.item.text);
+    groups.set(aisle, [...(groups.get(aisle) ?? []), row]);
   }
   return AISLES.filter((a) => groups.has(a)).map((a) => ({
     key: `aisle:${a}`,

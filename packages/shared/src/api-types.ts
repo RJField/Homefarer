@@ -237,6 +237,55 @@ export interface Meal {
   cleanUp?: MealChoreSlot | null;
 }
 
+/** An amount of something, as a shopping list names it. */
+export interface Grocery {
+  text: string;
+  quantity: number | null;
+  unit: string | null;
+}
+
+/** What swapping a planned meal would do to its shopping list. */
+export interface SwapEffect {
+  /** Things that aren't on the list yet. */
+  adds: Grocery[];
+  /** Things only the meal now planned needs, which would come off. */
+  drops: Grocery[];
+  /** Things that stay on the list, with a different amount. */
+  changes: string[];
+  /** Things already bought for this meal that the swap uses too. */
+  usesBought: string[];
+}
+
+export interface SwapOption {
+  recipeId: string;
+  title: string;
+  /** Prep and cooking together; null when the recipe doesn't say. */
+  minutes: number | null;
+  /** The last day before this meal it was planned, and the next day after it within a week. */
+  lastDay: string | null;
+  nextDay: string | null;
+  conflicts: PersonConflict[];
+  effect: SwapEffect;
+  /** Whether it's worth suggesting; the rest can still be searched for. */
+  suggested: boolean;
+}
+
+/** What a planned meal could be swapped for, best first. */
+export interface MealSwaps {
+  current: Pick<SwapOption, "minutes" | "lastDay" | "nextDay">;
+  /** What has already been bought for the meal. */
+  bought: Grocery[];
+  options: SwapOption[];
+  /** The effect of a meal without a recipe, such as ordering in. */
+  withoutRecipe: SwapEffect;
+}
+
+/** Why a meal wasn't taken off the plan: these were already bought for it. Sent with a 409. */
+export interface ShoppedFor {
+  error: string;
+  shoppedFor: Grocery[];
+}
+
 /** A meal's chore slot: the chore behind it, and who does it (empty: nobody yet). */
 export interface MealChoreSlot {
   choreId: string;
@@ -466,6 +515,8 @@ export interface ItemSource {
 export interface ShoppingList extends Omit<ShoppingListSummary, "openItems" | "checkedItems" | "preview" | "lastAdded"> {
   sharedWith: string[];
   items: ListItem[];
+  /** What the coming meals on this list use that was left off because it's at home. Missing from older servers. */
+  atHome?: string[];
 }
 
 export interface Sharing {
