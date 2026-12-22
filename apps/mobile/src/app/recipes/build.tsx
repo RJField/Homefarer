@@ -1,5 +1,5 @@
 import {
-  formatIngredient, fyiText, GUESS_LABEL, guessStage, type BuildIdea, type BuildRecipeInput, type BuildStart, type BuildTurnInput,
+  formatIngredient, GUESS_LABEL, guessStage, type BuildIdea, type BuildRecipeInput, type BuildStart, type BuildTurnInput,
   type BuiltRecipe, type PersonConflict,
 } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { FyiIcon } from '@/components/fyi-icon';
 import { GuessScene } from '@/components/guess-scene';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
@@ -195,9 +196,6 @@ function Game({ online, onStartOver }: { online: boolean; onStartOver: () => voi
     <Screen key={talk.phase}>
       <GuessScene stage={stage} />
       <Meter closeness={talk.phase === 'ideas' ? 100 : talk.closeness} label={write.isPending ? 'Writing it down…' : turn.isPending ? 'Thinking…' : GUESS_LABEL[stage]} />
-      {talk.phase === 'ask' || talk.phase === 'ideas'
-        ? talk.headsUp.map((c) => <Fyi key={`${c.userId}-${c.label}`} conflict={c} about="answer" />)
-        : null}
 
       {talk.phase === 'start' ? (
         <>
@@ -213,7 +211,7 @@ function Game({ online, onStartOver }: { online: boolean; onStartOver: () => voi
 
       {talk.phase === 'ask' && talk.question ? (
         <>
-          <Say text={talk.question.text} />
+          <Say text={talk.question.text} conflicts={talk.headsUp} />
           {talk.question.options.map((o) => (
             <Option key={o} title={o} disabled={busy || !online} onPress={() => answer(o)} />
           ))}
@@ -263,17 +261,21 @@ function Meter({ closeness, label }: { closeness: number; label: string }) {
   );
 }
 
-function Say({ text, hint }: { text: string; hint?: string }) {
+/** What the cook says. `conflicts`: what the last answer clashes with, behind an icon. */
+function Say({ text, hint, conflicts = [] }: { text: string; hint?: string; conflicts?: PersonConflict[] }) {
   return (
-    <View accessibilityLiveRegion="polite">
-      <ThemedText style={styles.say} accessibilityRole="header">
-        {text}
-      </ThemedText>
-      {hint ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          {hint}
+    <View style={styles.headed}>
+      <View accessibilityLiveRegion="polite" style={styles.flex}>
+        <ThemedText style={styles.say} accessibilityRole="header">
+          {text}
         </ThemedText>
-      ) : null}
+        {hint ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {hint}
+          </ThemedText>
+        ) : null}
+      </View>
+      <FyiIcon conflicts={conflicts} about="answer" style={styles.headedIcon} />
     </View>
   );
 }
@@ -321,22 +323,6 @@ function SayField({ placeholder, send = 'Send', disabled, busy, onSend }: { plac
         style={[styles.input, { color: theme.text }]}
       />
       <Button title={send} onPress={submit} disabled={!ready} busy={busy} style={styles.send} />
-    </View>
-  );
-}
-
-/** Someone's dietary needs clash with this: worth knowing, never in the way. */
-function Fyi({ conflict, about }: { conflict: PersonConflict; about: 'answer' | 'dish' }) {
-  const theme = useTheme();
-  const me = useMe();
-  return (
-    <View style={[styles.fyi, { backgroundColor: theme.backgroundSelected }]}>
-      <View style={[styles.badge, { backgroundColor: theme.accent }]}>
-        <ThemedText style={[styles.badgeText, { color: theme.onAccent }]}>FYI</ThemedText>
-      </View>
-      <ThemedText type="small" style={styles.flex}>
-        {fyiText(conflict, me.data?.user.id, about)}
-      </ThemedText>
     </View>
   );
 }
@@ -389,26 +375,28 @@ function Idea({ idea, best, fromKitchen, picked, disabled, onPress }: { idea: Bu
     fromKitchen ? (idea.missing.length ? `you'd need ${idea.missing.join(', ')}` : 'you have everything') : null,
   ].filter(Boolean);
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.idea,
-        { backgroundColor: pressed || picked ? theme.backgroundSelected : theme.backgroundElement, borderColor: best || picked ? theme.tint : theme.border, opacity: disabled && !picked ? 0.5 : 1 },
-        best && styles.best,
-      ]}>
-      <ThemedText style={styles.optionTitle}>{idea.title}</ThemedText>
-      {idea.pitch ? <ThemedText type="small">{idea.pitch}</ThemedText> : null}
-      {facts.length ? (
-        <ThemedText type="smallBold" themeColor="tint">
-          {facts.join(' · ')}
-        </ThemedText>
-      ) : null}
-      {idea.conflicts.map((c) => (
-        <Fyi key={`${c.userId}-${c.label}`} conflict={c} about="dish" />
-      ))}
-    </Pressable>
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.idea,
+          { backgroundColor: pressed || picked ? theme.backgroundSelected : theme.backgroundElement, borderColor: best || picked ? theme.tint : theme.border, opacity: disabled && !picked ? 0.5 : 1 },
+          best && styles.best,
+          idea.conflicts.length > 0 && styles.ideaWithIcon,
+        ]}>
+        <ThemedText style={styles.optionTitle}>{idea.title}</ThemedText>
+        {idea.pitch ? <ThemedText type="small">{idea.pitch}</ThemedText> : null}
+        {facts.length ? (
+          <ThemedText type="smallBold" themeColor="tint">
+            {facts.join(' · ')}
+          </ThemedText>
+        ) : null}
+      </Pressable>
+      {/* Beside the card's own button rather than inside it, so tapping the icon never picks the dish. */}
+      <FyiIcon conflicts={idea.conflicts} about="dish" style={styles.ideaIcon} />
+    </View>
   );
 }
 
@@ -432,18 +420,18 @@ function Recipe({ recipe, changing, disabled, onChange }: { recipe: BuiltRecipe;
   const facts = [minutesLabel(recipe), recipe.prepMinutes ? `prep ${recipe.prepMinutes} min` : null, `serves ${recipe.servings}`, 'made with AI'].filter(Boolean);
   return (
     <>
-      <View>
-        <ThemedText style={styles.title} accessibilityRole="header">
-          {recipe.title}
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {facts.join(' · ')}
-        </ThemedText>
+      <View style={styles.headed}>
+        <View style={styles.flex}>
+          <ThemedText style={styles.title} accessibilityRole="header">
+            {recipe.title}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {facts.join(' · ')}
+          </ThemedText>
+        </View>
+        <FyiIcon conflicts={recipe.conflicts} about="dish" style={styles.headedIcon} />
       </View>
       {recipe.description ? <ThemedText>{recipe.description}</ThemedText> : null}
-      {recipe.conflicts.map((c) => (
-        <Fyi key={`${c.userId}-${c.label}`} conflict={c} about="dish" />
-      ))}
       <Button title="Add to my recipes" onPress={() => save.mutate()} busy={save.isPending} disabled={off} />
       {household ? (
         <View style={styles.chips}>
@@ -531,11 +519,13 @@ const styles = StyleSheet.create({
   input: { flex: 1, minWidth: 0, minHeight: 44, fontSize: 16 },
   send: { borderRadius: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  fyi: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: Spacing.two },
-  badge: { borderRadius: 6, paddingHorizontal: 7 },
-  badgeText: { fontSize: 12, lineHeight: 20, fontWeight: 700 },
+  headed: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  // The icon's 44pt touch area, with the icon itself level with the first line and the page's edge.
+  headedIcon: { marginTop: -8, marginRight: -10 },
   idea: { borderWidth: 1, borderRadius: 16, padding: 14, gap: Spacing.one },
   best: { borderWidth: 2, padding: 13 },
+  ideaWithIcon: { paddingRight: 48 },
+  ideaIcon: { position: 'absolute', top: 3, right: 3 },
   title: { fontSize: 24, lineHeight: 30, fontWeight: 700 },
   group: { marginTop: Spacing.two },
   step: { flexDirection: 'row', gap: Spacing.three, paddingVertical: Spacing.one },
