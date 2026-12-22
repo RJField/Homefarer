@@ -10,7 +10,7 @@ import { Button, Chip } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useRoomColors, useTheme } from '@/hooks/use-theme';
 import type { Household, ListItem } from '@/lib/api';
-import { GROUPINGS, groupSources, partRows, type ListGroup, type ListGrouping, type ListRow } from '@/lib/list-groups';
+import { GROUPINGS, groupSources, partRows, rowItems, type ListGroup, type ListGrouping, type ListRow } from '@/lib/list-groups';
 import { peopleOn } from '@/lib/people';
 
 const GROUPING_KEY = 'list-grouping';
@@ -89,7 +89,7 @@ export function LedgerGroup({
   folded: boolean;
   onFold: () => void;
   onTick: (item: ListItem) => void;
-  onOpen: (item: ListItem) => void;
+  onOpen: (row: ListRow) => void;
 }) {
   const theme = useTheme();
   const rooms = useRoomColors();
@@ -173,7 +173,7 @@ function Rows({
   household: Household | undefined;
   indent: boolean;
   onTick: (item: ListItem) => void;
-  onOpen: (item: ListItem) => void;
+  onOpen: (row: ListRow) => void;
 }) {
   const theme = useTheme();
   return (
@@ -185,7 +185,7 @@ function Rows({
   );
 }
 
-/** One line: a box to tick, the amount in a fixed column, then the name. Tapping the name shows where it came from. */
+/** One line: a box to tick, the amount in a fixed column, then the name and what it's for. Tapping the name shows more. */
 export function LedgerRow({
   row,
   household,
@@ -195,7 +195,7 @@ export function LedgerRow({
   row: ListRow;
   household: Household | undefined;
   onTick: (item: ListItem) => void;
-  onOpen: (item: ListItem) => void;
+  onOpen: (row: ListRow) => void;
 }) {
   const theme = useTheme();
   const { item, amount } = row;
@@ -206,7 +206,7 @@ export function LedgerRow({
         accessibilityRole="checkbox"
         accessibilityState={{ checked: item.checked }}
         accessibilityLabel={[amount, item.text].filter(Boolean).join(' ')}
-        onPress={() => onTick(item)}
+        onPress={() => rowItems(row).forEach(onTick)}
         hitSlop={6}
         style={styles.tickArea}>
         <View
@@ -219,7 +219,7 @@ export function LedgerRow({
         </View>
         <ThemedText
           type="smallBold"
-          numberOfLines={1}
+          numberOfLines={row.also ? 2 : 1}
           style={[styles.amount, { color: item.checked ? theme.textSecondary : theme.tint }]}>
           {amount}
         </ThemedText>
@@ -227,13 +227,18 @@ export function LedgerRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${item.text}: details`}
-        onPress={() => onOpen(item)}
+        onPress={() => onOpen(row)}
         style={styles.nameArea}>
-        <ThemedText
-          style={[styles.name, item.checked && styles.checked]}
-          themeColor={item.checked ? 'textSecondary' : 'text'}>
-          {item.text}
-        </ThemedText>
+        <View style={styles.flex}>
+          <ThemedText style={[styles.name, item.checked && styles.checked]} themeColor={item.checked ? 'textSecondary' : 'text'}>
+            {item.text}
+          </ThemedText>
+          {row.detail ? (
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2} style={styles.detail}>
+              {row.detail}
+            </ThemedText>
+          ) : null}
+        </View>
         {people.length > 0 ? <AvatarStack people={people} size={22} /> : null}
       </Pressable>
     </View>
@@ -242,12 +247,12 @@ export function LedgerRow({
 
 /** Tapping an item: what put it on the list, each meal or ask with its share, and a way to take it off. */
 export function ItemSheet({
-  item,
+  row,
   myId,
   onClose,
   onRemove,
 }: {
-  item: ListItem | null;
+  row: ListRow | null;
   myId: string | null;
   onClose: () => void;
   onRemove: (item: ListItem) => void;
@@ -255,15 +260,17 @@ export function ItemSheet({
   const theme = useTheme();
   const rooms = useRoomColors();
   const insets = useSafeAreaInsets();
-  const sources = item?.sources ?? [];
+  const item = row?.item ?? null;
+  const sources = row ? rowItems(row).flatMap((i) => i.sources ?? []) : [];
   const groups = groupSources(sources);
-  const amount = item ? formatAmount(item.quantity, item.unit) : '';
+  // The whole amount, whichever share of it the tapped row showed.
+  const amount = row ? rowItems(row).map((i) => formatAmount(i.quantity, i.unit)).filter(Boolean).join(' + ') : '';
 
   return (
     <Modal visible={!!item} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
       <View pointerEvents="box-none" style={styles.anchor}>
-        {item ? (
+        {row && item ? (
           <View
             accessibilityViewIsModal
             style={[
@@ -333,7 +340,7 @@ export function ItemSheet({
                 title="Remove"
                 style={styles.flex}
                 onPress={() => {
-                  onRemove(item);
+                  rowItems(row).forEach(onRemove);
                   onClose();
                 }}
               />
@@ -371,7 +378,7 @@ const styles = StyleSheet.create({
   tick: { fontSize: 13, lineHeight: 15, fontWeight: 700 },
   amount: { width: AMOUNT_WIDTH, textAlign: 'right', fontVariant: ['tabular-nums'] },
   nameArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, paddingLeft: Spacing.three },
-  name: { flex: 1, fontSize: 15.5, lineHeight: 21 },
+  name: { fontSize: 15.5, lineHeight: 21 },
   checked: { textDecorationLine: 'line-through' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.45)' },
   anchor: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },

@@ -152,6 +152,11 @@ export const mealPlanEntry = pgTable(
     /** Set once the meal's ingredients went onto a grocery list. */
     listedAt: timestamp("listed_at", { withTimezone: true }),
     listId: uuid("list_id").references(() => shoppingList.id, { onDelete: "set null" }),
+    /**
+     * What was bought for this meal and has since been cleared off the list (a new planning cycle empties the
+     * basket). With the meal's lines still ticked on a list, this is everything it has been shopped for.
+     */
+    bought: jsonb("bought").$type<{ text: string; quantity: number | null; unit: string | null }[]>().notNull().default([]),
     ...shareable,
     ...timestamps,
   },

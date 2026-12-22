@@ -98,6 +98,8 @@ export function useLiveUpdates(enabled: boolean) {
         qc.invalidateQueries({ queryKey: keys.archivedLists, exact: true });
         if (message.type === 'list') {
           qc.invalidateQueries({ queryKey: keys.list(message.id) });
+          // What a swap would add or take off depends on what's on the list.
+          qc.invalidateQueries({ queryKey: keys.mealSwaps });
           // A trip's progress counts the list's ticks.
           qc.invalidateQueries({ queryKey: keys.trips });
         }

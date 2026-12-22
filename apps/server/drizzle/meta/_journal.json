@@ -379,6 +379,13 @@
       "when": 1797712615585,
       "tag": "0053_not_staple",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797978987676,
+      "tag": "0054_meal_bought",
+      "breakpoints": true
     }
   ]
 }

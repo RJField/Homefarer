@@ -9,6 +9,23 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Meals and shopping
+
+- **Swap a planned meal** from the weekly menu or the meal itself. Each
+  suggestion says how long it takes, when you last had it and what it does to
+  the grocery list ("Adds 2 items", "Same shop") before you pick it. Recipes
+  that clash with someone's diet aren't suggested, and you can also order in,
+  search your recipes or type a name. No AI.
+- **"This has been shopped for"**: taking a meal off the plan after something
+  was bought for it asks first, says what was bought and offers a swap. It
+  still knows after a new week has emptied the basket.
+- Swapping a meal, or changing its servings, after shopping puts only what's
+  missing on the list. Changing servings used to add the full amount again.
+- The grocery list has one line per ingredient, with what each recipe needs
+  under it, on the list and in the shop. Amounts that don't add up share a
+  line ("300 g + 2"). What was left off because it's at home is named at the
+  end.
+
 ### Recipes
 
 - **Let's build a recipe**, under Add a recipe: with AI on, answer a few

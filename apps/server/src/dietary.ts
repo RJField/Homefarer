@@ -49,6 +49,13 @@ export function conflictsAmong(
   });
 }
 
+/** Everyone a meal is planned for: the whole household for a shared meal, only its owner for a private one. */
+export async function eatersOf(db: Db, entry: Entry): Promise<string[]> {
+  if (!entry.householdId || entry.visibility !== "household") return viewersOf(db, "meal_plan", entry);
+  const rows = await db.select({ userId: member.userId }).from(member).where(eq(member.organizationId, entry.householdId));
+  return rows.map((r) => r.userId);
+}
+
 /**
  * Clashes for each planned meal, by meal id. A meal is checked against
  * everyone it's planned for: the whole household for a shared meal, only

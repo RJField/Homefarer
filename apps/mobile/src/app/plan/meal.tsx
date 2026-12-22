@@ -1,11 +1,13 @@
 import { MEAL_SLOTS, plansDay, type MealSlot } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ConflictNotes } from '@/components/dietary';
 import { MealChoresCard } from '@/components/meal-chores';
 import { NutritionCard } from '@/components/nutrition-card';
+import { useRemoveMeal } from '@/components/shopped-for';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -42,15 +44,18 @@ function MealDetail() {
   // Once the meal is gone, this screen has nothing to show: leave straight away, then refresh behind it.
   // Leaving after the refresh used to flash a "no longer on the plan" page, and if you backed out of
   // that page yourself, the late second back took you past the weekly menu to Home.
-  const remove = useMutation({
-    mutationFn: () => api.removeMeal(id),
-    onSuccess: () => {
+  const [gone, setGone] = useState(false);
+  const swap = () => router.push({ pathname: '/plan/swap', params: { id, day } });
+  const { remove, removing, error: removeError, sheet } = useRemoveMeal({
+    onRemoved: () => {
+      setGone(true);
       leave();
       void refresh();
     },
+    onSwap: swap,
   });
 
-  if (plan.isPending || remove.isSuccess) return <Loading />;
+  if (plan.isPending || gone) return <Loading />;
   if (!meal) {
     return (
       <Screen>
@@ -81,16 +86,18 @@ function MealDetail() {
             style={styles.action}
           />
         ) : null}
+        {meal.day >= today() ? <Button kind="secondary" title="Swap it" onPress={swap} style={styles.action} /> : null}
         <Button
           kind="danger"
           title="Take it off the plan"
-          onPress={() => remove.mutate()}
-          busy={remove.isPending}
+          onPress={() => remove(meal)}
+          busy={removing !== null}
           disabled={!online}
           style={styles.action}
         />
       </View>
-      <ErrorText error={remove.error} />
+      <ErrorText error={removeError} />
+      {sheet}
 
       {recipe.data ? (
         <NutritionCard ingredients={recipe.data.ingredients} servings={recipe.data.servings} />

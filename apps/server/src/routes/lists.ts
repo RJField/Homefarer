@@ -1,7 +1,7 @@
 import {
-  createListItemSchema, createShoppingListSchema, daySchema, updateListItemSchema, visibilitySchema, type MealSlot,
+  createListItemSchema, createShoppingListSchema, daySchema, ingredientKey, updateListItemSchema, visibilitySchema, type MealSlot,
 } from "@homefarer/shared";
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
@@ -15,7 +15,7 @@ import { notify } from "../live";
 import { applyChores, choresForAssistant } from "../chores/assistant";
 import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
-import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
+import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
 import { restoreForAdding } from "../lists/archive";
 import { clearPastMeals, pastMeals } from "../lists/past-meals";
 import { tripItemTicked } from "./trips";
@@ -125,6 +125,35 @@ export async function itemSources(
     }]);
   }
   return byItem;
+}
+
+/**
+ * What the coming meals on a list use that isn't on it, because it's a staple
+ * or someone said it's at home. Named once each, as the first recipe names it.
+ */
+async function atHome(db: Parameters<typeof viewersOf>[0], viewer: AppEnv["Variables"]["viewer"], listId: string): Promise<string[]> {
+  // Yesterday in UTC, so nobody's today is counted as past whatever their time zone.
+  const since = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const rows = await db
+    .select({ name: recipeIngredient.name, skipKeys: mealPlanEntry.skipKeys })
+    .from(mealPlanEntry)
+    .innerJoin(recipe, and(eq(recipe.id, mealPlanEntry.recipeId), visibleTo(db, viewer, "recipe", recipe)))
+    .innerJoin(recipeIngredient, eq(recipeIngredient.recipeId, recipe.id))
+    .where(
+      and(
+        eq(mealPlanEntry.listId, listId),
+        gte(mealPlanEntry.day, since),
+        sql`cardinality(${mealPlanEntry.skipKeys}) > 0`,
+        visibleTo(db, viewer, "meal_plan", mealPlanEntry),
+      ),
+    )
+    .orderBy(asc(mealPlanEntry.day), asc(recipeIngredient.position));
+  const names = new Map<string, string>();
+  for (const r of rows) {
+    const key = ingredientKey(r.name);
+    if (r.skipKeys.includes(key) && !names.has(key)) names.set(key, r.name);
+  }
+  return [...names.values()];
 }
 
 const shareSchema = z
@@ -264,6 +293,7 @@ export const lists = new Hono<AppEnv>()
     return c.json({
       ...list,
       sharedWith: shares.map((s) => s.userId),
+      atHome: await atHome(db, viewer, list.id),
       items: items.map((i) => ({ ...i, sources: sources.get(i.id) ?? [] })),
     });
   })
