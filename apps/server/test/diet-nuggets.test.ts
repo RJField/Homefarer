@@ -129,6 +129,20 @@ describe("diet nuggets on Home", () => {
     expect(body.nuggets).toHaveLength(3);
   });
 
+  it("drops notes about what nearly every recipe has, unless it's the name of a meal", async () => {
+    await eve.request("/api/meal-plan", { method: "POST", body: { day: "2027-03-05", slot: "dinner", title: "Garlic prawns", servings: 2 } });
+    setAi(fakeAi(async () => ({
+      nuggets: [
+        { emoji: "🧄", text: "Garlic pops up in 6 of the meals with recipes. Your kitchen is going to smell wonderful." },
+        { emoji: "🍤", text: "Garlic prawns on Friday, fancy!" },
+      ],
+    })));
+    const { body } = await nuggets(eve);
+    expect(body.source).toBe("ai");
+    expect(body.nuggets[0]!.text).toBe("Garlic prawns on Friday, fancy!");
+    expect(body.nuggets.map((n) => n.text).join(" ")).not.toContain("pops up");
+  });
+
   it("dates a weekday that falls next week, so it isn't read as this week's", async () => {
     const sent: string[] = [];
     setAi(fakeAi(async (text) => {
@@ -167,7 +181,7 @@ describe("diet nuggets on Home", () => {
   });
 
   it("has nothing to say about an empty week, and checks its input", async () => {
-    expect((await nuggets(eve)).body).toMatchObject({ meals: 0, nuggets: [] });
+    expect((await nuggets(eve, "from=2028-03-01")).body).toMatchObject({ meals: 0, nuggets: [] });
     expect((await nuggets(alice, "from=soon")).status).toBe(400);
   });
 });

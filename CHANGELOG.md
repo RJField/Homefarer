@@ -18,6 +18,12 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   the household's dietary needs, which are sent to the AI as one list without
   names.
 
+### Weekly menu
+
+- **Food for thought** no longer remarks on things nearly every recipe has,
+  such as garlic, onions, oil and herbs, and doesn't count them as fruit and
+  veg. An ingredient has to be in three meals to be called a favourite.
+
 ### Privacy
 
 - Anyone can download their data (Household → You → Your data): a JSON

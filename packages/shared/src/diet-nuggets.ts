@@ -2,6 +2,7 @@ import { aisleOf } from "./aisles";
 import { findDietaryConflicts } from "./dietary";
 import { ingredientKey } from "./ingredients";
 import { ALL_MEAL_TIMES, mealsToPlan, plansDay, plansMeal, type MealTimes } from "./meal-times";
+import { categoryKey } from "./staples";
 import { normalizeTag } from "./tag-suggestions";
 
 /**
@@ -33,13 +34,39 @@ export const NUGGET_COUNT = 3;
 export const NUGGET_DAYS = 7;
 export const MAX_NUGGET_TEXT = 140;
 
-/** In almost every recipe, so not worth a mention. */
-const STAPLES = new Set(
+/**
+ * In almost every recipe, so never worth a mention: basics, the onions and
+ * garlic a dish starts with, and dried or fresh seasoning. They don't count
+ * as fruit and veg either.
+ */
+const EVERYDAY = new Set(
   [
-    "salt", "pepper", "black pepper", "sea salt", "oil", "olive oil", "vegetable oil", "sunflower oil", "water", "sugar",
-    "flour", "plain flour", "stock", "butter", "salt and pepper", "cooking spray",
-  ].map(ingredientKey),
+    "salt", "pepper", "black pepper", "white pepper", "salt and pepper", "oil", "water", "sugar", "flour", "plain flour",
+    "all-purpose flour", "cornflour", "cornstarch", "baking powder", "butter", "stock", "cooking spray", "vinegar", "soy sauce",
+    "tomato paste", "tomato puree",
+    "garlic", "onion", "spring onion", "green onion", "scallion", "shallot", "ginger",
+    "herb", "mixed herbs", "parsley", "basil", "coriander", "cilantro", "thyme", "rosemary", "oregano", "bay leaf", "bay leaves",
+    "dill", "chives", "mint", "cumin", "paprika", "turmeric", "cinnamon", "nutmeg", "chilli flakes", "chili flakes",
+    "chilli powder", "chili powder", "curry powder", "garam masala",
+    "salz", "pfeffer", "öl", "wasser", "zucker", "mehl", "knoblauch", "zwiebel", "zwiebeln", "ingwer", "petersilie", "schnittlauch",
+  ].map(categoryKey),
 );
+/** Words that don't make an everyday ingredient special: "red onion", "smoked paprika", "garlic powder". */
+const PLAIN_WORDS = new Set([
+  "red", "white", "brown", "yellow", "sweet", "smoked", "dried", "fresh", "ground", "whole", "powder", "granule", "italian",
+]);
+
+/** True for an ingredient nearly every recipe has, such as salt, olive oil, garlic or onions. */
+export function isEverydayIngredient(name: string): boolean {
+  const key = categoryKey(name);
+  if (EVERYDAY.has(key) || /(^| )(salt|oil|stock|broth|stock cube|bouillon|seasoning)$|(öl|brühe)$/.test(key)) return true;
+  const bare = key.split(" ").filter((w) => !PLAIN_WORDS.has(w)).join(" ");
+  // A red or sweet pepper is a vegetable, not the pepper next to the salt.
+  return bare !== "pepper" && EVERYDAY.has(bare);
+}
+
+/** Tags that say when or where a dish goes, which is no theme. */
+const PLAIN_TAGS = new Set(["breakfast", "lunch", "dinner", "supper", "main", "mains", "main course", "main dish", "meal", "food", "recipe"]);
 
 const FIBRE_WORDS = [
   "bean", "lentil", "chickpea", "pea", "oat", "porridge", "barley", "quinoa", "bulgur", "brown rice", "wholemeal",
@@ -92,13 +119,13 @@ export function factNuggets(meals: NuggetMeal[], seed = 0, plan?: { from: string
   const withRecipe = meals.filter((m) => m.ingredients.length > 0);
   const out: DietNugget[] = [];
 
-  // The ingredient that turns up most, past the staples.
+  // The ingredient that turns up most, past the everyday ones. Twice in a week is no pattern.
   const byIngredient = new Map<string, { name: string; meals: number }>();
   for (const m of withRecipe) {
     const seen = new Set<string>();
     for (const name of m.ingredients) {
-      const key = ingredientKey(name);
-      if (!key || STAPLES.has(key) || seen.has(key)) continue;
+      const key = categoryKey(name);
+      if (!key || isEverydayIngredient(name) || seen.has(key)) continue;
       seen.add(key);
       const e = byIngredient.get(key) ?? { name: name.trim().toLowerCase(), meals: 0 };
       e.meals++;
@@ -106,18 +133,21 @@ export function factNuggets(meals: NuggetMeal[], seed = 0, plan?: { from: string
     }
   }
   const top = [...byIngredient.values()].sort((a, b) => b.meals - a.meals || a.name.localeCompare(b.name))[0];
-  if (top && top.meals >= 2) {
+  if (top && top.meals >= 3) {
     const emoji = aisleOf(top.name) === "Fruit and veg" ? "🥕" : aisleOf(top.name) === "Dairy and eggs" ? "🧀" : "⭐";
     out.push({ emoji, text: `${top.meals} meals with ${top.name} in them. Someone's a fan!` });
   }
 
-  // How many different fruits and vegetables.
+  // How many different fruits and vegetables, not counting onions, garlic and herbs.
   const produce = new Set(
-    withRecipe.flatMap((m) => m.ingredients).filter((i) => aisleOf(i) === "Fruit and veg").map(ingredientKey),
+    withRecipe
+      .flatMap((m) => m.ingredients)
+      .filter((i) => aisleOf(i) === "Fruit and veg" && !isEverydayIngredient(i))
+      .map(categoryKey),
   );
   if (produce.size >= 5) out.push({ emoji: "🌈", text: `${produce.size} different fruits and veg in the next 7 days. Very colourful!` });
   else if (withRecipe.length >= 3 && produce.size <= 2) {
-    out.push({ emoji: "🥦", text: `Only ${plural(produce.size, "kind")} of fruit and veg so far. Room for a crunchy side?` });
+    out.push({ emoji: "🥦", text: "Not much fruit and veg so far. Room for a crunchy side?" });
   }
 
   const has = (m: NuggetMeal, ...keys: string[]) =>
@@ -140,7 +170,7 @@ export function factNuggets(meals: NuggetMeal[], seed = 0, plan?: { from: string
 
   // The family's favourite tag.
   const tagCounts = new Map<string, number>();
-  for (const m of meals) for (const t of new Set(m.tags.map(normalizeTag))) if (t) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+  for (const m of meals) for (const t of new Set(m.tags.map(normalizeTag))) if (t && !PLAIN_TAGS.has(t)) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
   const topTag = [...tagCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
   if (topTag && topTag[1] >= 2) out.push({ emoji: "🏷️", text: `${topTag[1]} meals are tagged “${topTag[0]}”. A theme is emerging!` });
 
