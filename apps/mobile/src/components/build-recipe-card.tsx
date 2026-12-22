@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/** The way into "Let's build a recipe", on the Pantry's recipes. Beside its text on wide screens, so it stays low. */
+/** The way into "Let's build a recipe", at the top of Add a recipe. Beside its text on wide screens, so it stays low. */
 export function BuildRecipeCard() {
   const theme = useTheme();
   const wide = useWindowDimensions().width >= 600;

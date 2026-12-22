@@ -11,7 +11,7 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Recipes
 
-- **Let's build a recipe** in the Pantry's Recipes: with AI on, answer a few
+- **Let's build a recipe**, under Add a recipe: with AI on, answer a few
   tappable questions and the cook guesses what you're craving, or works from
   your staples and what else you have. Pick one of three dishes, ask for
   changes, and add the recipe to your collection. It points out clashes with

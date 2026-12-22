@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { BuildRecipeCard } from '@/components/build-recipe-card';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { Button, Card, ErrorText, Screen, TextField } from '@/components/ui';
@@ -87,6 +88,7 @@ function Import() {
 
   return (
     <Screen>
+      {me.data?.ai ? <BuildRecipeCard /> : null}
       <Card>
         <ThemedText type="smallBold">From a photo</ThemedText>
         {me.data && !me.data.ai ? (

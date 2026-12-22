@@ -3,7 +3,6 @@ import { Link, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { BuildRecipeCard } from '@/components/build-recipe-card';
 import { RecipeCardStencil } from '@/components/recipe-card-stencil';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, ErrorText, Loading, Screen, TextField } from '@/components/ui';
@@ -79,8 +78,6 @@ function Recipes() {
           </View>
         </Card>
       ) : null}
-
-      {me.data?.ai && !selecting && !searching ? <BuildRecipeCard /> : null}
 
       {recipes.data?.length ? (
         <TextField placeholder="Search by name, ingredient or tag" value={query} onChangeText={setQuery} />
