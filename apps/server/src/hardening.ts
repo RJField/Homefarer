@@ -39,6 +39,8 @@ const tooBig = (max: number, error = "That request is too big"): MiddlewareHandl
   bodyLimit({ maxSize: max, onError: (c) => c.json({ error }, 413) });
 const pdfLimit = tooBig(MAX_PDF_BYTES + 64 * 1024, "That PDF is too big (10 MB at most)");
 const photosLimit = tooBig(MAX_PHOTOS_BYTES + 64 * 1024, "Those photos are too big together");
+/** Routes that take photos of pages. */
+const PHOTO_UPLOADS = new Set(["/api/recipes/import/photos", "/api/letters/read/photos"]);
 const apiLimit = tooBig(MAX_BODY_BYTES);
 
 /**
@@ -46,7 +48,7 @@ const apiLimit = tooBig(MAX_BODY_BYTES);
  * which would otherwise be read into memory however big they are.
  */
 export const requestSizeLimit: MiddlewareHandler = (c, next) =>
-  (c.req.path === "/api/recipes/import/pdf" ? pdfLimit : c.req.path === "/api/recipes/import/photos" ? photosLimit : apiLimit)(c, next);
+  (c.req.path === "/api/recipes/import/pdf" ? pdfLimit : PHOTO_UPLOADS.has(c.req.path) ? photosLimit : apiLimit)(c, next);
 
 /**
  * Cross-site request forgery: another website the person has open can make

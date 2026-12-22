@@ -9,7 +9,7 @@
  */
 import type {
   Avatar, BuildTurn, BuiltRecipe, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
-  DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, StaplesToConfirm, Me, Meal, MealChoreSettings,
+  DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, LetterReading, ListItem, StaplesToConfirm, Me, Meal, MealChoreSettings,
   MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ServerCheck, ServerStatus, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
 } from "@homefarer/shared";
@@ -23,6 +23,7 @@ import type { events } from "./routes/events";
 import type { household } from "./routes/household";
 import type { myInvitations, publicInvitations } from "./routes/invitations";
 import type { ingredients } from "./routes/ingredients";
+import type { letters } from "./routes/letters";
 import type { lists } from "./routes/lists";
 import type { me } from "./routes/me";
 import type { mealPlan } from "./routes/meal-plan";
@@ -121,6 +122,8 @@ export type Contract = [
   Sends<Reply<Trips[":id"]["finish"]["$post"]>, ShoppingTrip>,
   Sends<Reply<Trips[":id"]["requests"]["$post"]>, TripRequest>,
   Sends<Reply<Trips[":id"]["requests"][":requestId"][":action{add|decline|withdraw}"]["$post"]>, TripRequest>,
+
+  Sends<Reply<Client<typeof letters>["read"]["photos"]["$post"]>, LetterReading>,
 
   Sends<Reply<Chores["index"]["$get"]>, Chore[]>,
   Sends<Reply<Chores["index"]["$post"]>, Chore>,

@@ -15,8 +15,6 @@ import { useTheme } from '@/hooks/use-theme';
  */
 export function PhotoCheck({ draft, photos }: { draft: RecipeDraft; photos: PhotoImportInfo & { uris?: string[] } }) {
   const theme = useTheme();
-  const [viewing, setViewing] = useState<number | null>(null);
-  const uris = photos.uris ?? [];
   const unclear = [
     ...photos.unclearIngredients.flatMap((n) => {
       const i = draft.ingredients[n];
@@ -53,6 +51,17 @@ export function PhotoCheck({ draft, photos }: { draft: RecipeDraft; photos: Phot
           ) : null}
         </Card>
       ) : null}
+      <ComparePhotos uris={photos.uris ?? []} back="Back to the recipe" />
+    </>
+  );
+}
+
+/** The photos a reading came from, small, each opening full screen to compare against. `back` names the way out. */
+export function ComparePhotos({ uris, back }: { uris: string[]; back: string }) {
+  const theme = useTheme();
+  const [viewing, setViewing] = useState<number | null>(null);
+  return (
+    <>
       {uris.length > 0 ? (
         <Card>
           <ThemedText type="smallBold">Compare with the {uris.length === 1 ? 'photo' : 'photos'}</ThemedText>
@@ -86,7 +95,7 @@ export function PhotoCheck({ draft, photos }: { draft: RecipeDraft; photos: Phot
               {uris.length > 1
                 ? uris.map((uri, n) => <Chip key={uri} label={`Page ${n + 1}`} selected={n === viewing} onPress={() => setViewing(n)} />)
                 : null}
-              <Button title="Back to the recipe" onPress={() => setViewing(null)} />
+              <Button title={back} onPress={() => setViewing(null)} />
             </View>
           </SafeAreaView>
         </Modal>

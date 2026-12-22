@@ -15,6 +15,7 @@ import { calendar } from "./routes/calendar";
 import { chats } from "./routes/chats";
 import { chores } from "./routes/chores";
 import { checkins } from "./routes/checkins";
+import { letters } from "./routes/letters";
 import { lists } from "./routes/lists";
 import { me } from "./routes/me";
 import { accountRoutes } from "./routes/account";
@@ -170,6 +171,7 @@ const OUTSIDE_TRANSACTION = [
   /^\/api\/recipes\/import\/(url|pdf)$/,
   /^\/api\/recipes\/(cookbook\/chapters|suggest-tags)$/,
   /^\/api\/recipe-builder\/(turn|recipe)$/,
+  /^\/api\/letters\/read\/photos$/,
   /^\/api\/meal-plan\/nuggets$/,
   /^\/api\/ingredients\/to-confirm$/,
   /^\/api\/lists\/[^/]+\/assistant$/,
@@ -229,6 +231,7 @@ app.route("/api/me/invitations", myInvitations);
 // Download your data, or delete your account (see routes/account.ts).
 app.route("/api/me", accountRoutes);
 app.route("/api/me", me);
+app.route("/api/letters", letters);
 app.route("/api/lists", lists);
 app.route("/api/recipes", recipes);
 app.route("/api/recipe-builder", recipeBuilder);
