@@ -166,6 +166,7 @@ function Root() {
             <Stack.Screen name="lists/archived" options={{ title: 'Archived lists' }} />
             <Stack.Screen name="recipes/[id]" options={{ title: 'Recipe' }} />
             <Stack.Screen name="recipes/import" options={{ title: 'Add a recipe' }} />
+            <Stack.Screen name="recipes/build" options={{ title: "Let's build a recipe" }} />
             <Stack.Screen name="recipes/photos" options={{ title: 'From a photo' }} />
             <Stack.Screen name="recipes/cookbook" options={{ title: 'Make a cookbook' }} />
             <Stack.Screen name="recipes/edit" options={{ title: 'Check the recipe' }} />

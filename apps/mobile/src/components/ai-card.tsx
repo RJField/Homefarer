@@ -78,7 +78,7 @@ export function AiCard({ household, available, setup }: { household: Household; 
       <ThemedText type="smallBold">AI</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {household.aiEnabled
-          ? 'On: AI reads imported recipes, suggests tags, chats in the weekly check-in and helps on Home with the list and chores. Only the text it needs is sent, never names.'
+          ? 'On: AI reads imported recipes, suggests tags, chats in the weekly check-in, helps on Home with the list and chores, and builds recipes with you. Only the text it needs is sent, never names. Building a recipe also sends the dietary needs at home, without saying whose.'
           : 'Off: the app uses its own rules for everything, and nothing is sent to the AI.'}
       </ThemedText>
       {canChange ? (

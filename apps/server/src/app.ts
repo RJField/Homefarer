@@ -27,6 +27,7 @@ import { mealPlan } from "./routes/meal-plan";
 import { mealProposals } from "./routes/meal-proposals";
 import { pets } from "./routes/pets";
 import { push } from "./routes/push";
+import { recipeBuilder } from "./routes/recipe-builder";
 import { recipes } from "./routes/recipes";
 import { sharePage } from "./routes/share-page";
 import { trips } from "./routes/trips";
@@ -168,6 +169,7 @@ app.route("/api/public/visits", publicVisits);
 const OUTSIDE_TRANSACTION = [
   /^\/api\/recipes\/import\/(url|pdf)$/,
   /^\/api\/recipes\/(cookbook\/chapters|suggest-tags)$/,
+  /^\/api\/recipe-builder\/(turn|recipe)$/,
   /^\/api\/meal-plan\/nuggets$/,
   /^\/api\/ingredients\/to-confirm$/,
   /^\/api\/lists\/[^/]+\/assistant$/,
@@ -229,6 +231,7 @@ app.route("/api/me", accountRoutes);
 app.route("/api/me", me);
 app.route("/api/lists", lists);
 app.route("/api/recipes", recipes);
+app.route("/api/recipe-builder", recipeBuilder);
 app.route("/api/meal-plan", mealPlan);
 app.route("/api/meal-proposals", mealProposals);
 app.route("/api/events", events);

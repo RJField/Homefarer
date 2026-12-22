@@ -9,6 +9,15 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Recipes
+
+- **Let's build a recipe** in the Pantry's Recipes: with AI on, answer a few
+  tappable questions and the cook guesses what you're craving, or works from
+  your staples and what else you have. Pick one of three dishes, ask for
+  changes, and add the recipe to your collection. It points out clashes with
+  the household's dietary needs, which are sent to the AI as one list without
+  names.
+
 ### Privacy
 
 - Anyone can download their data (Household → You → Your data): a JSON

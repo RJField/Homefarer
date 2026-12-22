@@ -1,4 +1,8 @@
 import type {
+  BuildRecipeInput,
+  BuildTurn,
+  BuildTurnInput,
+  BuiltRecipe,
   HouseholdAiMode,
   ServerCheck,
   ServerStatus,
@@ -349,6 +353,10 @@ export const api = {
     }
     return body;
   },
+  /** "Let's build a recipe": the cook's next question, or its ideas. Nothing is saved. */
+  buildTurn: (body: BuildTurnInput) => request<BuildTurn>('/api/recipe-builder/turn', { method: 'POST', body }),
+  /** The recipe for the dish picked, or the same one with a change made. Not saved until createRecipe. */
+  buildRecipe: (body: BuildRecipeInput) => request<BuiltRecipe>('/api/recipe-builder/recipe', { method: 'POST', body }),
   createRecipe: (body: Partial<RecipeInput> & { title: string }) =>
     request<SavedRecipe>('/api/recipes', { method: 'POST', body }),
   updateRecipe: (id: string, body: RecipeDraft) => request<SavedRecipe>(`/api/recipes/${id}`, { method: 'PUT', body }),

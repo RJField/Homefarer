@@ -18,6 +18,23 @@ const LABEL: Record<CookScene, string> = {
   dinner: 'sitting down to eat',
 };
 
+/** The kitchen scenes' colours, from the theme. */
+export function useCookTint(): CookSceneTint {
+  const theme = useTheme();
+  const night = useScheme() === 'dark';
+  return useMemo(
+    () => ({
+      wall: theme.backgroundElement,
+      tile: mix(theme.backgroundElement, theme.tint, 0.1),
+      ground: theme.backgroundSelected,
+      outline: mix(theme.backgroundElement, theme.text, 0.22),
+      ink: theme.textSecondary,
+      night,
+    }),
+    [theme, night],
+  );
+}
+
 /**
  * A kitchen scene in cook mode, with the household in it and whoever is cooking doing the cooking. Fills the width
  * it's given; `height` crops it from the top, keeping the floor and the family.
@@ -34,19 +51,8 @@ export function CookSceneView({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
-  const night = useScheme() === 'dark';
   const [width, setWidth] = useState(0);
-  const tint = useMemo<CookSceneTint>(
-    () => ({
-      wall: theme.backgroundElement,
-      tile: mix(theme.backgroundElement, theme.tint, 0.1),
-      ground: theme.backgroundSelected,
-      outline: mix(theme.backgroundElement, theme.text, 0.22),
-      ink: theme.textSecondary,
-      night,
-    }),
-    [theme, night],
-  );
+  const tint = useCookTint();
   const nodes = useMemo(() => cookSceneShapes(scene, cast, tint), [scene, cast, tint]);
   const shown = height ?? width * (COOK_SCENE.height / COOK_SCENE.width);
 

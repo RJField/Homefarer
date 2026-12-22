@@ -381,3 +381,79 @@ const SCENES: Record<CookScene, Draw> = {
 export function cookSceneShapes(scene: CookScene, cast: CookCast, tint: CookSceneTint): AvatarNode[] {
   return SCENES[scene](tint, cast);
 }
+
+// ---------------------------------------------------------------------------
+// Guessing what someone wants to eat ("Let's build a recipe")
+
+/** How close the cook is to knowing: puzzled at first, then warmer with each answer, until it comes to them. */
+export const GUESS_STAGES = ["puzzled", "warmer", "close", "got_it"] as const;
+export type GuessStage = (typeof GUESS_STAGES)[number];
+
+const CLOUD = "#FFFDF8";
+const cloud = (outline: string): AvatarNode[] => {
+  const puffs: [number, number, number][] = [[-34, 4, 17], [-16, -12, 19], [8, -15, 21], [31, -5, 18], [30, 11, 14], [6, 13, 18], [-18, 14, 16]];
+  return [...puffs.map(([x, y, s]) => circle(x, y, s + 1.4, outline)), ...puffs.map(([x, y, s]) => circle(x, y, s, CLOUD))];
+};
+const question = (x: number, y: number, s: number, c: string) =>
+  g(`translate(${x} ${y}) scale(${s})`, [line("M-6 -7q0 -7 6.5 -7q6.5 0 6.5 6.5q0 4.5 -6.5 7.5v4", c, 3.6), circle(0.5, 10.5, 2.3, c)]);
+/** A dish on its plate, bigger than the ones at dinner: still a guess (a pale shape), or the real thing. */
+function dish(sure: boolean): AvatarNode[] {
+  const pale = "#CDBFAA";
+  return [
+    ellipse(0, 12, 34, 7, sure ? "#E4DCD0" : "#EFE8DC"),
+    ellipse(0, 10.5, 34, 7, sure ? "#F7F1E8" : "#F5EFE5"),
+    p("M-23 9q23 -26 46 0q-23 7 -46 0z", sure ? "#E7B34A" : pale),
+    ...(sure
+      ? [line("M-15 5q15 -14 30 0", TOMATO, 5), circle(-8, 1, 2.6, "#F4ECDD"), circle(9, 2.5, 2.4, "#F4ECDD"), leaf(0, -4, -20), leaf(6, -3, 25)]
+      : [question(0, 0, 0.62, "#7D6B55")]),
+  ];
+}
+
+/** What the cook is thinking of, drawn round (0, 0): question marks, then a shape of a dish, then the dish. */
+const THOUGHTS: Record<GuessStage, (t: CookSceneTint) => AvatarNode[]> = {
+  puzzled: (t) => [...cloud(t.outline), question(0, 0, 1.5, "#9A4513"), question(-27, 3, 0.8, "#C9A884"), question(27, 1, 0.8, "#C9A884")],
+  warmer: (t) => [...cloud(t.outline), ...jar(-31, 14, "#E7B34A", 16), ...garlic(-8, 14), ...tin(5, 14), question(30, 2, 0.95, "#9A4513")],
+  close: (t) => [...cloud(t.outline), ...dish(false)],
+  got_it: () => [
+    ...Array.from({ length: 12 }, (_, i) => g(`rotate(${i * 30})`, [p("M-3.5 -34L0 -45L3.5 -34z", i % 2 ? "#FF9A3D" : "#FFC53D")])),
+    circle(0, 0, 37, "#FFE9A8"),
+    ...dish(true),
+    line("M-9 -14q-4 -5 0 -10M3 -16q-4 -5 0 -10M14 -13q-4 -5 0 -10", "#C9A884", 1.8),
+  ],
+};
+
+/** Where the thought floats on the scene, for the app to move it a little. */
+export const GUESS_THOUGHT = { x: 222, y: 48 } as const;
+
+const GUESS_CAST: Record<GuessStage, { cook: AvatarPose; mood: AvatarMood; helper: AvatarPose; helperMood: AvatarMood; pet: AvatarMood }> = {
+  puzzled: { cook: "shrug", mood: "wow", helper: "think", helperMood: "happy", pet: "sleepy" },
+  warmer: { cook: "think", mood: "happy", helper: "down", helperMood: "happy", pet: "happy" },
+  close: { cook: "point", mood: "wink", helper: "hips", helperMood: "wow", pet: "wow" },
+  got_it: { cook: "up", mood: "joy", helper: "clap", helperMood: "joy", pet: "joy" },
+};
+
+/**
+ * The cook guessing what you'd like to eat. `scene` is the kitchen and everyone in it; `thought` is what's on the
+ * cook's mind, on the same grid, apart so it can float. The counter fills up as the guess gets warmer.
+ */
+export function guessSceneShapes(stage: GuessStage, c: CookCast, t: CookSceneTint): { scene: AvatarNode[]; thought: AvatarNode[] } {
+  const at = GUESS_STAGES.indexOf(stage);
+  const how = GUESS_CAST[stage];
+  const scene: AvatarNode[] = [
+    ...backdrop(t, { window: 18, tiles: [70, 310], lights: stage === "got_it" }),
+    figure(t, c.cook, 130, { pose: how.cook, mood: how.mood, behind: true }),
+    ...counter(80, 210),
+    ...board(178, TOP),
+    ...(at >= 1 ? [...garlic(188, TOP - 5), ...oil(277, TOP)] : []),
+    ...(at >= 2 ? [...tin(260, TOP), ...bowl(244, TOP, BASIL), ...slices(202, TOP - 5)] : []),
+    ...(at >= 3 ? [...bowl(96, TOP, CHEESE), leaf(214, TOP - 6, 20)] : []),
+    ...maybe(other(c, 0), (a) => figure(t, a, 326, { pose: a.kind === "kid" && at === 3 ? "up" : how.helper, mood: how.helperMood, flip: true })),
+    ...maybe(c.floorPet ?? c.perchPet, (a) => figure(t, a, 42, { mood: how.pet })),
+    ...(at === 3 ? [sparkle(290, 34, 1.3, "#FFC53D"), sparkle(168, 26, 1, "#2EC4B6"), sparkle(96, 30, 1.1, "#FF7A2F")] : []),
+  ];
+  const thought: AvatarNode[] = [
+    ...(at < 3 ? [[158, 56, 3.2], [167, 52, 4.6]].flatMap(([x, y, s]) => [circle(x!, y!, s! + 1, t.outline), circle(x!, y!, s!, CLOUD)]) : []),
+    g(`translate(${GUESS_THOUGHT.x} ${GUESS_THOUGHT.y})`, THOUGHTS[stage](t)),
+  ];
+  return { scene, thought };
+}
