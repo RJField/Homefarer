@@ -196,6 +196,8 @@ export function TextField({ label, ...props }: TextInputProps & { label?: string
       ) : null}
       <TextInput
         placeholderTextColor={theme.textSecondary}
+        // So a screen reader says which field this is; the label above is separate text to it.
+        accessibilityLabel={label}
         {...props}
         style={[
           styles.input,

@@ -28,13 +28,18 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: "Show password"
 - tapOn:
-    below: "Email"
-    above: "Password"
+    text: "Email"
+    index: 1 # 0 is the label above the field
 - inputText: "robin@demo.test"
+- hideKeyboard
 - tapOn:
-    below: "Password"
-    above: "Show password"
+    text: "Password"
+    index: 1
 - inputText: "homefarer demo"
+# Still on screen with the keyboard open.
+- assertVisible:
+    text: "Password"
+    index: 1
 - takeScreenshot: 02-sign-in
 - pressKey: Enter
 - extendedWaitUntil:
