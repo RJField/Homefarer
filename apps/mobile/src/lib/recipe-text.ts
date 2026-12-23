@@ -47,6 +47,33 @@ export function textToIngredients(text: string, before: readonly RecipeIngredien
   return out;
 }
 
+/** Gives an ingredient another name on the first line that has it. The text comes back unchanged when none does. */
+export function renameLine(text: string, was: string, now: string, before: readonly RecipeIngredient[] = []): string {
+  const lines = text.split('\n');
+  for (const [n, line] of lines.entries()) {
+    const [i] = textToIngredients(line, before);
+    if (i?.name !== was) continue;
+    lines[n] = lineOf({ ...i, name: now });
+    return lines.join('\n');
+  }
+  return text;
+}
+
+/** Swaps a name in the steps, keeping capitals. "Olive oil" inside "extra virgin olive oil" is left when that's the new name. */
+export function renameInSteps(text: string, was: string, now: string): string {
+  const either = [was, now].sort((a, b) => b.length - a.length).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return text.replace(new RegExp(`(?<!\\p{L})(?:${either.join('|')})(?!\\p{L})`, 'giu'), (found) => {
+    if (found.toLowerCase() !== was.toLowerCase()) return found;
+    return /^\p{Lu}/u.test(found) ? now.charAt(0).toUpperCase() + now.slice(1) : now;
+  });
+}
+
+/** The line someone is typing on: the first one that differs from the text before. */
+export function changedLine(before: string, after: string): number {
+  const old = before.split('\n');
+  return after.split('\n').findIndex((l, n) => l !== old[n]);
+}
+
 export function linesToList(text: string): string[] {
   return text
     .split('\n')

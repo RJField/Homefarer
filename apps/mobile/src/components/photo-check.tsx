@@ -1,4 +1,4 @@
-import { formatQuantity, type PhotoImportInfo, type RecipeDraft } from '@homefarer/shared';
+import { formatIngredient, type PhotoImportInfo, type RecipeDraft } from '@homefarer/shared';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -20,9 +20,7 @@ export function PhotoCheck({ draft, photos }: { draft: RecipeDraft; photos: Phot
   const unclear = [
     ...photos.unclearIngredients.flatMap((n) => {
       const i = draft.ingredients[n];
-      if (!i) return [];
-      const amount = [i.quantity !== null ? formatQuantity(i.quantity) : null, i.unit].filter(Boolean).join(' ');
-      return [amount ? `${amount} ${i.name}` : i.name];
+      return i ? [formatIngredient(i)] : [];
     }),
     ...photos.unclearSteps.flatMap((n) => (draft.steps[n] !== undefined ? [`step ${n + 1}`] : [])),
   ];

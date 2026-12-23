@@ -99,7 +99,7 @@ function Trip() {
   // Still to get, by store section. What's in the basket folds away at the end, so the list gets shorter as you go.
   const groups = new Map<Aisle, Row[]>();
   for (const r of rows.filter((r) => !r.item.checked)) {
-    const aisle = aisleOf(r.item.text);
+    const aisle = aisleOf(r.item.text, r.item.unit);
     groups.set(aisle, [...(groups.get(aisle) ?? []), r]);
   }
   const basket = rows.filter((r) => r.item.checked).sort((a, b) => (b.item.checkedAt ?? '').localeCompare(a.item.checkedAt ?? ''));
