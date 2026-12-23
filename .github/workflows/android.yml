@@ -1,0 +1,178 @@
+name: Android app
+
+# Builds the Android app as an APK you can put on a phone, and tries it on an emulator. See docs/android.md.
+# On main for every change to the app; on a pull request only when it changes how the app is built, since a build
+# takes a while.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths:
+      - "apps/mobile/app.json"
+      - "apps/mobile/app.config.ts"
+      - "apps/mobile/package.json"
+      - "apps/mobile/.maestro/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Only main is signed as the real app, and only once its key is set up. Everything else is "Homefarer Test".
+      SIGNED: ${{ github.ref == 'refs/heads/main' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HOMEFARER_BUILD_NUMBER: ${{ github.run_number }}
+    outputs:
+      app-id: ${{ steps.variant.outputs.app-id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: The real app or the test one
+        id: variant
+        run: |
+          echo "HOMEFARER_APP_VERSION=1.0.0-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          if [ "$SIGNED" = "true" ]; then
+            echo "app-id=app.homefarer" >> "$GITHUB_OUTPUT"
+            echo "APK=homefarer-$GITHUB_RUN_NUMBER.apk" >> "$GITHUB_ENV"
+          else
+            echo "app-id=app.homefarer.test" >> "$GITHUB_OUTPUT"
+            echo "HOMEFARER_VARIANT=test" >> "$GITHUB_ENV"
+            echo "APK=homefarer-test-$GITHUB_RUN_NUMBER.apk" >> "$GITHUB_ENV"
+          fi
+      - name: Generate the Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+      # arm64 is every phone of recent years; x86_64 is the emulator below, so what's tried is what you install.
+      - name: Build
+        working-directory: apps/mobile/android
+        run: >-
+          ./gradlew :app:assembleRelease --no-daemon
+          -PreactNativeArchitectures=arm64-v8a,x86_64
+          -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+      - name: Sign with the app's own key
+        if: env.SIGNED == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.keystore" --ks-pass env:KEYSTORE_PASSWORD \
+            apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          rm "$RUNNER_TEMP/release.keystore"
+      - name: What was built
+        run: |
+          mv apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$APK"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          ls -lh "$APK"
+          "$tools/apksigner" verify --print-certs "$APK"
+          "$tools/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|native-code)"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.APK }}
+          # The APK itself, not a zip of it, so a phone can open the download.
+          archive: false
+          retention-days: 30
+
+  # Opens the built app on an emulator and uses it with a real server and the demo household.
+  try-it:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: homefarer
+          POSTGRES_PASSWORD: homefarer
+          POSTGRES_DB: homefarer
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U homefarer"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://homefarer:homefarer@localhost:5432/homefarer
+      # The computer the emulator runs on, as the emulator sees it.
+      PUBLIC_URL: http://10.0.2.2:3000
+      APP_ID: ${{ needs.build.outputs.app-id }}
+      MAESTRO_VERSION: 2.13.0
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "*.apk"
+          path: apk
+          merge-multiple: true
+      - name: Start a server with the demo household
+        run: |
+          export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          pnpm db:migrate
+          pnpm demo
+          nohup pnpm --filter @homefarer/server start > server.log 2>&1 &
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/api/public/server-info
+      - name: Install Maestro
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+      - name: Let the emulator use the machine's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          script: |
+            adb install "$(find apk -name '*.apk' | head -1)"
+            adb shell settings put secure show_ime_with_hard_keyboard 1
+            mkdir -p tried
+            maestro test --env APP_ID="$APP_ID" --test-output-dir tried apps/mobile/.maestro/smoke.yaml || { adb logcat -d > tried/logcat.txt; echo "On screen when it stopped:"; adb exec-out uiautomator dump /dev/tty | grep -oE '(text|content-desc)="[^"]+"'; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-screenshots
+          path: |
+            tried
+            server.log
+          retention-days: 14

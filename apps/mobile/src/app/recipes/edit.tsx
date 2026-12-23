@@ -61,7 +61,7 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
   async function save() {
     setBusy(true);
     setError(null);
-    const parsed = textToIngredients(ingredients);
+    const parsed = textToIngredients(ingredients, start.ingredients);
     const body: RecipeDraft = {
       title: title.trim(),
       description: start.description,
@@ -153,7 +153,7 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
         <Button
           kind="secondary"
           title="Rebuild from ingredients"
-          onPress={() => setMise(buildMiseEnPlace(textToIngredients(ingredients)).join('\n'))}
+          onPress={() => setMise(buildMiseEnPlace(textToIngredients(ingredients, start.ingredients)).join('\n'))}
         />
       </Card>
 

@@ -69,6 +69,9 @@ export const keys = {
   events: ['events'] as const,
   eventRange: (from: string, to: string) => ['events', from, to] as const,
   event: (id: string) => ['events', 'one', id] as const,
+  // Under 'events', so the live update for an answer refreshes them too.
+  textRequests: (eventId: string) => ['events', 'textRequests', eventId] as const,
+  textContacts: ['textContacts'] as const,
   calendar: ['calendar'] as const,
   ownRange: (from: string, to: string) => ['events', 'own', from, to] as const,
   ownEvent: (id: string) => ['events', 'own', 'one', id] as const,
@@ -82,6 +85,9 @@ export const keys = {
   planRange: (from: string, to: string) => ['plan', from, to] as const,
   // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
   nuggets: (from: string) => ['plan', 'nuggets', from] as const,
+  // Under 'plan' too: another meal planned or moved changes what's worth swapping to.
+  mealSwaps: ['plan', 'swaps'] as const,
+  swapsFor: (id: string) => ['plan', 'swaps', id] as const,
   proposals: ['mealProposals'] as const,
   chores: ['chores'] as const,
   choreList: (today: string) => ['chores', 'all', today] as const,
@@ -156,10 +162,18 @@ export const usePeekCheckin = (week: string) =>
   useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
 export const useMealPlan = (from: string, to: string) =>
   useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
+/** What a planned meal could be swapped for. Asked again on every visit, since the list it's compared with moves on. */
+export const useMealSwaps = (id: string) =>
+  useQuery({ queryKey: keys.swapsFor(id), queryFn: () => api.mealSwaps(id), staleTime: 0 });
 export const useDietNuggets = (from: string) =>
   useQuery({ queryKey: keys.nuggets(from), queryFn: () => api.dietNuggets(from), staleTime: 30 * 60_000 });
 export const useEvents = (from: string, to: string) =>
   useQuery({ queryKey: keys.eventRange(from, to), queryFn: () => api.events(from, to) });
+/** Who was asked by text to help with an event, and what they said. */
+export const useTextRequests = (eventId: string) =>
+  useQuery({ queryKey: keys.textRequests(eventId), queryFn: () => api.textRequests(eventId) });
+/** People outside the household an adult can text. Their numbers aren't kept on the device. */
+export const useTextContacts = () => useQuery({ queryKey: keys.textContacts, queryFn: api.textContacts, gcTime: 60_000 });
 export const useCalendarStatus = () => useQuery({ queryKey: keys.calendar, queryFn: api.calendarStatus });
 /** The person's own Google events for the days, when they turned that on. Not kept offline: Google is the source. */
 export const useOwnEvents = (from: string, to: string, enabled: boolean) =>

@@ -10,8 +10,9 @@
 import type {
   Avatar, BuildTurn, BuiltRecipe, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
   DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, StaplesToConfirm, Me, Meal, MealChoreSettings,
-  MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
+  MealProposal, MealSwaps, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ServerCheck, ServerStatus, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
+  MyTextPhone, OutsideContact, TextRequest, TextSettings,
 } from "@homefarer/shared";
 import type { Hono } from "hono";
 import type { hc, InferResponseType } from "hono/client";
@@ -33,6 +34,7 @@ import type { recipeBuilder } from "./routes/recipe-builder";
 import type { recipes } from "./routes/recipes";
 import type { adminServer } from "./routes/server";
 import type { publicShares, shares } from "./routes/shares";
+import type { myTexts, textRequests } from "./routes/texts";
 import type { trips } from "./routes/trips";
 import type { words } from "./routes/words";
 
@@ -59,11 +61,14 @@ type Shares = Client<typeof shares>;
 type Household = Client<typeof household>;
 type Pets = Client<typeof pets>;
 type MeRoutes = Client<typeof me>;
+type TextRequests = Client<typeof textRequests>;
+type MyTexts = Client<typeof myTexts>;
 
 export type Contract = [
   Sends<Reply<MeRoutes["index"]["$get"]>, Me>,
   Sends<Reply<MeRoutes["dietary"]["$put"]>, { dietary: DietaryNeeds }>,
   Sends<Reply<Client<typeof adminServer>["index"]["$get"]>, ServerStatus>,
+  Sends<Reply<Client<typeof adminServer>["texts"]["$put"]>, TextSettings>,
   Sends<Reply<Client<typeof adminServer>["test-email"]["$post"]>, ServerCheck>,
   Sends<Reply<Client<typeof adminServer>["test-ai"]["$post"]>, ServerCheck>,
   Sends<Reply<MeRoutes["avatar"]["$put"]>, { avatar: Avatar }>,
@@ -102,6 +107,7 @@ export type Contract = [
   Sends<Reply<MealPlan["index"]["$get"]>, Meal[]>,
   Sends<Reply<MealPlan["index"]["$post"]>, Meal>,
   Sends<Reply<MealPlan[":id"]["$patch"]>, Meal>,
+  Sends<Reply<MealPlan[":id"]["swaps"]["$get"]>, MealSwaps>,
   Sends<Reply<MealPlan["nuggets"]["$get"]>, DietNuggets>,
   Sends<Reply<Proposals["index"]["$get"]>, MealProposal[]>,
   Sends<Reply<Proposals["index"]["$post"]>, { id: string; chatId: string }>,
@@ -153,6 +159,17 @@ export type Contract = [
   Sends<Reply<Checkins["current"]["$get"]>, Checkin | null>,
   Sends<Reply<Checkins[":id"]["messages"]["$post"]>, Checkin>,
   Sends<Reply<Checkins[":id"]["staples"]["$post"]>, Checkin>,
+
+  Sends<Reply<TextRequests["contacts"]["$get"]>, OutsideContact[]>,
+  Sends<Reply<TextRequests["contacts"]["$post"]>, OutsideContact>,
+  Sends<Reply<TextRequests["index"]["$get"]>, TextRequest[]>,
+  Sends<Reply<TextRequests["index"]["$post"]>, TextRequest[]>,
+  Sends<Reply<TextRequests[":id"]["messages"]["$post"]>, TextRequest[]>,
+  Sends<Reply<TextRequests[":id"]["cancel"]["$post"]>, TextRequest[]>,
+  Sends<Reply<MyTexts["index"]["$get"]>, MyTextPhone>,
+  Sends<Reply<MyTexts["index"]["$post"]>, MyTextPhone>,
+  Sends<Reply<MyTexts["verify"]["$post"]>, MyTextPhone>,
+  Sends<Reply<MyTexts["index"]["$put"]>, MyTextPhone>,
 
   Sends<Reply<Push["key"]["$get"]>, { publicKey: string }>,
   Sends<Reply<Push["subscriptions"]["$get"]>, PushDevice[]>,

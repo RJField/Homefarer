@@ -34,6 +34,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ErrorText, Loading, Screen } from '@/components/ui';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useAndroidBack } from '@/hooks/use-android-back';
 import { useTheme } from '@/hooks/use-theme';
 import { track } from '@/lib/analytics';
 import { api, type Recipe } from '@/lib/api';
@@ -187,6 +188,7 @@ function CookMode({ recipe, start }: { recipe: Recipe; start: Omit<CookProgress,
   };
   // Partway through, check first; at the start or the end there's nothing to lose.
   const askToLeave = () => (at.kind === 'check' || at.kind === 'done' ? leave() : setLeaving(true));
+  useAndroidBack(at.kind !== 'check' && at.kind !== 'done', () => setLeaving(true));
 
   const startTimer = (seconds: number, label: string, step: number) =>
     setTimers((ts) => {

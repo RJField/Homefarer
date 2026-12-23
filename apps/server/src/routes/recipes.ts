@@ -28,8 +28,11 @@ import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
 import { photoDraft, structureRecipe, structureRecipeFromPhotos, toDraft } from "../ai/recipe-format";
 import { imageType } from "../recipes/photos";
 import { addIngredientsToList } from "../lists/add-ingredients";
+import { recipeChanged } from "../lists/meal-groceries";
+import { ingredientsOf } from "../lists/meal-needs";
 import { restoreForAdding } from "../lists/archive";
 import { aiTagSuggestions } from "../ai/recipe-tags";
+import { householdCategories } from "./ingredients";
 
 const ITEM_TYPE = "recipe";
 
@@ -385,7 +388,10 @@ export const recipes = new Hono<AppEnv>()
     return c.json({ ...full, conflicts });
   })
 
-  /** Replaces the recipe's content. Anyone who can manage it may edit it. */
+  /**
+   * Replaces the recipe's content. Anyone who can manage it may edit it. Meals
+   * still to come that use it get the new ingredients on their grocery list.
+   */
   .put("/:id", async (c) => {
     const { db, viewer } = c.var;
     const r = await loadRecipe(db, c.req.param("id"));
@@ -395,6 +401,7 @@ export const recipes = new Hono<AppEnv>()
     const input = await parse(recipeInputSchema.omit({ householdId: true, visibility: true }), c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     const { ingredients, ...fields } = input;
+    const before = { ingredients: await ingredientsOf(db, r.id), servings: r.servings };
     const saved = await db.transaction(async (tx) => {
       const [row] = await tx.update(recipe).set(fields).where(eq(recipe.id, r.id)).returning();
       await tx.delete(recipeIngredient).where(eq(recipeIngredient.recipeId, r.id));
@@ -403,6 +410,8 @@ export const recipes = new Hono<AppEnv>()
       }
       return row!;
     });
+    const home = [...viewer.memberships.keys()][0];
+    await recipeChanged(db, viewer, r.id, before, home ? await householdCategories(db, home) : []);
     notify(await viewersOf(db, ITEM_TYPE, saved), { type: "recipe", id: saved.id });
     return c.json(await withIngredients(db, saved));
   })

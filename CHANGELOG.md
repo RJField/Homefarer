@@ -9,8 +9,67 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Android app
+
+- **An Android app you can install**, built by GitHub for every change. See
+  [The Android app](docs/android.md). It has no notifications or passkeys yet.
+- **Fixed: the phone apps could sign in but not load or save anything**, since an
+  update to the sign-in library.
+- **Typing on Android**: message boxes, forms and sheets stay above the
+  keyboard.
+- **Back button**: it asks before leaving cook mode partway through, and closes
+  "Change server" instead of the app.
+- The app connects to a server on your own network over plain http, and refuses
+  http anywhere else.
+- Buttons ripple when touched, and the app keeps nothing in Android's backups
+  to Google.
+
+### Text messages
+
+- **Ask someone without the app to help with an event**, by text message.
+  They reply in their own words, their answer shows on the event, they get a
+  reminder before it starts, and they see only what you sent.
+- **Answer Homefarer by text**: link your phone on the Household page to get
+  the weekly check-in as a text, and, with AI on, to text the Home assistant.
+- **Pictures work too**: text a photo of a shopping list or an empty pack and
+  the AI adds what's on it. A picture from someone outside the household shows
+  on the event, for `TEXT_PICTURE_DAYS` (30 by default).
+- Off until you set `TEXT_PROVIDER`: your own Android phone and SIM, or
+  Twilio. See "Text messages" in the self-hosting guide.
+- **A switch to stop all texts at once**, for whoever runs the server, on the
+  Household page, with separate switches for texting people outside the
+  household, texting members, AI reading outside replies, and pictures.
+
+### Meals and shopping
+
+- **Swap a planned meal** from the weekly menu or the meal itself. Each
+  suggestion says how long it takes, when you last had it and what it does to
+  the grocery list ("Adds 2 items", "Same shop") before you pick it. Recipes
+  that clash with someone's diet aren't suggested, and you can also order in,
+  search your recipes or type a name. No AI.
+- **"This has been shopped for"**: taking a meal off the plan after something
+  was bought for it asks first, says what was bought and offers a swap. It
+  still knows after a new week has emptied the basket.
+- Swapping a meal, or changing its servings, after shopping puts only what's
+  missing on the list. Changing servings used to add the full amount again.
+- The grocery list has one line per ingredient, with what each recipe needs
+  under it, on the list and in the shop. Amounts that don't add up share a
+  line ("300 g + 2"). What was left off because it's at home is named at the
+  end.
+- Taking something off the grocery list sticks: changing the meal it was for
+  no longer brings it back.
+- Correcting a recipe updates the grocery list for the meals still to come
+  that use it. What's already bought counts towards the new amounts.
+- What's ticked off a list the whole household shares is now kept as a
+  purchase history on your server, so staples can later learn how often they
+  run out. Nothing shows it yet. Private lists are never included, and your
+  own purchases are in your data export.
+
 ### Recipes
 
+- Saving a recipe keeps how each ingredient was read on import unless you
+  changed its line. "4 boneless, skinless chicken breasts" is no longer saved
+  as "boneless".
 - **Let's build a recipe**, under Add a recipe: with AI on, answer a few
   tappable questions and the cook guesses what you're craving, or works from
   your staples and what else you have. Pick one of three dishes, ask for

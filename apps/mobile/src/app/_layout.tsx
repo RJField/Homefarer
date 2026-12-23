@@ -3,8 +3,9 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppTabBar } from '@/components/app-tab-bar';
 import { DockLayout } from '@/components/dock-space';
@@ -96,6 +97,11 @@ function Root() {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
+  // Behind the screens on Android, so the window doesn't flash white as the keyboard opens or a screen slides in.
+  useEffect(() => {
+    if (Platform.OS === 'android') SystemUI.setBackgroundColorAsync(theme.background).catch(() => undefined);
+  }, [theme.background]);
+
   // Headers, the tab bar and screen backgrounds come from the navigation theme.
   const navigationTheme = useMemo(() => {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
@@ -126,7 +132,8 @@ function Root() {
           // A refetch that failed with no connection keeps the last good data, so keep that too: otherwise reopening the
           // app offline would find the screen empty.
           shouldDehydrateQuery: (q) =>
-            q.queryKey[0] !== 'public-share' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.data !== undefined,
+            // Nor phone numbers.
+            q.queryKey[0] !== 'public-share' && q.queryKey[0] !== 'textContacts' && q.queryKey[0] !== 'myTextPhone' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.data !== undefined,
         },
       }}
       // Edits queued before the app was closed are sent once the cache is back.

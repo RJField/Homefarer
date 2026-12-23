@@ -58,7 +58,7 @@ export async function downloadCookbook(ids?: string[]): Promise<void> {
   const target = new File(new Directory(Paths.cache), name);
   if (target.exists) target.delete();
   const file = await File.downloadFileAsync(`${serverUrl()}${api.cookbookPath(ids)}`, target, {
-    headers: { Cookie: sessionCookie() },
+    headers: { Cookie: await sessionCookie() },
   });
   await Sharing.shareAsync(file.uri, { mimeType: 'application/zip', dialogTitle: 'Save your cookbook' });
 }

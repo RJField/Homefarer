@@ -3,8 +3,8 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardSpace, useBottomInset } from '@/components/keyboard-space';
 import { ProgressBar, sinceLabel } from '@/components/shopping-trip-card';
 import { ThemedText } from '@/components/themed-text';
 import { TripBanners } from '@/components/trip-banners';
@@ -233,7 +233,7 @@ function NewListSheet({
   householdName?: string;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const create = useCreateList();
   const online = useIsOnline();
   const [name, setName] = useState('');
@@ -270,10 +270,10 @@ function NewListSheet({
   return (
     <Modal visible={initial !== null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
-      <View pointerEvents="box-none" style={styles.anchor}>
+      <KeyboardSpace style={styles.anchor}>
         <View
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: theme.background, borderColor: theme.border, paddingBottom: insets.bottom + Spacing.three }]}>
+          style={[styles.sheet, { backgroundColor: theme.background, borderColor: theme.border, paddingBottom: bottomInset + Spacing.three }]}>
           <ThemedText type="subtitle" style={styles.sheetTitle} accessibilityRole="header">
             New list
           </ThemedText>
@@ -303,7 +303,7 @@ function NewListSheet({
             />
           </View>
         </View>
-      </View>
+      </KeyboardSpace>
     </Modal>
   );
 }

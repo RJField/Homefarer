@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AskForHelp, EventHelpers } from '@/components/event-help';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -136,6 +137,7 @@ function EventForm({
   return (
     <Screen>
       <Stack.Screen options={{ title: own ? 'Your calendar' : event ? 'Family calendar' : 'Add to the calendar' }} />
+      {event?.helpers?.length ? <EventHelpers event={event} /> : null}
       {!existing && ownAvailable ? (
         <View style={styles.chips}>
           <Chip label="Family calendar" selected={target === 'family'} onPress={() => setTarget('family')} />
@@ -218,6 +220,7 @@ function EventForm({
       {own && hasHousehold ? (
         <Button kind="secondary" title="Copy to the family calendar" onPress={() => copy.mutate()} busy={copy.isPending} disabled={!title.trim() || problem !== null} />
       ) : null}
+      {event ? <AskForHelp event={event} /> : null}
       {(event && canManage) || (own && own.canEdit) ? (
         <Button kind="danger" title={own ? 'Delete from Google Calendar' : 'Remove from the calendar'} onPress={() => remove.mutate()} busy={remove.isPending} />
       ) : null}

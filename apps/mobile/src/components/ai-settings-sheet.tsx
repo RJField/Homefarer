@@ -11,8 +11,8 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardSpace, useBottomInset } from '@/components/keyboard-space';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, ErrorText, Loading, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -30,16 +30,16 @@ export const aiSettingsKey = (householdId: string) => ['householdAi', householdI
  */
 export function AiSettingsSheet({ householdId, visible, onClose }: { householdId: string; visible: boolean; onClose: () => void }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const settings = useQuery({ queryKey: aiSettingsKey(householdId), queryFn: () => api.householdAiSettings(householdId), enabled: visible });
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
-      <View pointerEvents="box-none" style={styles.anchor}>
+      <KeyboardSpace style={styles.anchor}>
         <View
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: theme.background, borderColor: theme.border, paddingBottom: insets.bottom + Spacing.three }]}>
+          style={[styles.sheet, { backgroundColor: theme.background, borderColor: theme.border, paddingBottom: bottomInset + Spacing.three }]}>
           <ThemedText type="subtitle" style={styles.title} accessibilityRole="header">
             Advanced AI settings
           </ThemedText>
@@ -55,7 +55,7 @@ export function AiSettingsSheet({ householdId, visible, onClose }: { householdId
           </ScrollView>
           <Button kind="secondary" title="Done" onPress={onClose} />
         </View>
-      </View>
+      </KeyboardSpace>
     </Modal>
   );
 }

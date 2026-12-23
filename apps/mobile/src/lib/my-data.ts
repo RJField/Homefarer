@@ -21,7 +21,7 @@ export async function downloadMyData(): Promise<void> {
   const target = new File(new Directory(Paths.cache), name);
   if (target.exists) target.delete();
   const file = await File.downloadFileAsync(`${serverUrl()}${api.myDataPath}`, target, {
-    headers: { Cookie: sessionCookie() },
+    headers: { Cookie: await sessionCookie() },
   });
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Save your data' });
 }
