@@ -21,6 +21,8 @@ describe("parseIngredientLine", () => {
     ["2 EL Speisestärke", { quantity: 2, unit: "tbsp", name: "Speisestärke", note: null }],
     ["1 TL Vanillezucker", { quantity: 1, unit: "tsp", name: "Vanillezucker", note: null }],
     ["1 Prise(n) Zimt", { quantity: 1, unit: null, name: "Prise(n) Zimt", note: null }],
+    ["4 boneless, skinless chicken breasts", { quantity: 4, unit: "piece", name: "boneless, skinless chicken breasts", note: null }],
+    ["2 large, ripe tomatoes, diced", { quantity: 2, unit: "piece", name: "large, ripe tomatoes", note: "diced" }],
     ["4 strips bacon, chopped", { quantity: 4, unit: null, name: "strips bacon", note: "chopped" }],
   ])("reads %j", (line, expected) => {
     expect(parseIngredientLine(line)).toEqual(expected);

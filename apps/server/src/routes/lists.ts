@@ -19,7 +19,9 @@ import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assist
 import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
 import { restoreForAdding } from "../lists/archive";
+import { leaveOffMeals } from "../lists/meal-groceries";
 import { clearPastMeals, pastMeals } from "../lists/past-meals";
+import { noteTick } from "../lists/purchases";
 import { tripItemTicked } from "./trips";
 
 const ITEM_TYPE = "shopping_list";
@@ -510,7 +512,10 @@ export const lists = new Hono<AppEnv>()
       .where(where)
       .returning();
     if (!row) return c.json({ error: "Not found" }, 404);
-    if (ticked) await tripItemTicked(db, viewer, list, row);
+    if (ticked) {
+      await noteTick(db, viewer, list, row);
+      await tripItemTicked(db, viewer, list, row);
+    }
     await announce(db, list);
     return c.json(row);
   })
@@ -520,7 +525,12 @@ export const lists = new Hono<AppEnv>()
     const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
     const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
-    await db.delete(listItem).where(and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id)));
+    const where = and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id));
+    const item = await db.query.listItem.findFirst({ where });
+    if (item) {
+      await leaveOffMeals(db, item);
+      await db.delete(listItem).where(where);
+    }
     await announce(db, list);
     return c.body(null, 204);
   });

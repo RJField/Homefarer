@@ -66,12 +66,12 @@ async function lastCycleList(db: Db, householdId: string, start: string): Promis
 }
 
 /**
- * Before ticked lines are cleared away, notes on each meal from `start` on
- * what was bought for it. A family that shops on Sunday for the week from
+ * Before ticked lines are cleared away, notes on each meal (from `start` on,
+ * when given) what was bought for it. A family that shops on Sunday for the week from
  * Monday has a new cycle in between, and the app still needs to know then
  * that the week's meals have been shopped for.
  */
-async function keepBought(db: Db, clearing: SQL, start: string): Promise<void> {
+export async function keepBought(db: Db, clearing: SQL, start?: string): Promise<void> {
   const parts = await db
     .select({
       meal: mealPlanEntry,
@@ -82,7 +82,7 @@ async function keepBought(db: Db, clearing: SQL, start: string): Promise<void> {
     .from(listItemContribution)
     .innerJoin(listItem, eq(listItem.id, listItemContribution.listItemId))
     .innerJoin(mealPlanEntry, eq(mealPlanEntry.id, listItemContribution.mealPlanEntryId))
-    .where(and(clearing, gte(mealPlanEntry.day, start)));
+    .where(and(clearing, start === undefined ? undefined : gte(mealPlanEntry.day, start)));
   const bought = new Map<string, typeof mealPlanEntry.$inferSelect["bought"]>();
   for (const { meal, ...g } of parts) bought.set(meal.id, [...(bought.get(meal.id) ?? meal.bought), g]);
   for (const [id, groceries] of bought) {

@@ -41,9 +41,20 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   under it, on the list and in the shop. Amounts that don't add up share a
   line ("300 g + 2"). What was left off because it's at home is named at the
   end.
+- Taking something off the grocery list sticks: changing the meal it was for
+  no longer brings it back.
+- Correcting a recipe updates the grocery list for the meals still to come
+  that use it. What's already bought counts towards the new amounts.
+- What's ticked off a list the whole household shares is now kept as a
+  purchase history on your server, so staples can later learn how often they
+  run out. Nothing shows it yet. Private lists are never included, and your
+  own purchases are in your data export.
 
 ### Recipes
 
+- Saving a recipe keeps how each ingredient was read on import unless you
+  changed its line. "4 boneless, skinless chicken breasts" is no longer saved
+  as "boneless".
 - **Let's build a recipe**, under Add a recipe: with AI on, answer a few
   tappable questions and the cook guesses what you're craving, or works from
   your staples and what else you have. Pick one of three dishes, ask for
