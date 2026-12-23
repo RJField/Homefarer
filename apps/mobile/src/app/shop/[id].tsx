@@ -15,7 +15,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChatMessage, type ListItem, type ShoppingList } from '@/lib/api';
 import { shortDay } from '@/lib/dates';
-import { oneRowEach, rowItems, type ListRow } from '@/lib/list-groups';
+import { lastTickedFirst, oneRowEach, rowItems, type ListRow } from '@/lib/list-groups';
 import { keys, useAddItem, useChat, useChats, useIsOnline, useMe, useTickItem, useTrip } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -89,7 +89,7 @@ function Trip() {
   const loaded = lists.map((q) => q.data).filter((l): l is ShoppingList => Boolean(l));
   // One row per thing on each list. What's ticked and what isn't stay apart, so more of something bought earlier shows.
   const rowsOf = (list: ShoppingList, items: ListItem[]): Row[] =>
-    [false, true].flatMap((checked) => oneRowEach(items.filter((i) => i.checked === checked)).map((r) => ({ ...r, list })));
+    [false, true].flatMap((checked) => oneRowEach(lastTickedFirst(items.filter((i) => i.checked === checked))).map((r) => ({ ...r, list })));
   const everything = loaded.flatMap((list) => rowsOf(list, list.items));
   const days = t.days ?? null;
   const forDays = loaded.flatMap((list) => rowsOf(list, list.items.filter((i) => forTripDays(i.sources, days))));

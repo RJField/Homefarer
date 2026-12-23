@@ -13,7 +13,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { Spacing } from '@/constants/theme';
 import type { Household, ListItem, ShoppingList } from '@/lib/api';
 import { today } from '@/lib/dates';
-import { groupList, oneRowEach, recipeLines, rowItems, type ListGroup, type ListRow } from '@/lib/list-groups';
+import { groupList, lastTickedFirst, oneRowEach, recipeLines, rowItems, type ListGroup, type ListRow } from '@/lib/list-groups';
 import { sinceLabel } from '@/components/shopping-trip-card';
 import {
   useArchiveList,
@@ -183,7 +183,7 @@ function AtHome({ list }: { list: ShoppingList }) {
   );
 }
 
-/** What's already in the basket, folded away at the end; open it to untick something. */
+/** What's already in the basket, last ticked first, folded away at the end; open it to untick something. */
 function Basket({ listId, items, household, myId }: { listId: string; items: ListItem[]; household: Household | undefined; myId: string | null }) {
   const [open, setOpen] = useState(false);
   const group: ListGroup = {
@@ -192,7 +192,7 @@ function Basket({ listId, items, household, myId }: { listId: string; items: Lis
     detail: '',
     kind: 'aisle',
     personId: null,
-    rows: oneRowEach(items),
+    rows: oneRowEach(lastTickedFirst(items)),
   };
   return (
     <View style={styles.groups}>

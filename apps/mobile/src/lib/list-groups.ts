@@ -140,6 +140,11 @@ export function neededFor(items: ListItem[]): string {
     .join(' · ');
 }
 
+/** What's in the basket, the last thing ticked off first, so a mistaken tick is easy to find and undo. */
+export function lastTickedFirst(items: ListItem[]): ListItem[] {
+  return [...items].sort((a, b) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? ''));
+}
+
 /** One row per thing: lines of the same name whose units don't add up share a row, "300 g + 2". */
 export function oneRowEach(items: ListItem[]): ListRow[] {
   const rows = new Map<string, ListItem[]>();
