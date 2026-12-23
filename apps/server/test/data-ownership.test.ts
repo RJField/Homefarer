@@ -16,6 +16,7 @@ const SERVER_WIDE: Record<string, string> = {
   analytics_event: "usage counts for whoever runs the server; kept for ANALYTICS_RETENTION_DAYS, not deleted with a person",
   analytics_salt: "the daily salt that keeps anonymous analytics visitors apart",
   text_stop: "numbers that replied STOP, as a hash; must outlive the household and contact so nobody can text them again",
+  text_setting: "what whoever runs the server lets texts be used for",
 };
 
 const tables = (Object.values(app) as unknown[]).filter((t): t is PgTable => t instanceof PgTable).map((t) => getTableConfig(t));

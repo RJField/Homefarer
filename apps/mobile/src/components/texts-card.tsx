@@ -10,8 +10,8 @@ import { keys, useTextContacts } from '@/lib/queries';
 
 const phoneKey = ['myTextPhone'];
 
-/** Link your own phone, to answer the weekly check-in and the Home assistant by text. Shown where the server can text. */
-export function MyTextsCard({ ai }: { ai: boolean }) {
+/** Link your own phone, to answer the weekly check-in and the Home assistant by text. While texts are off it only shows a linked phone, to unlink. */
+export function MyTextsCard({ ai, on }: { ai: boolean; on: boolean }) {
   const qc = useQueryClient();
   const mine = useQuery({ queryKey: phoneKey, queryFn: api.myTextPhone });
   const [phone, setPhone] = useState('');
@@ -38,16 +38,24 @@ export function MyTextsCard({ ai }: { ai: boolean }) {
     },
   });
   const m = mine.data;
+  if (!on && !m?.phone) return null;
 
   return (
     <Card>
       <ThemedText type="smallBold">Text Homefarer</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        {ai
+        {!on
+          ? 'Texts are turned off on this server, so Homefarer won\'t text you or read your texts.'
+          : ai
           ? 'Answer the weekly check-in by text, or text things like "we need milk" or "I did the bins" any time, and Homefarer does it as if you had typed it in the app.'
           : 'Answer the weekly check-in by text: things like "oat milk, 2 lemons" go on the grocery list.'}
       </ThemedText>
-      {m?.verified ? (
+      {m?.phone && !on ? (
+        <>
+          <ThemedText selectable>{m.phone}</ThemedText>
+          <Button kind="secondary" title="Unlink this number" onPress={() => unlink.mutate()} busy={unlink.isPending} />
+        </>
+      ) : m?.verified ? (
         <>
           <ThemedText selectable>{m.phone}</ThemedText>
           {m.stopped ? (
@@ -85,7 +93,7 @@ export function MyTextsCard({ ai }: { ai: boolean }) {
 }
 
 /** The people outside the household an adult can ask for help by text. They're added from an event. */
-export function PeopleToTextCard() {
+export function PeopleToTextCard({ on }: { on: boolean }) {
   const qc = useQueryClient();
   const contacts = useTextContacts();
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -102,7 +110,7 @@ export function PeopleToTextCard() {
     <Card>
       <ThemedText type="smallBold">People you text</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        They don&apos;t have Homefarer. Open an event to ask one of them for help. Only adults see their numbers.
+        {on ? 'They don\'t have Homefarer. Open an event to ask one of them for help.' : 'Texts are turned off on this server.'} Only adults see their numbers.
       </ThemedText>
       {contacts.data.map((c) =>
         confirming === c.id ? (

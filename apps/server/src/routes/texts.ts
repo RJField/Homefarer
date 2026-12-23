@@ -18,11 +18,11 @@ import { notify } from "../live";
 import { textChannel } from "../text/channel";
 import { handleIncoming } from "../text/incoming";
 import { callOffText, firstName, isOver, nudgeTime, type TextRequestRow } from "../text/requests";
-import { hasStopped, inBackground, queueText, STOPPED } from "../text/send";
+import { hasStopped, inBackground, OFF, queueText, STOPPED } from "../text/send";
+import { textUse } from "../text/settings";
 
 type Viewer = AppEnv["Variables"]["viewer"];
 
-const OFF = "This server can't send texts";
 const ADULTS = "Only an adult can text people outside the household";
 const problemIn = (e: z.ZodError, fallback: string) => e.issues.find((i) => i.code === "custom")?.message ?? fallback;
 
@@ -142,7 +142,7 @@ export const textRequests = new Hono<AppEnv>()
   /** Asks someone. The text goes out once the request is saved; how that went shows on the request. */
   .post("/", async (c) => {
     const { db, viewer } = c.var;
-    if (!textChannel()) return c.json({ error: OFF }, 409);
+    if (!(await textUse(db)).outside) return c.json({ error: OFF }, 409);
     const home = householdOf(viewer);
     if (!home?.adult) return c.json({ error: ADULTS }, 403);
     const input = createTextRequestSchema.safeParse(await c.req.json().catch(() => undefined));
@@ -189,7 +189,7 @@ export const textRequests = new Hono<AppEnv>()
     if (!manages(viewer.memberships.get(found.r.householdId))) return c.json({ error: ADULTS }, 403);
     const input = textReplySchema.safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: "Write a message first" }, 400);
-    if (!textChannel()) return c.json({ error: OFF }, 409);
+    if (!(await textUse(db)).outside) return c.json({ error: OFF }, 409);
     const phone = await phoneOf(db, found.r);
     if (!phone) return c.json({ error: "Not found" }, 404);
     if (await hasStopped(phone, db)) return c.json({ error: STOPPED }, 409);
@@ -245,7 +245,7 @@ export const myTexts = new Hono<AppEnv>()
   .post("/", async (c) => {
     const { viewer } = c.var;
     const channel = textChannel();
-    if (!channel) return c.json({ error: OFF }, 409);
+    if (!channel || !(await textUse()).members) return c.json({ error: OFF }, 409);
     if (viewer.memberships.size === 0) return c.json({ error: "Set up a household first" }, 409);
     const input = z.object({ phone: phoneSchema, timeZone: timeZoneSchema }).safeParse(await c.req.json().catch(() => undefined));
     if (!input.success) return c.json({ error: problemIn(input.error, "Give your phone number") }, 400);

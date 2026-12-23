@@ -85,6 +85,9 @@ export const keys = {
   planRange: (from: string, to: string) => ['plan', from, to] as const,
   // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
   nuggets: (from: string) => ['plan', 'nuggets', from] as const,
+  // Under 'plan' too: another meal planned or moved changes what's worth swapping to.
+  mealSwaps: ['plan', 'swaps'] as const,
+  swapsFor: (id: string) => ['plan', 'swaps', id] as const,
   proposals: ['mealProposals'] as const,
   chores: ['chores'] as const,
   choreList: (today: string) => ['chores', 'all', today] as const,
@@ -159,6 +162,9 @@ export const usePeekCheckin = (week: string) =>
   useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
 export const useMealPlan = (from: string, to: string) =>
   useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
+/** What a planned meal could be swapped for. Asked again on every visit, since the list it's compared with moves on. */
+export const useMealSwaps = (id: string) =>
+  useQuery({ queryKey: keys.swapsFor(id), queryFn: () => api.mealSwaps(id), staleTime: 0 });
 export const useDietNuggets = (from: string) =>
   useQuery({ queryKey: keys.nuggets(from), queryFn: () => api.dietNuggets(from), staleTime: 30 * 60_000 });
 export const useEvents = (from: string, to: string) =>

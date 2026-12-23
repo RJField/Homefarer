@@ -65,11 +65,11 @@ export function serverRows(s: ServerStatus, now = new Date()): Row[] {
     },
     {
       title: 'Text messages',
-      state: !s.texts || s.texts.provider === 'off' ? 'off' : 'on',
+      state: !s.texts || s.texts.provider === 'off' || s.texts.settings?.enabled === false ? 'off' : 'on',
       detail:
         !s.texts || s.texts.provider === 'off'
           ? 'Set TEXT_PROVIDER to ask people without the app for help by text, and answer the check-in by text: see "Text messages" in the self-hosting guide.'
-          : `Through ${s.texts.provider === 'android' ? 'your own Android phone' : 'Twilio'}. Replies have to be sent to ${s.texts.incomingUrl}. Up to ${s.texts.limitPerDay || 'unlimited'} texts a household a day.`,
+          : `${s.texts.settings?.enabled === false ? 'Turned off with the switch above. ' : ''}Through ${s.texts.provider === 'android' ? 'your own Android phone' : 'Twilio'}. Replies have to be sent to ${s.texts.incomingUrl}. Up to ${s.texts.limitPerDay || 'unlimited'} texts a household a day.`,
     },
     {
       title: 'Notifications',

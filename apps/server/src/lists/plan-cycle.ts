@@ -1,11 +1,11 @@
 import { cycleStart, hasCycleSpan, type PlanCycle, withCycleSpan, withoutCycleSpan } from "@homefarer/shared";
-import { and, desc, eq, gt, gte, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNotNull, isNull, lt, or, type SQL } from "drizzle-orm";
 
 import { viewersOf } from "../access";
 import { planCycleFor } from "../ai/household";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
-import { checkin, listItem, mealPlanEntry, planCycleReset, shoppingList, shoppingTrip } from "../db/schema";
+import { checkin, listItem, listItemContribution, mealPlanEntry, planCycleReset, shoppingList, shoppingTrip } from "../db/schema";
 import { notify } from "../live";
 
 type Viewer = AppEnv["Variables"]["viewer"];
@@ -63,6 +63,31 @@ async function lastCycleList(db: Db, householdId: string, start: string): Promis
     .orderBy(desc(checkin.weekStart))
     .limit(1);
   return last?.list;
+}
+
+/**
+ * Before ticked lines are cleared away, notes on each meal from `start` on
+ * what was bought for it. A family that shops on Sunday for the week from
+ * Monday has a new cycle in between, and the app still needs to know then
+ * that the week's meals have been shopped for.
+ */
+async function keepBought(db: Db, clearing: SQL, start: string): Promise<void> {
+  const parts = await db
+    .select({
+      meal: mealPlanEntry,
+      text: listItem.text,
+      quantity: listItemContribution.quantity,
+      unit: listItemContribution.unit,
+    })
+    .from(listItemContribution)
+    .innerJoin(listItem, eq(listItem.id, listItemContribution.listItemId))
+    .innerJoin(mealPlanEntry, eq(mealPlanEntry.id, listItemContribution.mealPlanEntryId))
+    .where(and(clearing, gte(mealPlanEntry.day, start)));
+  const bought = new Map<string, typeof mealPlanEntry.$inferSelect["bought"]>();
+  for (const { meal, ...g } of parts) bought.set(meal.id, [...(bought.get(meal.id) ?? meal.bought), g]);
+  for (const [id, groceries] of bought) {
+    await db.update(mealPlanEntry).set({ bought: groceries }).where(eq(mealPlanEntry.id, id));
+  }
 }
 
 /**
@@ -173,9 +198,11 @@ export async function startCycle(
     }
     const trip = tripStart(list.id);
     const before = trip && trip < cutoff ? trip : cutoff;
+    const clearing = and(eq(listItem.listId, list.id), eq(listItem.checked, true), or(lt(listItem.checkedAt, before), isNull(listItem.checkedAt)))!;
+    await keepBought(db, clearing, start);
     const gone = await db
       .delete(listItem)
-      .where(and(eq(listItem.listId, list.id), eq(listItem.checked, true), or(lt(listItem.checkedAt, before), isNull(listItem.checkedAt))))
+      .where(clearing)
       .returning({ id: listItem.id });
     if (gone.length > 0) changed.add(list.id);
   }

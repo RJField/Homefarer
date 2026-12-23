@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { EventHelper, FamilyEvent, MyTextPhone, OutsideContact, TextRequest } from "@homefarer/shared";
+import type { EventHelper, FamilyEvent, Me, MyTextPhone, OutsideContact, TextRequest } from "@homefarer/shared";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { AiUnavailable } from "../src/ai";
@@ -14,7 +14,8 @@ import { env, loadEnv } from "../src/env";
 import { androidChannel, channelFromEnv, twilioChannel, useTextChannel, type TextChannel } from "../src/text/channel";
 import { readWithRules } from "../src/text/read-answer";
 import { sendDueNudges, textCheckins } from "../src/text/schedule";
-import { textsSettled } from "../src/text/send";
+import { hasStopped, OFF, textsSettled } from "../src/text/send";
+import { changeTextSettings } from "../src/text/settings";
 import { localTime, momentOf } from "../src/text/time";
 import { fakeAi, household, signUp, type TestUser } from "./helpers";
 
@@ -283,7 +284,7 @@ describe("texts arriving", () => {
   it("isn't there when texting is off", async () => {
     useTextChannel(null);
     expect((await deliver(newPhone(), "yes")).status).toBe(404);
-    expect((await json<{ texts: boolean }>(robin.request("/api/me"))).texts).toBe(false);
+    expect((await json<Me>(robin.request("/api/me"))).texts).toEqual({ outside: false, members: false });
   });
 
   it("checks Twilio's signature the way Twilio makes it", () => {
@@ -298,6 +299,69 @@ describe("texts arriving", () => {
     const base = { DATABASE_URL: "postgres://x/y", BETTER_AUTH_SECRET: "x".repeat(32), TEXT_PROVIDER: "twilio", TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "t" };
     expect(channelFromEnv(loadEnv(base))).toBeNull();
     expect(channelFromEnv(loadEnv({ ...base, TWILIO_FROM: "+441234567890" }))?.name).toBe("twilio");
+  });
+});
+
+describe("the switches for whoever runs the server", () => {
+  const set = (change: object) => changeTextSettings(change);
+  afterEach(() => set({ enabled: true, askOutside: true, members: true, aiReads: true }));
+
+  it("stops everything at once, and carries on when turned back on", async () => {
+    const { phone, ev, contact } = await asked();
+    await text(phone, "Yes");
+    const own = newPhone();
+    await robin.request("/api/me/texts", { method: "POST", body: { phone: own, timeZone: "Europe/London" } });
+    await robin.request("/api/me/texts/verify", { method: "POST", body: { code: sent.at(-1)!.body.slice(0, 6) } });
+    await set({ enabled: false });
+    sent = [];
+
+    expect(await json(robin.request("/api/me"))).toMatchObject({ texts: { outside: false, members: false } });
+    expect((await ask(ev.id, contact.id)).status).toBe(409);
+    const [r] = await requests(ev.id);
+    expect((await robin.request(`/api/text-requests/${r!.id}/messages`, { method: "POST", body: { body: "Hi" } })).status).toBe(409);
+    expect((await sam.request("/api/me/texts", { method: "POST", body: { phone: newPhone(), timeZone: "Europe/London" } })).status).toBe(409);
+    const kept = await db.$count(textMessage);
+    await text(phone, "Actually I can't");
+    await text(own, "oat milk");
+    const due = new Date(r!.nudgeAt!);
+    await sendDueNudges(due);
+    await textCheckins(new Date(Date.now() + 86_400_000));
+    expect(await db.$count(textMessage)).toBe(kept);
+    expect(sent).toEqual([]);
+    expect((await requests(ev.id))[0]).toMatchObject({ status: "yes", nudgedAt: null });
+
+    await set({ enabled: true });
+    await sendDueNudges(due);
+    expect(sent.filter((s) => s.to === phone)).toHaveLength(1);
+    await robin.request("/api/me/texts", { method: "DELETE" });
+  });
+
+  it("doesn't send a text that was already on its way, and still remembers STOP", async () => {
+    const { phone, ev } = await asked();
+    const [r] = await requests(ev.id);
+    await set({ enabled: false });
+    sent = [];
+    expect((await robin.request(`/api/text-requests/${r!.id}/cancel`, { method: "POST" })).status).toBe(200);
+    await textsSettled();
+    expect((await requests(ev.id))[0]!.messages.at(-1)).toMatchObject({ state: "failed", error: OFF });
+    await text(phone, "STOP");
+    expect(sent).toEqual([]);
+    expect(await hasStopped(phone)).toBe(true);
+  });
+
+  it("turns off each use on its own", async () => {
+    const { phone, ev } = await asked();
+    await set({ members: false });
+    expect(await json(robin.request("/api/me"))).toMatchObject({ texts: { outside: true, members: false } });
+    await set({ members: true, aiReads: false });
+    let reads = 0;
+    setAi(fakeAi(async () => { reads++; return { answer: "no", forFamily: false, say: "" }; }));
+    await text(phone, "Yes. What time?");
+    expect(reads).toBe(0);
+    expect((await requests(ev.id))[0]!.status).toBe("yes");
+    await set({ aiReads: true, askOutside: false });
+    await text(phone, "Sorry, can't");
+    expect((await requests(ev.id))[0]!.status).toBe("yes");
   });
 });
 

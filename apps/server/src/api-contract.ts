@@ -10,9 +10,9 @@
 import type {
   Avatar, BuildTurn, BuiltRecipe, CalendarStatus, ChatSummary, ChatThread, Checkin, ClearedPastMeals, Chore, ChoreDay, ChoreDayDetail, DietaryNeeds,
   DietNuggets, FamilyEvent, InvitationPreview, WaitingInvitations, HouseholdPet, IngredientCategoryEntry, ListItem, StaplesToConfirm, Me, Meal, MealChoreSettings,
-  MealProposal, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
+  MealProposal, MealSwaps, MealTimes, NotificationSettings, OwnEvent, PastMeal, PlanCycle, PublicShare, PushDevice, Recipe, RecipeSummary,
   SavedRecipe, ServerCheck, ServerStatus, ShareLink, ShoppingList, ShoppingListSummary, ShoppingTrip, TripRequest,
-  MyTextPhone, OutsideContact, TextRequest,
+  MyTextPhone, OutsideContact, TextRequest, TextSettings,
 } from "@homefarer/shared";
 import type { Hono } from "hono";
 import type { hc, InferResponseType } from "hono/client";
@@ -68,6 +68,7 @@ export type Contract = [
   Sends<Reply<MeRoutes["index"]["$get"]>, Me>,
   Sends<Reply<MeRoutes["dietary"]["$put"]>, { dietary: DietaryNeeds }>,
   Sends<Reply<Client<typeof adminServer>["index"]["$get"]>, ServerStatus>,
+  Sends<Reply<Client<typeof adminServer>["texts"]["$put"]>, TextSettings>,
   Sends<Reply<Client<typeof adminServer>["test-email"]["$post"]>, ServerCheck>,
   Sends<Reply<Client<typeof adminServer>["test-ai"]["$post"]>, ServerCheck>,
   Sends<Reply<MeRoutes["avatar"]["$put"]>, { avatar: Avatar }>,
@@ -106,6 +107,7 @@ export type Contract = [
   Sends<Reply<MealPlan["index"]["$get"]>, Meal[]>,
   Sends<Reply<MealPlan["index"]["$post"]>, Meal>,
   Sends<Reply<MealPlan[":id"]["$patch"]>, Meal>,
+  Sends<Reply<MealPlan[":id"]["swaps"]["$get"]>, MealSwaps>,
   Sends<Reply<MealPlan["nuggets"]["$get"]>, DietNuggets>,
   Sends<Reply<Proposals["index"]["$get"]>, MealProposal[]>,
   Sends<Reply<Proposals["index"]["$post"]>, { id: string; chatId: string }>,

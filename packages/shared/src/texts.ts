@@ -57,6 +57,19 @@ export const textReplySchema = z.object({ body: z.string().trim().min(1).max(MAX
 
 export type TextRequestStatus = "waiting" | "yes" | "no" | "cancelled";
 
+/** What whoever runs the server lets texting be used for. */
+export const textSettingsSchema = z.object({
+  /** The switch for all of it. Off: nothing is sent, and what arrives isn't read or kept. */
+  enabled: z.boolean(),
+  /** Asking people outside the household for help. */
+  askOutside: z.boolean(),
+  /** Members' check-ins and the Home assistant by text. */
+  members: z.boolean(),
+  /** AI reads replies from outside the household. Off: simple rules look for a yes or no. */
+  aiReads: z.boolean(),
+});
+export type TextSettings = z.infer<typeof textSettingsSchema>;
+
 /** Someone outside the household who can be asked for help by text. Only adults see the number. */
 export interface OutsideContact {
   id: string;

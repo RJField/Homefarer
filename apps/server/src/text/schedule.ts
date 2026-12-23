@@ -9,6 +9,7 @@ import { openCheckin } from "../routes/checkins";
 import { textChannel } from "./channel";
 import { askerName, firstName, isOver, tellAboutRequest } from "./requests";
 import { hasStopped, sendText } from "./send";
+import { textUse } from "./settings";
 import { addDays, localTime, momentOf } from "./time";
 
 /** A reminder that couldn't go out on time (the server was off) is still useful for this long. */
@@ -19,6 +20,7 @@ const CHECKIN_UNTIL = "20:00";
 
 /** Reminds everyone who said yes and whose reminder is due. */
 export async function sendDueNudges(now = new Date()): Promise<void> {
+  if (!(await textUse()).outside) return;
   const due = await systemDb
     .select({ r: textRequest, phone: outsideContact.phone, day: householdEvent.day, startTime: householdEvent.startTime })
     .from(textRequest)
@@ -51,6 +53,7 @@ export async function sendDueNudges(now = new Date()): Promise<void> {
 
 /** Texts each week's check-in to the members who want it and haven't answered yet. */
 export async function textCheckins(now = new Date()): Promise<void> {
+  if (!(await textUse()).members) return;
   const phones = await systemDb.select().from(memberPhone).where(and(isNotNull(memberPhone.verifiedAt), eq(memberPhone.checkinTexts, true)));
   for (const p of phones) {
     const local = localTime(now, p.timeZone);

@@ -1,12 +1,12 @@
-import { ingredientKey } from "@homefarer/shared";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
-import { listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
+import { listItem, listItemContribution, mealPlanEntry, recipe, shoppingList } from "../db/schema";
 import { notify } from "../live";
 import { addIngredientsToList, recomputeItems } from "./add-ingredients";
+import { boughtFor, ingredientsOf, stillNeeded } from "./meal-needs";
 import { currentCycleList, weeklyListName } from "./plan-cycle";
 
 type Viewer = AppEnv["Variables"]["viewer"];
@@ -19,9 +19,10 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * the household starts a new one each cycle, else the oldest one, so it's the
  * same list every time); a meal someone keeps to themselves goes on their own
  * list, so its ingredients don't show to the rest of the family. If there's no
- * such list yet, one is made.
+ * such list yet, there's no `best`; `locked` says there is one the viewer
+ * can't change.
  */
-async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
+export async function findGroceryList(db: Db, viewer: Viewer, entry: Entry) {
   const shared = entry.householdId !== null && entry.visibility !== "private";
   const lists = await db
     .select()
@@ -34,7 +35,15 @@ async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
   // A household that starts a new list each planning cycle uses this cycle's.
   const current = shared ? await currentCycleList(db, entry.householdId!) : null;
   const best = fits.find((l) => l.id === current) ?? fits.find((l) => l.kind === (shared ? "household" : "personal")) ?? fits[0];
-  if (best) return (await loadAccess(db, viewer, "shopping_list", best)).edit ? best : null;
+  const locked = best !== undefined && !(await loadAccess(db, viewer, "shopping_list", best)).edit;
+  return { best: locked ? undefined : best, locked, shared };
+}
+
+/** The meal's grocery list, made if there isn't one yet. Null when the viewer can't change it. */
+async function groceryListFor(db: Db, viewer: Viewer, entry: Entry) {
+  const { best, locked, shared } = await findGroceryList(db, viewer, entry);
+  if (best) return best;
+  if (locked) return null;
   const [made] = await db
     .insert(shoppingList)
     .values(
@@ -54,7 +63,7 @@ async function announceList(db: Db, listId: string) {
 
 /**
  * Puts a planned meal's ingredients on its grocery list, scaled to the meal's
- * servings and minus what's already at home. Whoever planned the meal is
+ * servings and minus what's already at home or bought for it. Whoever planned the meal is
  * named as having asked for them. Returns the meal as saved.
  */
 export async function addMealToList(db: Db, viewer: Viewer, entry: Entry): Promise<Entry> {
@@ -64,18 +73,15 @@ export async function addMealToList(db: Db, viewer: Viewer, entry: Entry): Promi
   if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return entry;
   const list = await groceryListFor(db, viewer, entry);
   if (!list) return entry;
-  const ings = await db
-    .select()
-    .from(recipeIngredient)
-    .where(eq(recipeIngredient.recipeId, r.id))
-    .orderBy(asc(recipeIngredient.position));
-  const skip = new Set(entry.skipKeys.map(ingredientKey));
+  const ings = await ingredientsOf(db, r.id);
+  const bought = (await boughtFor(db, [entry])).get(entry.id)!;
   const saved = await db.transaction(async (tx) => {
     await addIngredientsToList(tx, {
       listId: list.id, userId: viewer.userId, source: "meal_plan",
       batches: [{
-        ingredients: ings.filter((i) => !skip.has(ingredientKey(i.name))),
-        fromServings: r.servings, toServings: entry.servings,
+        ingredients: stillNeeded(ings, { fromServings: r.servings, toServings: entry.servings, skipKeys: entry.skipKeys, bought }),
+        // Already scaled to the meal's servings.
+        fromServings: 1, toServings: 1,
         origin: { recipeId: r.id, mealPlanEntryId: entry.id, label: entry.title, addedBy: entry.ownerId },
       }],
     });

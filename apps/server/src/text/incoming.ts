@@ -15,6 +15,7 @@ import { textChannel } from "./channel";
 import { readWithAi, readWithRules, type Answer } from "./read-answer";
 import { askerName, firstName, isOver, tellAboutRequest, type TextRequestRow } from "./requests";
 import { hasStopped, sendText, startTexts, stopTexts } from "./send";
+import { textSettings, textUse } from "./settings";
 import { localTime, momentOf } from "./time";
 
 /**
@@ -25,7 +26,8 @@ import { localTime, momentOf } from "./time";
  *   else; they learn nothing the request didn't say.
  * - A member who confirmed their own number talks to the weekly check-in or
  *   the Home assistant, as themselves, with the same rules as in the app.
- * - Anyone else is ignored, and what they wrote isn't kept.
+ * - Anyone else is ignored, and what they wrote isn't kept. So is everyone,
+ *   while whoever runs the server has that use of texts turned off.
  */
 
 type Incoming = { from: string; body: string; id: string };
@@ -62,13 +64,18 @@ async function handle(t: Incoming): Promise<void> {
   if (await hasStopped(t.from)) return;
 
   const target = await conversationFor(t.from);
-  if (!target) return;
+  if (!target || !(await allowed(target))) return;
   const [recent] = await systemDb
     .select({ n: count() })
     .from(textMessage)
     .where(and(eq(textMessage.phone, t.from), eq(textMessage.direction, "in"), gt(textMessage.createdAt, new Date(Date.now() - HOUR))));
   if (recent!.n >= MAX_PER_HOUR) return;
   return target.kind === "request" ? answerRequest(target.request, t) : answerMember(target.userId, target.timeZone, t);
+}
+
+async function allowed(target: Conversation): Promise<boolean> {
+  const use = await textUse();
+  return target.kind === "request" ? use.outside : use.members;
 }
 
 async function stop(phone: string) {
@@ -86,7 +93,7 @@ async function stop(phone: string) {
   }
   // One last text to confirm it, straight through the channel: everything else now stops at the list.
   const channel = textChannel();
-  if (channel && !channel.confirmsStop) {
+  if (channel && !channel.confirmsStop && (await allowed(known))) {
     await channel.send(phone, "OK, no more texts from Homefarer. Text START if you change your mind.").catch(() => undefined);
   }
 }
@@ -135,6 +142,7 @@ async function keep(t: Incoming, where: { householdId: string; place: "request" 
 const DIDNT_CATCH = "Sorry, I didn't catch that. Could you reply YES or NO?";
 
 async function read(r: TextRequestRow, message: string): Promise<Answer> {
+  if (!(await textSettings()).aiReads) return readWithRules(message);
   // Counted under the contact, so an outsider can't use up a member's hourly share.
   const ai = await aiForHousehold(systemDb, r.householdId, `text:${r.contactId}`);
   if (!ai) return readWithRules(message);

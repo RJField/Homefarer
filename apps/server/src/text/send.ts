@@ -7,6 +7,7 @@ import { memberPhone, textMessage, textStop } from "../db/schema";
 import { env } from "../env";
 import { tellAboutRequest } from "./requests";
 import { textChannel, TextRefused } from "./channel";
+import { textUse } from "./settings";
 
 /** Longer replies are cut: past this a text costs as much as four. */
 const MAX_TEXT = 600;
@@ -64,11 +65,14 @@ export async function sendText(t: Outgoing): Promise<void> {
   await deliver(row!.id);
 }
 
+/** Texts were turned off by whoever runs the server, or never set up. */
+export const OFF = "Texts are turned off on this server.";
 export const STOPPED = "They replied STOP, so nothing is sent to them until they text START.";
 
 /** Why a text to this number can't go now, or null. */
-async function sendingProblem(householdId: string, phone: string, exceptId: string): Promise<string | null> {
-  if (!textChannel()) return "This server can't send texts.";
+async function sendingProblem({ householdId, phone, place, id: exceptId }: typeof textMessage.$inferSelect): Promise<string | null> {
+  const use = await textUse();
+  if (!(place === "request" ? use.outside : use.members)) return OFF;
   if (await hasStopped(phone)) return STOPPED;
   if (env.TEXT_LIMIT_PER_DAY > 0) {
     const [sent] = await systemDb
@@ -88,7 +92,7 @@ async function sendingProblem(householdId: string, phone: string, exceptId: stri
 async function deliver(id: string) {
   const row = await systemDb.query.textMessage.findFirst({ where: eq(textMessage.id, id) });
   if (!row) return;
-  let error = await sendingProblem(row.householdId, row.phone, id);
+  let error = await sendingProblem(row);
   if (!error) {
     try {
       await textChannel()!.send(row.phone, row.body);

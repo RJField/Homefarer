@@ -257,6 +257,8 @@ The phone sends every text it receives to that address, so use a spare phone and
 
 **Twilio.** In the console, open the number's messaging settings and set "A message comes in" to a webhook, `https://homefarer.example.com/api/public/texts/incoming`, with HTTP POST. The address has to match `PUBLIC_URL` exactly, since it's part of the signature. Some countries ask you to register before a number may send texts.
 
+**Stopping it.** Whoever runs the server has a "Text messages" switch on the Household page. Turning it off counts from the next text, with no restart: nothing is sent, reminders included, and texts that arrive aren't read or kept (STOP is still remembered). Tell people who said yes yourself while it's off. Under it are switches for asking people outside the household, for AI reading their replies, and for members texting Homefarer.
+
 Good to know:
 
 - **What someone outside sees:** the words you send them (shown in full before they go), your first name and the household's name. Nothing else about the household, and the AI that reads their reply sees only that conversation.

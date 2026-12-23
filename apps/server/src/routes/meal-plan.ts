@@ -1,5 +1,6 @@
 import {
   createMealSchema, ingredientKey, MEAL_SLOTS, stapleIndexes, NUGGET_DAYS, mealPlanRangeSchema, mealPlanToListSchema, updateMealSchema,
+  type ShoppedFor,
 } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,11 +9,13 @@ import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
-import { chore, mealPlanEntry, recipe, recipeIngredient, shoppingList } from "../db/schema";
+import { chore, mealPlanEntry, recipe, shoppingList } from "../db/schema";
 import { ensureMealChores } from "../chores/meal-chores";
 import { addIngredientsToList, type IngredientBatch } from "../lists/add-ingredients";
 import { restoreForAdding } from "../lists/archive";
 import { addMealToList, removeMealFromList } from "../lists/meal-groceries";
+import { addUp, boughtFor, ingredientsOf, skipKeysAfterSwap, stillNeeded } from "../lists/meal-needs";
+import { mealSwaps } from "../lists/meal-swaps";
 import { asUser } from "../db/request";
 import { notify } from "../live";
 import { mealChanged } from "../calendar/sync";
@@ -96,11 +99,7 @@ export async function addMeal(db: Db, viewer: AppEnv["Variables"]["viewer"], inp
     const r = await db.query.recipe.findFirst({ where: eq(recipe.id, input.recipeId) });
     if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return undefined;
     title ??= r.title;
-    const ings = await db
-      .select({ name: recipeIngredient.name })
-      .from(recipeIngredient)
-      .where(eq(recipeIngredient.recipeId, r.id))
-      .orderBy(asc(recipeIngredient.position));
+    const ings = await ingredientsOf(db, r.id);
     // The household's staples stay off the grocery list unless the person picked them to buy.
     const home = [...viewer.memberships.keys()][0];
     const staples = home ? stapleIndexes(await householdCategories(db, home), ings) : [];
@@ -124,6 +123,26 @@ export async function addMeal(db: Db, viewer: AppEnv["Variables"]["viewer"], inp
   await announce(db, listed);
   mealChanged(listed);
   return listed;
+}
+
+/**
+ * What changes on a planned meal when it becomes another recipe, or a meal
+ * with only a title. Undefined when the person can't open the recipe.
+ */
+async function swapFields(
+  db: Db,
+  viewer: AppEnv["Variables"]["viewer"],
+  entry: Entry,
+  recipeId: string | null,
+  title: string | undefined,
+): Promise<Pick<Entry, "recipeId" | "title" | "skipKeys"> | undefined> {
+  if (!recipeId) return { recipeId: null, title: title!, skipKeys: [] };
+  const r = await db.query.recipe.findFirst({ where: eq(recipe.id, recipeId) });
+  if (!r || !(await loadAccess(db, viewer, "recipe", r)).view) return undefined;
+  const home = [...viewer.memberships.keys()][0];
+  const before = { ingredients: entry.recipeId ? await ingredientsOf(db, entry.recipeId) : [], skipKeys: entry.skipKeys };
+  const skipKeys = skipKeysAfterSwap(home ? await householdCategories(db, home) : [], before, await ingredientsOf(db, r.id));
+  return { recipeId: r.id, title: r.title, skipKeys };
 }
 
 export const mealPlan = new Hono<AppEnv>()
@@ -172,7 +191,20 @@ export const mealPlan = new Hono<AppEnv>()
     return c.json((await present(db, viewer, [row]))[0], 201);
   })
 
-  /** Moves a meal to another day or slot, or changes how many it serves. */
+  /**
+   * What a planned meal could be swapped for: the recipes the person can see,
+   * best first, each with what it would do to the grocery list.
+   */
+  .get("/:id/swaps", async (c) => {
+    const { db, viewer } = c.var;
+    const entry = await loadEntry(db, c.req.param("id"));
+    const access = entry && (await loadAccess(db, viewer, ITEM_TYPE, entry));
+    if (!entry || !access?.view) return c.json({ error: "Not found" }, 404);
+    if (!access.edit) return c.json({ error: "Not allowed" }, 403);
+    return c.json(await mealSwaps(db, viewer, entry));
+  })
+
+  /** Moves a meal to another day or slot, changes how many it serves, or swaps it for something else. */
   .patch("/:id", async (c) => {
     const { db, viewer } = c.var;
     const entry = await loadEntry(db, c.req.param("id"));
@@ -181,9 +213,17 @@ export const mealPlan = new Hono<AppEnv>()
     if (!access.edit) return c.json({ error: "Not allowed" }, 403);
     const input = await parse(updateMealSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    let [row] = await db.update(mealPlanEntry).set(input).where(eq(mealPlanEntry.id, entry.id)).returning();
-    if (input.servings !== undefined && input.servings !== entry.servings && entry.listedAt) {
-      // Cooking for more or fewer: swap the old amounts on the grocery list for new ones.
+    const swapped = input.recipeId !== undefined && (input.recipeId !== entry.recipeId || input.title !== undefined);
+    const change: Partial<Entry> = input;
+    if (swapped) {
+      const swap = await swapFields(db, viewer, entry, input.recipeId!, input.title);
+      if (!swap) return c.json({ error: "Recipe not found" }, 404);
+      Object.assign(change, swap);
+    }
+    let [row] = await db.update(mealPlanEntry).set(change).where(eq(mealPlanEntry.id, entry.id)).returning();
+    if (swapped || (input.servings !== undefined && input.servings !== entry.servings && entry.listedAt)) {
+      // Another meal, or cooking for more or fewer: swap the old amounts on the grocery list for new ones.
+      // What's already bought for the meal stays ticked, and counts towards it.
       row = await addMealToList(db, viewer, await removeMealFromList(db, row!));
     }
     await announce(db, row!);
@@ -191,12 +231,23 @@ export const mealPlan = new Hono<AppEnv>()
     return c.json((await present(db, viewer, [row!]))[0]);
   })
 
+  /**
+   * Takes a meal off the plan. With `unlessShopped=1`, a meal that something
+   * has already been bought for stays, and the reply (409) says what, so the
+   * app can ask first.
+   */
   .delete("/:id", async (c) => {
     const { db, viewer } = c.var;
     const entry = await loadEntry(db, c.req.param("id"));
     const access = entry && (await loadAccess(db, viewer, ITEM_TYPE, entry));
     if (!entry || !access?.view) return c.json({ error: "Not found" }, 404);
     if (!access.edit) return c.json({ error: "Not allowed" }, 403);
+    if (c.req.query("unlessShopped") === "1") {
+      const shoppedFor = addUp((await boughtFor(db, [entry])).get(entry.id)!);
+      if (shoppedFor.length > 0) {
+        return c.json({ error: "This has been shopped for", shoppedFor } satisfies ShoppedFor, 409);
+      }
+    }
     // What only this meal needed comes off the grocery list again.
     await removeMealFromList(db, entry);
     await db.delete(mealPlanEntry).where(eq(mealPlanEntry.id, entry.id));
@@ -234,6 +285,7 @@ export const mealPlan = new Hono<AppEnv>()
         .orderBy(asc(mealPlanEntry.day))
         .for("update");
 
+      const bought = await boughtFor(tx, entries);
       let meals = 0, notShared = 0, noRecipe = 0;
       const batches: IngredientBatch[] = [];
       const done: Entry[] = [];
@@ -248,15 +300,13 @@ export const mealPlan = new Hono<AppEnv>()
           notShared++;
           continue;
         }
-        const ings = await tx
-          .select()
-          .from(recipeIngredient)
-          .where(eq(recipeIngredient.recipeId, r.id))
-          .orderBy(asc(recipeIngredient.position));
-        const skip = new Set(e.skipKeys.map(ingredientKey));
+        const ings = await ingredientsOf(tx, r.id);
         batches.push({
-          ingredients: ings.filter((i) => !skip.has(ingredientKey(i.name))),
-          fromServings: r.servings, toServings: e.servings,
+          ingredients: stillNeeded(ings, {
+            fromServings: r.servings, toServings: e.servings, skipKeys: e.skipKeys, bought: bought.get(e.id)!,
+          }),
+          // Already scaled to the meal's servings.
+          fromServings: 1, toServings: 1,
           // Whoever put the meal on the plan asked for these.
           origin: { recipeId: r.id, mealPlanEntryId: e.id, label: e.title, addedBy: e.ownerId },
         });

@@ -56,6 +56,15 @@ CREATE TABLE "text_request" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "text_setting" (
+	"id" text PRIMARY KEY DEFAULT 'texts' NOT NULL,
+	"enabled" boolean DEFAULT true NOT NULL,
+	"ask_outside" boolean DEFAULT true NOT NULL,
+	"members" boolean DEFAULT true NOT NULL,
+	"ai_reads" boolean DEFAULT true NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "text_stop" (
 	"phone_hash" text PRIMARY KEY NOT NULL,
 	"stopped_at" timestamp with time zone DEFAULT now() NOT NULL

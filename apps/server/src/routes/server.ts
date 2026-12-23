@@ -1,4 +1,4 @@
-import type { ServerCheck, ServerStatus } from "@homefarer/shared";
+import { textSettingsSchema, type ServerCheck, type ServerStatus } from "@homefarer/shared";
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -13,6 +13,7 @@ import { user } from "../db/schema";
 import { env } from "../env";
 import { mailEnabled, mailFrom, sendMailOrThrow } from "../mail";
 import { incomingUrl, textChannel } from "../text/channel";
+import { changeTextSettings, textSettings } from "../text/settings";
 import { serverVersion } from "../version";
 
 /**
@@ -68,7 +69,7 @@ export const adminServer = new Hono<AppEnv>()
         model: currentAi()?.name.replace(/^[^:]+:/, "") ?? null,
         limitPerHour: env.AI_LIMIT_PER_HOUR,
       },
-      texts: { provider: textChannel()?.name ?? "off", incomingUrl, limitPerDay: env.TEXT_LIMIT_PER_DAY },
+      texts: { provider: textChannel()?.name ?? "off", incomingUrl, limitPerDay: env.TEXT_LIMIT_PER_DAY, settings: await textSettings(c.var.db) },
       push: {
         keys: env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? "environment" : "generated",
         subject: env.VAPID_SUBJECT ?? null,
@@ -83,6 +84,13 @@ export const adminServer = new Hono<AppEnv>()
       analytics: env.ANALYTICS,
     };
     return c.json(status);
+  })
+
+  /** Turns texting, or one use of it, off or on. Counts from the next text, without a restart. */
+  .put("/texts", async (c) => {
+    const input = textSettingsSchema.partial().strict().safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success || Object.keys(input.data).length === 0) return c.json({ error: "Say what to turn on or off" }, 400);
+    return c.json(await changeTextSettings(input.data));
   })
 
   /** Sends a test email to the person asking. */

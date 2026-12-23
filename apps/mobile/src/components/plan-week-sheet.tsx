@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RecipeCardStencil } from '@/components/recipe-card-stencil';
+import { useRemoveMeal } from '@/components/shopped-for';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Chip, ErrorText, Loading, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -142,22 +143,16 @@ export function PlanWeekSheet({
     }
   }
 
-  /** Takes a meal off its day, and its groceries off the list. Focus moves to that meal, so it can be refilled. */
-  async function remove(meal: Meal) {
-    if (busy) return;
-    setBusy(meal.id);
-    setError(null);
-    try {
-      await api.removeMeal(meal.id);
-      editPlan((meals) => meals.filter((m) => m.id !== meal.id));
+  // Takes a meal off its day, and its groceries off the list, asking first when it's been shopped for. Focus
+  // moves to that meal, so it can be refilled.
+  const { remove, removing, error: removeError, sheet } = useRemoveMeal({
+    onRemoved: ({ id, day }) => {
+      const slot = all.find((m) => m.id === id)?.slot;
+      editPlan((meals) => meals.filter((m) => m.id !== id));
       setChanged(true);
-      setPicked({ day: meal.day, slot: meal.slot });
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(null);
-    }
-  }
+      if (slot) setPicked({ day, slot });
+    },
+  });
 
   function close() {
     if (changed) {
@@ -332,18 +327,18 @@ export function PlanWeekSheet({
           {focusMeals.length ? (
             <View style={styles.dayMeals}>
               {focusMeals.map((m) => (
-                <View key={m.id} style={[styles.dayMeal, { backgroundColor: theme.backgroundElement, opacity: busy === m.id ? 0.6 : 1 }]}>
+                <View key={m.id} style={[styles.dayMeal, { backgroundColor: theme.backgroundElement, opacity: removing === m.id ? 0.6 : 1 }]}>
                   <ThemedText type="small" numberOfLines={1} style={styles.flex}>
                     <ThemedText type="smallBold">{SLOT_LABEL[m.slot]}:</ThemedText> {m.title}
                   </ThemedText>
                   <Pressable
                     onPress={() => remove(m)}
-                    disabled={!online || Boolean(busy)}
+                    disabled={!online || Boolean(busy) || removing !== null}
                     hitSlop={8}
                     accessibilityRole="button"
                     accessibilityLabel={`Remove ${m.title} from ${longDay(m.day)}`}
                     style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}>
-                    <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{busy === m.id ? '…' : '×'}</ThemedText>
+                    <ThemedText style={[styles.removeText, { color: theme.textSecondary }]}>{removing === m.id ? '…' : '×'}</ThemedText>
                   </Pressable>
                 </View>
               ))}
@@ -369,8 +364,11 @@ export function PlanWeekSheet({
             ))}
           </ScrollView>
 
-          <ErrorText error={error} />
+          <ErrorText error={error ?? removeError} />
           <Button title={added ? `Done · ${added} ${added === 1 ? 'dish' : 'dishes'} added` : changed ? 'Done' : 'Close'} kind={changed ? 'primary' : 'secondary'} onPress={close} />
+
+          {/* Inside this sheet, so it opens over it on iPhone too. */}
+          {sheet}
 
           {choosing && focus ? (
             // Which meal the tapped recipe goes to: a pop-up over the sheet, so it's never a guess.

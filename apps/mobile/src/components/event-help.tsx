@@ -55,7 +55,7 @@ function headline(r: TextRequest): string {
 function RequestCard({ request: r, eventId, adult }: { request: TextRequest; eventId: string; adult: boolean }) {
   const theme = useTheme();
   const qc = useQueryClient();
-  const on = Boolean(useMe().data?.texts);
+  const on = Boolean(useMe().data?.texts?.outside);
   const [text, setText] = useState('');
   const [confirming, setConfirming] = useState(false);
   const saved = (data: TextRequest[]) => {
@@ -81,6 +81,10 @@ function RequestCard({ request: r, eventId, adult }: { request: TextRequest; eve
       {r.outdated ? (
         <ThemedText type="small" themeColor="danger">
           {name} was told a different time. Ask again to send the new one.
+        </ThemedText>
+      ) : open && !on ? (
+        <ThemedText type="small" themeColor="danger">
+          Texts are turned off, so {name} won&apos;t get a reminder or hear about changes from Homefarer.
         </ThemedText>
       ) : r.status === 'yes' && r.nudgeAt && !r.nudgedAt ? (
         <ThemedText type="small" themeColor="textSecondary">
@@ -128,7 +132,7 @@ export function AskForHelp({ event }: { event: FamilyEvent }) {
   const adult = useIsAdult();
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<string | null>(null);
-  if (!me.data?.texts || !adult) return null;
+  if (!me.data?.texts?.outside || !adult) return null;
   if (open) return <AskForm event={event} close={() => setOpen(false)} asked={setAsked} />;
   return (
     <>

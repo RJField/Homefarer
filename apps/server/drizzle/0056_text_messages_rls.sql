@@ -46,5 +46,10 @@ GRANT SELECT ON text_stop TO homefarer_app;--> statement-breakpoint
 ALTER TABLE text_stop ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY readable ON text_stop FOR SELECT TO homefarer_app USING (true);--> statement-breakpoint
 
+-- Read in requests; only the server itself changes it, for whoever runs it.
+GRANT SELECT ON text_setting TO homefarer_app;--> statement-breakpoint
+ALTER TABLE text_setting ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE POLICY readable ON text_setting FOR SELECT TO homefarer_app USING (true);--> statement-breakpoint
+
 -- No grants: only the server itself reads members' own numbers and codes.
 ALTER TABLE member_phone ENABLE ROW LEVEL SECURITY;
