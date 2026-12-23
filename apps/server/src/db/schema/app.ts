@@ -708,6 +708,30 @@ export const householdIngredient = pgTable(
 );
 
 /**
+ * What the household bought and when: one row each time something is ticked
+ * off a list the whole household sees. Kept after the line is cleared off the
+ * list, so the app can learn how often things run out. Things on private
+ * lists are never noted here.
+ */
+export const purchase = pgTable(
+  "purchase",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** The line that was ticked, to undo a slip. Not a link: the line is cleared long before this row. */
+    listItemId: uuid("list_item_id").notNull(),
+    /** categoryKey of the name, the same as a household ingredient's. */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    quantity: numeric("quantity", { mode: "number" }),
+    unit: text("unit"),
+    boughtBy: text("bought_by").references(() => user.id, { onDelete: "set null" }),
+    boughtAt: timestamp("bought_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("purchase_household_key_idx").on(t.householdId, t.key, t.boughtAt), index("purchase_list_item_idx").on(t.listItemId)],
+);
+
+/**
  * Who does one time a repeating chore comes up, when it isn't the chore's
  * usual people: "Sam does the bins this Tuesday". No row: the usual people.
  * A row with nobody in it: nobody that time, so anyone can take it.

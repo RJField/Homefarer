@@ -53,6 +53,22 @@ function readNumber(text: string): { value: number; rest: string } | null {
   return { value, rest: text.slice(m[0].length) };
 }
 
+/** Words that only describe what follows: "boneless, skinless chicken" is chicken, not a thing called "boneless". */
+const LEADING_WORDS = new Set([
+  "large", "medium", "small", "big", "extra-large", "fresh", "ripe", "firm", "raw", "dried", "frozen", "lean", "good-quality",
+  "boneless", "skinless", "bone-in", "skin-on", "free-range", "organic", "unsalted", "salted", "sweet", "hot", "thick", "thin",
+  "große", "kleine", "mittelgroße", "frische", "frischer", "frisches", "reife", "getrocknete",
+]);
+
+/** Where the name ends and the note starts: the first comma that isn't between describing words. -1 when there's none. */
+function noteComma(text: string): number {
+  for (let at = text.indexOf(","); at >= 0; at = text.indexOf(",", at + 1)) {
+    const words = text.slice(0, at).toLowerCase().split(/[\s,]+/).filter(Boolean);
+    if (!words.every((w) => LEADING_WORDS.has(w))) return at;
+  }
+  return -1;
+}
+
 export function parseIngredientLine(raw: string): ParsedIngredient {
   let text = raw.replace(/\s+/g, " ").replace(/^[-•*▢□]\s*/, "").trim();
   let quantity: number | null = null;
@@ -92,7 +108,7 @@ export function parseIngredientLine(raw: string): ParsedIngredient {
 
   // Note after a comma or in brackets: "onion, finely chopped", "butter (softened)".
   let note: string | null = null;
-  const comma = text.indexOf(",");
+  const comma = noteComma(text);
   if (comma > 0) {
     note = text.slice(comma + 1).trim() || null;
     text = text.slice(0, comma).trim();
