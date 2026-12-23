@@ -167,7 +167,7 @@ jobs:
             adb install "$(find apk -name '*.apk' | head -1)"
             adb shell settings put secure show_ime_with_hard_keyboard 1
             mkdir -p tried
-            maestro test --env APP_ID="$APP_ID" --test-output-dir tried apps/mobile/.maestro/smoke.yaml || { adb logcat -d > tried/logcat.txt; exit 1; }
+            maestro test --env APP_ID="$APP_ID" --test-output-dir tried apps/mobile/.maestro/smoke.yaml || { adb logcat -d > tried/logcat.txt; echo "On screen when it stopped:"; adb exec-out uiautomator dump /dev/tty | grep -oE '(text|content-desc)="[^"]+"'; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

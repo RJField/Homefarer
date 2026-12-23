@@ -43,7 +43,7 @@ appId: ${APP_ID}
 - takeScreenshot: 02-sign-in
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "The house"
+    visible: "Kitchen" # the menu at the bottom, which only shows once signed in
     timeout: 30000
 - takeScreenshot: 03-home
 
@@ -76,9 +76,11 @@ appId: ${APP_ID}
 - openLink: homefarer://recipes
 - scrollUntilVisible:
     element: ".*Weeknight tomato pasta.*"
+    centerElement: true
 - tapOn: ".*Weeknight tomato pasta.*"
 - scrollUntilVisible:
     element: "Start cooking.*"
+    centerElement: true # clear of the menu floating over the bottom
 - tapOn: "Start cooking.*"
 - extendedWaitUntil:
     visible: "Got everything.*"
