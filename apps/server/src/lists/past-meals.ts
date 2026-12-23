@@ -7,6 +7,7 @@ import type { Db } from "../db";
 import { listItem, listItemContribution, mealPlanEntry, shoppingList } from "../db/schema";
 import { notify } from "../live";
 import { recomputeItems } from "./add-ingredients";
+import { itemOrder } from "./order";
 
 type Viewer = AppEnv["Variables"]["viewer"];
 
@@ -47,7 +48,7 @@ async function pastParts(db: Db, viewer: Viewer, today: string, listId?: string)
       and(eq(mealPlanEntry.id, listItemContribution.mealPlanEntryId), visibleTo(db, viewer, "meal_plan", mealPlanEntry)),
     )
     .where(and(inArray(listItem.listId, lists.map((l) => l.id)), eq(listItem.checked, false), lt(mealPlanEntry.day, today)))
-    .orderBy(asc(mealPlanEntry.day), asc(mealPlanEntry.slot), asc(listItem.createdAt));
+    .orderBy(asc(mealPlanEntry.day), asc(mealPlanEntry.slot), ...itemOrder);
   return { lists, parts };
 }
 

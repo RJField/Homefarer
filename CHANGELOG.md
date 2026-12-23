@@ -56,6 +56,8 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   under it, on the list and in the shop. Amounts that don't add up share a
   line ("300 g + 2"). What was left off because it's at home is named at the
   end.
+- **Fixed: ticking something off no longer shuffles the rest of the list.**
+  Groceries added together keep their order, by name.
 - Taking something off the grocery list sticks: changing the meal it was for
   no longer brings it back.
 - Correcting a recipe updates the grocery list for the meals still to come

@@ -20,6 +20,7 @@ import type { AppEnv } from "../app";
 import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
 import { restoreForAdding } from "../lists/archive";
 import { leaveOffMeals } from "../lists/meal-groceries";
+import { itemOrder } from "../lists/order";
 import { clearPastMeals, pastMeals } from "../lists/past-meals";
 import { noteTick } from "../lists/purchases";
 import { tripItemTicked } from "./trips";
@@ -210,7 +211,7 @@ async function listSummaries(
       .from(listItem)
       .leftJoin(user, eq(user.id, listItem.addedBy))
       .where(and(inArray(listItem.listId, ids), eq(listItem.checked, false)))
-      .orderBy(desc(listItem.createdAt))
+      .orderBy(desc(listItem.createdAt), ...itemOrder)
     : [];
   const ticked = ids.length
     ? await db
@@ -378,7 +379,7 @@ export const lists = new Hono<AppEnv>()
       .select()
       .from(listItem)
       .where(eq(listItem.listId, list.id))
-      .orderBy(asc(listItem.checked), asc(listItem.createdAt));
+      .orderBy(asc(listItem.checked), ...itemOrder);
     const shares = await db
       .select({ userId: itemShare.userId })
       .from(itemShare)
