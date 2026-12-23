@@ -23,6 +23,8 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 - **Food for thought** no longer remarks on things nearly every recipe has,
   such as garlic, onions, oil and herbs, and doesn't count them as fruit and
   veg. An ingredient has to be in three meals to be called a favourite.
+- **A planned meal's details list its ingredients**, in amounts for the number
+  of people it's planned for.
 
 ### Privacy
 
