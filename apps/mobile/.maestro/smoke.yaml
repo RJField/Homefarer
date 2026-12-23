@@ -19,7 +19,8 @@ appId: ${APP_ID}
     timeout: 30000
 
 # Back closes "Change server" instead of leaving the app.
-- tapOn: "Change server"
+# The link is part of a sentence, "On 10.0.2.2:3000. Change server", so this taps the sentence.
+- tapOn: ".*Change server"
 - assertVisible: "Where is your Homefarer?"
 - back
 - assertVisible: "Welcome home"
