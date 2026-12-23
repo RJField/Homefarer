@@ -25,6 +25,7 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   veg. An ingredient has to be in three meals to be called a favourite.
 - **A planned meal's details list its ingredients**, in amounts for the number
   of people it's planned for.
+- **Tap a meal's name** in the weekly menu to open its recipe.
 
 ### Privacy
 

@@ -288,14 +288,23 @@ function DayCard({
             {dishes.map((m, i) => {
               const chores = mealChoresLabel(m, household, myId);
               const open = () => router.push({ pathname: '/plan/meal', params: { id: m.id, day: m.day } });
+              const openRecipe = () => router.push({ pathname: '/recipes/[id]', params: { id: m.recipeId! } });
               return (
                 <View
                   key={m.id}
                   style={[styles.meal, i > 0 ? [styles.nextDish, { borderTopColor: theme.border }] : undefined, removing(m.id) ? styles.removing : undefined]}>
                   <View style={styles.mealHead}>
-                    <ThemedText type="subtitle" style={[styles.mealTitle, styles.flex]}>
-                      {m.title}
-                    </ThemedText>
+                    {/* The name opens the recipe, what people come here for; a meal without one opens its details. */}
+                    <Pressable
+                      onPress={m.recipeId ? openRecipe : open}
+                      accessibilityRole="button"
+                      accessibilityLabel={m.title}
+                      accessibilityHint={m.recipeId ? 'Opens the recipe' : 'Opens the meal details'}
+                      style={({ pressed }) => [styles.flex, { opacity: pressed ? 0.6 : 1 }]}>
+                      <ThemedText type="subtitle" style={styles.mealTitle}>
+                        {m.title}
+                      </ThemedText>
+                    </Pressable>
                     <Pressable
                       onPress={() => remove.mutate(m.id)}
                       disabled={!online || remove.isPending}
@@ -323,7 +332,7 @@ function DayCard({
                   <ConflictNotes conflicts={m.conflicts ?? []} />
                   <View style={styles.actions}>
                     {m.recipeId ? (
-                      <Button title="Open recipe" onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: m.recipeId! } })} style={styles.action} />
+                      <Button title="Open recipe" onPress={openRecipe} style={styles.action} />
                     ) : null}
                     <Button kind="secondary" title={m.cook?.assigneeIds.length === 0 ? 'Who cooks?' : 'Details'} onPress={open} style={styles.action} />
                   </View>
