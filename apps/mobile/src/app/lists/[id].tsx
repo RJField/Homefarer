@@ -22,7 +22,9 @@ import {
   useIsOnline,
   useList,
   useMe,
+  useMoveItem,
   usePendingEdits,
+  useSetAmount,
   useSetSharing,
   useTickItem,
 } from '@/lib/queries';
@@ -218,6 +220,9 @@ function Groups({
 }) {
   const tick = useTickItem(listId);
   const remove = useDeleteItem(listId);
+  const setAmount = useSetAmount(listId);
+  const move = useMoveItem(listId);
+  const sharedByAll = useList(listId).data?.visibility === 'household';
   const [folded, setFolded] = useState<string[]>([]);
   const [details, setDetails] = useState<ListRow | null>(null);
   const isFolded = (key: string) => (foldedFrom ?? folded).includes(key);
@@ -234,7 +239,14 @@ function Groups({
           onOpen={setDetails}
         />
       ))}
-      <ItemSheet row={details} myId={myId} onClose={() => setDetails(null)} onRemove={(item) => remove(item.id)} />
+      <ItemSheet
+        row={details}
+        myId={myId}
+        onClose={() => setDetails(null)}
+        onRemove={(item) => remove(item.id)}
+        onAmount={setAmount}
+        onMove={sharedByAll ? move : undefined}
+      />
     </>
   );
 }

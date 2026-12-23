@@ -1,4 +1,4 @@
-import { AISLES, aisleOf, forTripDays, parseQuickEntry, requestedItems, type Aisle } from '@homefarer/shared';
+import { AISLES, forTripDays, parseQuickEntry, requestedItems, type Aisle } from '@homefarer/shared';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -15,7 +15,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ChatMessage, type ListItem, type ShoppingList } from '@/lib/api';
 import { shortDay } from '@/lib/dates';
-import { oneRowEach, rowItems, type ListRow } from '@/lib/list-groups';
+import { aisleFor, oneRowEach, rowItems, type ListRow } from '@/lib/list-groups';
 import { keys, useAddItem, useChat, useChats, useIsOnline, useMe, useTickItem, useTrip } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -99,7 +99,7 @@ function Trip() {
   // Still to get, by store section. What's in the basket folds away at the end, so the list gets shorter as you go.
   const groups = new Map<Aisle, Row[]>();
   for (const r of rows.filter((r) => !r.item.checked)) {
-    const aisle = aisleOf(r.item.text, r.item.unit);
+    const aisle = aisleFor(r.item);
     groups.set(aisle, [...(groups.get(aisle) ?? []), r]);
   }
   const basket = rows.filter((r) => r.item.checked).sort((a, b) => (b.item.checkedAt ?? '').localeCompare(a.item.checkedAt ?? ''));

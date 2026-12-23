@@ -67,6 +67,7 @@ import type {
   RecipeSummary,
   SavedRecipe,
   ShareLink,
+  Aisle,
   Sharing,
   ShoppingList,
   ShoppingListSummary,
@@ -321,6 +322,8 @@ export const api = {
     request<ListItem>(`/api/lists/${listId}/items`, { method: 'POST', body }),
   updateItem: (listId: string, itemId: string, body: UpdateListItem) =>
     request<ListItem>(`/api/lists/${listId}/items/${itemId}`, { method: 'PATCH', body }),
+  moveItem: (listId: string, itemId: string, aisle: Aisle) =>
+    request<{ aisle: Aisle }>(`/api/lists/${listId}/items/${itemId}/aisle`, { method: 'PUT', body: { aisle } }),
   deleteItem: (listId: string, itemId: string) =>
     request<void>(`/api/lists/${listId}/items/${itemId}`, { method: 'DELETE' }),
 

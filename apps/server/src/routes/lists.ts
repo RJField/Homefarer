@@ -1,5 +1,5 @@
 import {
-  createListItemSchema, createShoppingListSchema, daySchema, ingredientKey, updateListItemSchema, visibilitySchema, type MealSlot,
+  aisleKey, amountIn, createListItemSchema, createShoppingListSchema, daySchema, ingredientKey, moveAisleSchema, updateListItemSchema, visibilitySchema, type MealSlot,
 } from "@homefarer/shared";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
@@ -17,7 +17,8 @@ import { notify } from "../live";
 import { applyChores, choresForAssistant } from "../chores/assistant";
 import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
-import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
+import { householdAisle, itemShare, listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
+import { addTyped, findLine, recomputeItems, setAmount } from "../lists/add-ingredients";
 import { restoreForAdding } from "../lists/archive";
 import { leaveOffMeals } from "../lists/meal-groceries";
 import { clearPastMeals, pastMeals } from "../lists/past-meals";
@@ -159,6 +160,13 @@ async function atHome(db: Parameters<typeof viewersOf>[0], viewer: AppEnv["Varia
     if (r.skipKeys.includes(key) && !names.has(key)) names.set(key, r.name);
   }
   return [...names.values()];
+}
+
+/** Where the household finds things, by aisleKey: only what someone moved. A private list goes by its viewer's household. */
+async function householdAisles(db: Parameters<typeof viewersOf>[0], viewer: Viewer, list: ListRow) {
+  const home = list.householdId ?? [...viewer.memberships.keys()][0];
+  const rows = home ? await db.select().from(householdAisle).where(eq(householdAisle.householdId, home)) : [];
+  return new Map(rows.map((r) => [r.key, r.aisle]));
 }
 
 const shareSchema = z
@@ -384,11 +392,12 @@ export const lists = new Hono<AppEnv>()
       .from(itemShare)
       .where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, list.id)));
     const sources = await itemSources(db, viewer, items);
+    const aisles = await householdAisles(db, viewer, list);
     return c.json({
       ...list,
       sharedWith: shares.map((s) => s.userId),
       atHome: await atHome(db, viewer, list.id),
-      items: items.map((i) => ({ ...i, sources: sources.get(i.id) ?? [] })),
+      items: items.map((i) => ({ ...i, sources: sources.get(i.id) ?? [], aisle: aisles.get(aisleKey(i.text, i.unit)) ?? null })),
     });
   })
 
@@ -462,22 +471,13 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = await parse(createListItemSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    const [row] = await db
-      .insert(listItem)
-      .values({ ...input, listId: list.id, addedBy: viewer.userId })
-      .onConflictDoNothing({ target: listItem.id })
-      .returning();
-    if (!row) {
-      // Sent before (an offline edit replayed): return what is stored, if it belongs to this list.
-      const existing = await db.query.listItem.findFirst({
-        where: and(eq(listItem.id, input.id!), eq(listItem.listId, list.id)),
-      });
-      return existing ? c.json(existing, 200) : c.json({ error: "Item id already used" }, 409);
-    }
+    // The same thing still to buy gets the amount added. An offline edit sent again finds what it did the first time.
+    const added = await db.transaction((tx) => addTyped(tx, list.id, { ...input, addedBy: viewer.userId }));
+    if (!added) return c.json({ error: "Item id already used" }, 409);
     // Adding to an archived list (an edit made offline before it was put away, say) brings it back.
     await db.update(shoppingList).set({ updatedAt: new Date(), archivedAt: null }).where(eq(shoppingList.id, list.id));
     await announce(db, list);
-    return c.json(row, 201);
+    return c.json(added.item, added.isNew ? 201 : 200);
   })
 
   /**
@@ -502,13 +502,23 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = await parse(updateListItemSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    const where = and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id));
-    const before = await db.query.listItem.findFirst({ where });
+    const before = (await findLine(db, list.id, c.req.param("itemId")))?.item;
     if (!before) return c.json({ error: "Not found" }, 404);
+    const where = eq(listItem.id, before.id);
+    // An amount set by hand stays when a meal adds to the line later.
+    const amount = input.quantity ? amountIn(input.quantity, input.unit ?? before.unit) : null;
+    if (amount) {
+      await db.transaction((tx) => setAmount(tx, before, amount));
+      delete input.quantity;
+      delete input.unit;
+    }
     const ticked = input.checked !== undefined && input.checked !== before.checked;
     const [row] = await db
       .update(listItem)
-      .set(ticked ? { ...input, checkedBy: input.checked ? viewer.userId : null, checkedAt: input.checked ? new Date() : null } : input)
+      .set({
+        ...input, updatedAt: new Date(),
+        ...(ticked ? { checkedBy: input.checked ? viewer.userId : null, checkedAt: input.checked ? new Date() : null } : {}),
+      })
       .where(where)
       .returning();
     if (!row) return c.json({ error: "Not found" }, 404);
@@ -520,16 +530,44 @@ export const lists = new Hono<AppEnv>()
     return c.json(row);
   })
 
+  /** Moves an item to another aisle, and remembers it for the household's lists from now on. */
+  .put("/:id/items/:itemId/aisle", async (c) => {
+    const { db, viewer } = c.var;
+    const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
+    const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
+    if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
+    // What's on a private list is nobody else's to know, so it isn't remembered for everyone.
+    if (list.householdId === null || list.visibility !== "household" || !viewer.memberships.has(list.householdId)) {
+      return c.json({ error: "Aisles are remembered from lists the whole household shares" }, 400);
+    }
+    const input = await parse(moveAisleSchema, c.req.raw);
+    if (input instanceof z.ZodError) return c.json({ error: "Pick an aisle" }, 400);
+    const line = await findLine(db, list.id, c.req.param("itemId"));
+    if (!line) return c.json({ error: "Not found" }, 404);
+    await db
+      .insert(householdAisle)
+      .values({ householdId: list.householdId, key: aisleKey(line.item.text, line.item.unit), aisle: input.aisle, addedBy: viewer.userId })
+      .onConflictDoUpdate({ target: [householdAisle.householdId, householdAisle.key], set: { aisle: input.aisle, addedBy: viewer.userId } });
+    await announce(db, list);
+    return c.json({ aisle: input.aisle });
+  })
+
   .delete("/:id/items/:itemId", async (c) => {
     const { db, viewer } = c.var;
     const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
     const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
-    const where = and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id));
-    const item = await db.query.listItem.findFirst({ where });
-    if (item) {
-      await leaveOffMeals(db, item);
-      await db.delete(listItem).where(where);
+    const line = await findLine(db, list.id, c.req.param("itemId"));
+    if (line?.partId) {
+      // What this person added joined someone else's line: only their part goes.
+      const partId = line.partId;
+      await db.transaction(async (tx) => {
+        await tx.delete(listItemContribution).where(eq(listItemContribution.id, partId));
+        await recomputeItems(tx, [line.item.id]);
+      });
+    } else if (line) {
+      await leaveOffMeals(db, line.item);
+      await db.delete(listItem).where(eq(listItem.id, line.item.id));
     }
     await announce(db, list);
     return c.body(null, 204);

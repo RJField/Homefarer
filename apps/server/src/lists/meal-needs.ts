@@ -1,4 +1,4 @@
-import { addAmounts, categoryKey, ingredientKey, scaleAmount, stapleIndexes, UNITS, type Amount, type Grocery, type Unit } from "@homefarer/shared";
+import { addAmounts, amountIn, categoryKey, ingredientKey, scaleAmount, stapleIndexes, UNITS, type Grocery } from "@homefarer/shared";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "../db";
@@ -7,13 +7,6 @@ import type { IngredientToAdd } from "./add-ingredients";
 
 type Entry = typeof mealPlanEntry.$inferSelect;
 type Tx = Pick<Db, "select">;
-
-/** An amount in a unit that can be added up; a number without a unit counts things. Null for "some salt". */
-export function amountIn(quantity: number | null, unit: string | null): Amount | null {
-  if (quantity === null) return null;
-  if (!unit) return { quantity, unit: "piece" };
-  return unit in UNITS ? { quantity, unit: unit as Unit } : null;
-}
 
 /** A recipe's ingredients, in order. */
 export async function ingredientsOf(db: Tx, recipeId: string): Promise<IngredientToAdd[]> {
