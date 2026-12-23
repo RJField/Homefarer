@@ -59,6 +59,12 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 - **Fixed: ticking something off no longer shuffles the rest of the list.**
   Groceries added together keep their order, by name. "In the basket" shows the
   last thing ticked off first.
+- **Typed items join the line that's already there**: type "2 onions" when
+  recipes need 3 and the app offers "Make it 5".
+- **Change how much to buy**: tap an item and type the amount. Your change
+  stays when another meal adds to the line.
+- **Move something to another aisle** by tapping it. It's remembered for all
+  the lists your household shares. Lists only you see aren't remembered.
 - Taking something off the grocery list sticks: changing the meal it was for
   no longer brings it back.
 - Correcting a recipe updates the grocery list for the meals still to come

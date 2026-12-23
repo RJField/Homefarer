@@ -145,19 +145,35 @@ export function lastTickedFirst(items: ListItem[]): ListItem[] {
   return [...items].sort((a, b) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? ''));
 }
 
+/** Where to find it: where the household moved it to, or else the built-in guess. */
+export const aisleFor = (item: ListItem) => item.aisle ?? aisleOf(item.text, item.unit);
+
+/** "+400 g by hand": what someone changed the amount by. */
+export function changedBy(items: ListItem[]): string {
+  return items
+    .flatMap((i) => {
+      if (!i.adjustQuantity) return [];
+      const [by, unit] = [Math.abs(i.adjustQuantity), i.adjustUnit ?? null];
+      // "400 g" reads better than "0.4 kg".
+      const small = by < 1 && (unit === 'kg' ? 'g' : unit === 'l' ? 'ml' : null);
+      return [`${i.adjustQuantity > 0 ? '+' : '−'}${small ? formatAmount(Math.round(by * 1000), small) : formatAmount(by, unit)} by hand`];
+    })
+    .join(' · ');
+}
+
 /** One row per thing: lines of the same name whose units don't add up share a row, "300 g + 2". */
 export function oneRowEach(items: ListItem[]): ListRow[] {
   const rows = new Map<string, ListItem[]>();
   for (const item of items) {
     // A can of tomatoes is found in another aisle than fresh ones, so they don't share a row.
-    const key = `${ingredientKey(item.text)}|${aisleOf(item.text, item.unit)}`;
+    const key = `${ingredientKey(item.text)}|${aisleFor(item)}`;
     rows.set(key, [...(rows.get(key) ?? []), item]);
   }
   return [...rows.values()].map(([item, ...also]) => ({
     item: item!,
     ...(also.length ? { also } : {}),
     amount: [item!, ...also].map((i) => formatAmount(i.quantity, i.unit)).filter(Boolean).join(' + '),
-    detail: neededFor([item!, ...also]),
+    detail: [neededFor([item!, ...also]), changedBy([item!, ...also])].filter(Boolean).join(' · '),
     people: [],
   }));
 }
@@ -171,7 +187,7 @@ export function recipeLines(items: ListItem[]): number {
 function byAisle(items: ListItem[]): ListGroup[] {
   const groups = new Map<string, ListRow[]>();
   for (const row of oneRowEach(items)) {
-    const aisle = aisleOf(row.item.text, row.item.unit);
+    const aisle = aisleFor(row.item);
     groups.set(aisle, [...(groups.get(aisle) ?? []), row]);
   }
   return AISLES.filter((a) => groups.has(a)).map((a) => ({

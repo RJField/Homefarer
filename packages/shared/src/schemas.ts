@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AISLES } from "./aisles";
 import { VISIBILITIES } from "./sharing";
 import { UNITS, type Unit } from "./units";
 
@@ -34,6 +35,9 @@ export const updateListItemSchema = z.object({
   checked: z.boolean().optional(),
 });
 export type UpdateListItem = z.infer<typeof updateListItemSchema>;
+
+/** Moves an item to another aisle, for every list the household shares. */
+export const moveAisleSchema = z.object({ aisle: z.enum(AISLES) });
 
 // ---- Recipes ----------------------------------------------------------------------------
 

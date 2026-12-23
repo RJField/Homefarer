@@ -204,16 +204,16 @@ describe("shopping trips", () => {
     const added = await json<{ status: string }>(robin.request(`/api/trips/${trip.id}/requests/${ask.id}/add`, { method: "POST" }));
     expect(added.status).toBe("added");
     expect((await robin.request(`/api/trips/${trip.id}/requests/${ask.id}/decline`, { method: "POST" })).status).toBe(409);
-    const after = await json<{ items: { text: string; quantity: number | null; unit: string | null; addedBy: string }[] }>(sam.request(`/api/lists/${weekly.id}`));
-    // On the list everyone sees, as Alex's.
-    expect(after.items.find((i) => i.text === "Oat milk" && i.quantity === 2)).toMatchObject({ unit: "l", addedBy: alex.id });
+    type Line = { text: string; quantity: number | null; unit: string | null; sources: { source: string; addedBy: string; quantity: number | null }[] };
+    const after = await json<{ items: Line[] }>(sam.request(`/api/lists/${weekly.id}`));
+    // It joins the oat milk everyone already sees on the list, and counts as Alex's.
+    const milk = after.items.filter((i) => i.text === "Oat milk");
+    expect(milk).toMatchObject([{ quantity: 2, unit: "l" }]);
+    expect(milk[0]!.sources).toContainEqual(expect.objectContaining({ source: "chat", addedBy: alex.id, quantity: 2 }));
 
     expect((await json<{ status: string }>(robin.request(`/api/trips/${trip.id}/requests/${crisps.id}/decline`, { method: "POST" }))).status).toBe("declined");
     expect((await json<{ status: string }>(sam.request(`/api/trips/${trip.id}/requests/${cake.id}/withdraw`, { method: "POST" }))).status).toBe("withdrawn");
     expect((await json<{ requests: unknown[] }>(robin.request(`/api/trips/${trip.id}`))).requests).toEqual([]);
-    // Undo the extra line, so the counts below stay as they were.
-    const extra = after.items.find((i) => i.text === "Oat milk" && i.quantity === 2) as unknown as { id: string };
-    expect((await robin.request(`/api/lists/${weekly.id}/items/${extra.id}`, { method: "DELETE" })).status).toBeLessThan(300);
   });
 
   it("lets only the shopper finish, and says what's still to get", async () => {

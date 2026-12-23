@@ -8,6 +8,7 @@ import { loadAccess, viewersOf } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { chat, chatMessage, chatRead, listItem, member, shoppingList, shoppingTrip, tripRequest, user } from "../db/schema";
+import { addTyped } from "../lists/add-ingredients";
 import { itemOrder } from "../lists/order";
 import { notify } from "../live";
 import { pushTo } from "../push";
@@ -411,11 +412,10 @@ export const trips = new Hono<AppEnv>()
       const list = picked ?? editable.find((l) => l.visibility === "household") ?? editable[0];
       if (!list) return c.json({ error: "None of this trip's lists are there any more" }, 404);
       // On the list as the person who asked for it.
-      const [item] = await db
-        .insert(listItem)
-        .values({ listId: list.id, text: r.text, quantity: r.quantity, unit: r.unit, source: "chat", addedBy: r.requestedBy })
-        .returning();
-      itemId = item!.id;
+      const added = await db.transaction((tx) =>
+        addTyped(tx, list.id, { text: r.text, quantity: r.quantity, unit: r.unit, source: "chat", addedBy: r.requestedBy }),
+      );
+      itemId = added!.item.id;
       await db.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, list.id));
       notify(await viewersOf(db, "shopping_list", list), { type: "list", id: list.id });
     }

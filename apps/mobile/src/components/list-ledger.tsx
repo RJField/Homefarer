@@ -1,16 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { formatAmount } from '@homefarer/shared';
+import { AISLES, formatAmount, parseAmount, type Aisle, type Amount } from '@homefarer/shared';
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvatarStack } from '@/components/avatar-stack';
 import { ThemedText } from '@/components/themed-text';
-import { Button, Chip } from '@/components/ui';
+import { Button, Chip, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useRoomColors, useTheme } from '@/hooks/use-theme';
 import type { Household, ListItem } from '@/lib/api';
-import { GROUPINGS, groupSources, partRows, rowItems, type ListGroup, type ListGrouping, type ListRow } from '@/lib/list-groups';
+import { aisleFor, changedBy, GROUPINGS, groupSources, partRows, rowItems, type ListGroup, type ListGrouping, type ListRow } from '@/lib/list-groups';
 import { peopleOn } from '@/lib/people';
 
 const GROUPING_KEY = 'list-grouping';
@@ -245,17 +245,84 @@ export function LedgerRow({
   );
 }
 
-/** Tapping an item: what put it on the list, each meal or ask with its share, and a way to take it off. */
+/** One line's amount, to change by typing: "500 g", "2 cans". The button shows once it's a different amount. */
+function AmountField({ item, onSet }: { item: ListItem; onSet: (amount: Amount) => void }) {
+  const now = formatAmount(item.quantity, item.unit);
+  const [text, setText] = useState(now);
+  const amount = parseAmount(text);
+  const changed = text.trim() !== now;
+  const save = () => {
+    if (amount && changed) onSet(amount);
+  };
+  return (
+    <View style={styles.amountEdit}>
+      <View style={styles.amountRow}>
+        <View style={styles.flex}>
+          <TextField label="How much to buy" placeholder="500 g, 2 cans or 3" value={text} onChangeText={setText} onSubmitEditing={save} returnKeyType="done" />
+        </View>
+        {changed ? <Button title="Save" onPress={save} disabled={!amount} /> : null}
+      </View>
+      {changed && text.trim() && !amount ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Write a number and a unit, like 500 g, 2 cans or 3.
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+/** Which aisle it's in, and the others to move it to. */
+function AislePicker({ item, onMove }: { item: ListItem; onMove: (aisle: Aisle) => void }) {
+  const [open, setOpen] = useState(false);
+  const aisle = aisleFor(item);
+  return (
+    <View style={styles.amountEdit}>
+      <View style={[styles.amountRow, styles.middle]}>
+        <ThemedText type="small" style={styles.flex}>
+          Aisle: <ThemedText type="smallBold">{aisle}</ThemedText>
+        </ThemedText>
+        <Button kind="secondary" title={open ? 'Leave it' : 'Move'} onPress={() => setOpen(!open)} />
+      </View>
+      {open ? (
+        <>
+          <View style={styles.aisles}>
+            {AISLES.map((a) => (
+              <Chip
+                key={a}
+                label={a}
+                selected={a === aisle}
+                onPress={() => {
+                  setOpen(false);
+                  if (a !== aisle) onMove(a);
+                }}
+              />
+            ))}
+          </View>
+          <ThemedText type="small" themeColor="textSecondary">
+            Remembered for all your household&apos;s lists.
+          </ThemedText>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/** Tapping an item: how much to buy, what put it on the list, each meal or ask with its share, its aisle, and a way to take it off. */
 export function ItemSheet({
   row,
   myId,
   onClose,
   onRemove,
+  onAmount,
+  onMove,
 }: {
   row: ListRow | null;
   myId: string | null;
   onClose: () => void;
   onRemove: (item: ListItem) => void;
+  onAmount: (item: ListItem, amount: Amount) => void;
+  /** Left out for lists the household doesn't share, where a move isn't remembered. */
+  onMove?: (item: ListItem, aisle: Aisle) => void;
 }) {
   const theme = useTheme();
   const rooms = useRoomColors();
@@ -263,13 +330,15 @@ export function ItemSheet({
   const item = row?.item ?? null;
   const sources = row ? rowItems(row).flatMap((i) => i.sources ?? []) : [];
   const groups = groupSources(sources);
+  const changed = row ? changedBy(rowItems(row)) : '';
   // The whole amount, whichever share of it the tapped row showed.
   const amount = row ? rowItems(row).map((i) => formatAmount(i.quantity, i.unit)).filter(Boolean).join(' + ') : '';
 
   return (
     <Modal visible={!!item} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
-      <View pointerEvents="box-none" style={styles.anchor}>
+      {/* A sheet is a window of its own, so on phones it has to make room for the keyboard itself. */}
+      <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.anchor}>
         {row && item ? (
           <View
             accessibilityViewIsModal
@@ -287,7 +356,19 @@ export function ItemSheet({
                 </ThemedText>
               ) : null}
             </View>
-            <ScrollView style={styles.sheetScroll}>
+            <ScrollView style={styles.sheetScroll} keyboardShouldPersistTaps="handled">
+              {item.checked
+                ? null
+                : rowItems(row).map((i) => (
+                    <AmountField
+                      key={i.id}
+                      item={i}
+                      onSet={(a) => {
+                        onAmount(i, a);
+                        onClose();
+                      }}
+                    />
+                  ))}
               {groups.length === 0 ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   Typed into the list.
@@ -332,6 +413,20 @@ export function ItemSheet({
                   })}
                 </>
               )}
+              {changed ? (
+                <ThemedText type="small" themeColor="textSecondary" style={styles.changed}>
+                  Changed: {changed}. It stays when another meal adds to this.
+                </ThemedText>
+              ) : null}
+              {onMove && !item.checked ? (
+                <AislePicker
+                  item={item}
+                  onMove={(a) => {
+                    onMove(item, a);
+                    onClose();
+                  }}
+                />
+              ) : null}
             </ScrollView>
             <View style={styles.sheetButtons}>
               <Button kind="secondary" title="Close" onPress={onClose} style={styles.flex} />
@@ -347,7 +442,7 @@ export function ItemSheet({
             </View>
           </View>
         ) : null}
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -394,6 +489,11 @@ const styles = StyleSheet.create({
   },
   sheetTitle: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
   sheetName: { fontSize: 22, lineHeight: 28 },
+  amountEdit: { gap: Spacing.one, paddingVertical: Spacing.two },
+  amountRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
+  middle: { alignItems: 'center' },
+  aisles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  changed: { paddingTop: Spacing.two },
   sheetScroll: { flexGrow: 0 },
   source: { flexDirection: 'row', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth },
   sourceDot: { marginTop: 5 },

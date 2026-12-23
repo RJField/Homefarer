@@ -4,6 +4,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   Avatar, ChoreRepeat, DietaryNeeds, HouseholdAiMode, ManagedModel, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, SelfProvider, Unit,
+  Aisle,
 } from "@homefarer/shared";
 import { organization, user } from "./auth";
 
@@ -73,6 +74,13 @@ export const listItem = pgTable(
     /** Who ticked it and when, so a shopper can see "Sam ticked this 2 min ago". */
     checkedBy: text("checked_by").references(() => user.id, { onDelete: "set null" }),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
+    /**
+     * What someone changed the amount by, on a line that recipes or several
+     * people add to: +400 g on top of the 600 g they need. It stays when
+     * another meal adds to the line. Below zero when they want less.
+     */
+    adjustQuantity: numeric("adjust_quantity", { mode: "number" }),
+    adjustUnit: text("adjust_unit"),
     ...timestamps,
   },
   (t) => [index("list_item_list_idx").on(t.listId)],
@@ -561,6 +569,23 @@ export const householdWord = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.householdId, t.word] })],
+);
+
+/**
+ * Where the household finds something in its shop, once someone moved it to
+ * another aisle. Kept by aisleKey (@homefarer/shared). Only set from lists the
+ * whole household sees, so nothing on a private list shows up here.
+ */
+export const householdAisle = pgTable(
+  "household_aisle",
+  {
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    aisle: text("aisle").$type<Aisle>().notNull(),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.householdId, t.key] })],
 );
 
 /**

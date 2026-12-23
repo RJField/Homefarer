@@ -1,4 +1,4 @@
-import { findDuplicate, formatAmount, parseQuickEntry, spellingSuggestion, tidyEntry } from '@homefarer/shared';
+import { addAmounts, amountIn, findDuplicate, formatAmount, lineToJoin, parseQuickEntry, spellingSuggestion, tidyEntry } from '@homefarer/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -13,10 +13,18 @@ type Entry = ReturnType<typeof parseQuickEntry>;
 
 type Prompt =
   | { kind: 'spelling'; entry: Entry; fix: string }
-  | { kind: 'duplicate'; entry: Entry; existing: ListItem };
+  | { kind: 'duplicate'; entry: Entry; existing: ListItem; add: string };
 
 const show = (e: { text: string; quantity: number | null; unit: string | null }) =>
   [formatAmount(e.quantity, e.unit), e.text].filter(Boolean).join(' ');
+
+/** "Make it 5" when what was typed adds up with what's there; otherwise it's just added. */
+function addLabel(entry: Entry, items: ListItem[]): string {
+  const line = lineToJoin(entry, items);
+  const [there, more] = line ? [amountIn(line.quantity, line.unit), amountIn(entry.quantity, entry.unit)] : [];
+  const total = there && more ? addAmounts(there, more) : (more ?? null);
+  return line && total ? `Make it ${formatAmount(total.quantity, total.unit)}` : 'Add anyway';
+}
 
 /** Words in `typed` that `fix` changed: what the person wants kept as their own. */
 function changedWords(typed: string, fix: string): string[] {
@@ -50,7 +58,7 @@ export function useCheckedAdd(listId: string, items: ListItem[] | undefined) {
     if (opts.duplicate) {
       const existing = findDuplicate(entry.text, items ?? []);
       if (existing) {
-        setPrompt({ kind: 'duplicate', entry, existing });
+        setPrompt({ kind: 'duplicate', entry, existing, add: addLabel(entry, items ?? []) });
         return null;
       }
     }
@@ -108,7 +116,7 @@ export function EntryPrompt({ check, onAdded }: { check: ReturnType<typeof useCh
         <>
           <ThemedText type="small">&quot;{show(p.existing)}&quot; is already on the list.</ThemedText>
           <View style={styles.chips}>
-            <Chip role="button" selected={false} label="Add anyway" onPress={() => done(check.addAnyway())} />
+            <Chip role="button" selected={false} label={p.add} onPress={() => done(check.addAnyway())} />
             <Chip role="button" selected label="Leave it" onPress={check.dismiss} />
           </View>
         </>
