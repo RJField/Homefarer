@@ -1,6 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
-  boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
+  boolean, customType, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import type {
   Avatar, ChoreRepeat, DietaryNeeds, HouseholdAiMode, ManagedModel, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, SelfProvider, Unit,
@@ -812,4 +812,156 @@ export const analyticsSalt = pgTable("analytics_salt", {
 export const analyticsOptOut = pgTable("analytics_opt_out", {
   userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Someone outside the household who can be asked for help by text, such as a
+ * grandparent or a sitter. They have no account; only adults see the number.
+ */
+export const outsideContact = pgTable(
+  "outside_contact",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** With its country code, as "+447700900123". */
+    phone: text("phone").notNull(),
+    addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("outside_contact_phone_idx").on(t.householdId, t.phone)],
+);
+
+export const textRequestStatus = pgEnum("text_request_status", ["waiting", "yes", "no", "cancelled"]);
+
+/**
+ * One person outside the household asked, by text, to help with a family
+ * event. Whoever can see the event sees the request. The day and time are the
+ * ones they were told, which the event may have moved away from since.
+ */
+export const textRequest = pgTable(
+  "text_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull().references(() => householdEvent.id, { onDelete: "cascade" }),
+    contactId: uuid("contact_id").notNull().references(() => outsideContact.id, { onDelete: "cascade" }),
+    /** Copied here, since not everyone who sees the event sees the household's contacts. */
+    contactName: text("contact_name").notNull(),
+    askedBy: text("asked_by").references(() => user.id, { onDelete: "set null" }),
+    question: text("question").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    startTime: text("start_time"),
+    timeZone: text("time_zone").notNull(),
+    status: textRequestStatus("status").notNull().default("waiting"),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    nudgeAt: timestamp("nudge_at", { withTimezone: true }),
+    nudgedAt: timestamp("nudged_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("text_request_event_idx").on(t.eventId), index("text_request_contact_idx").on(t.contactId), index("text_request_nudge_idx").on(t.nudgeAt)],
+);
+
+export const textDirection = pgEnum("text_direction", ["in", "out"]);
+export const textState = pgEnum("text_state", ["queued", "sent", "failed"]);
+
+/**
+ * Every text sent or received: part of a request (request_id), or a member's
+ * own conversation with Homefarer (user_id), which only they see. Texts from
+ * numbers nobody here knows are never kept.
+ */
+export const textMessage = pgTable(
+  "text_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: text("household_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    requestId: uuid("request_id").references(() => textRequest.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    /** The other end's number, which decides where their next reply goes. */
+    phone: text("phone").notNull(),
+    direction: textDirection("direction").notNull(),
+    /** Which conversation it belongs to. */
+    place: text("place").$type<"request" | "checkin" | "home" | "notice">().notNull(),
+    body: text("body").notNull(),
+    state: textState("state").notNull().default("queued"),
+    error: text("error"),
+    /** The provider's id for an incoming text, so one delivered twice counts once. */
+    providerId: text("provider_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("text_message_provider_idx").on(t.providerId),
+    index("text_message_phone_idx").on(t.phone, t.createdAt),
+    index("text_message_request_idx").on(t.requestId, t.createdAt),
+    index("text_message_household_idx").on(t.householdId, t.createdAt),
+  ],
+);
+
+const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType: () => "bytea",
+  toDriver: (v) => Buffer.from(v),
+});
+
+/**
+ * A picture that came with a text about a request, for whoever sees the
+ * event. Kept TEXT_PICTURE_DAYS. Members' own pictures are never kept.
+ */
+export const textPicture = pgTable(
+  "text_picture",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    messageId: uuid("message_id").notNull().references(() => textMessage.id, { onDelete: "cascade" }),
+    mediaType: text("media_type").$type<"image/jpeg" | "image/png" | "image/webp">().notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("text_picture_message_idx").on(t.messageId), index("text_picture_created_idx").on(t.createdAt)],
+);
+
+/**
+ * A member's own phone, for answering the weekly check-in and the Home
+ * assistant by text. It counts only once they've typed in the code texted to
+ * it. Read and changed by the server alone (no row-level access), so the code
+ * can't leak.
+ */
+export const memberPhone = pgTable(
+  "member_phone",
+  {
+    userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+    phone: text("phone").notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    codeHash: text("code_hash"),
+    codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
+    codeTries: integer("code_tries").notNull().default(0),
+    timeZone: text("time_zone").notNull(),
+    /** Text me each week's check-in. */
+    checkinTexts: boolean("checkin_texts").notNull().default(true),
+    /** The last planning cycle whose check-in was texted. */
+    checkinTextedFor: date("checkin_texted_for", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("member_phone_phone_idx").on(t.phone)],
+);
+
+/**
+ * Numbers that replied STOP, as a keyed hash. Kept apart from households and
+ * contacts so that removing someone and adding them again doesn't undo it.
+ */
+export const textStop = pgTable("text_stop", {
+  phoneHash: text("phone_hash").primaryKey(),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * What texting may be used for on this server, set by whoever runs it. One
+ * row at most, "texts"; without it everything is allowed (see text/settings.ts).
+ */
+export const textSetting = pgTable("text_setting", {
+  id: text("id").primaryKey().default("texts"),
+  enabled: boolean("enabled").notNull().default(true),
+  askOutside: boolean("ask_outside").notNull().default(true),
+  members: boolean("members").notNull().default(true),
+  aiReads: boolean("ai_reads").notNull().default(true),
+  pictures: boolean("pictures").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

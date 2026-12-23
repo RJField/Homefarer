@@ -55,6 +55,20 @@ describe("the server page", () => {
     expect(JSON.stringify(status)).not.toMatch(/secret|password|BETTER_AUTH/i);
   });
 
+  it("lets only them stop texts, and checks what it's told", async () => {
+    const admin = await signUp("server-texts");
+    const other = await signUp("server-texts-other");
+    env.SERVER_ADMINS.push(admin.email.toLowerCase());
+    const put = (u: typeof admin, body: object) => u.request("/api/admin/server/texts", { method: "PUT", body });
+    expect((await put(other, { enabled: false })).status).toBe(404);
+    expect((await put(admin, {})).status).toBe(400);
+    expect((await put(admin, { enabled: "no" })).status).toBe(400);
+    expect(await (await put(admin, { enabled: false })).json()).toEqual({ enabled: false, askOutside: true, members: true, aiReads: true, pictures: true });
+    const status = (await (await admin.request("/api/admin/server")).json()) as ServerStatus;
+    expect(status.texts.settings.enabled).toBe(false);
+    expect((await put(admin, { enabled: true })).status).toBe(200);
+  });
+
   it("sends a test email to the admin, or says why it can't", async () => {
     const admin = await signUp("server-mail");
     env.SERVER_ADMINS.push(admin.email.toLowerCase());

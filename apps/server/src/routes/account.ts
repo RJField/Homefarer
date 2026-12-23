@@ -25,9 +25,11 @@ import {
   mealPlanEntry,
   mealProposal,
   mealVote,
+  memberPhone,
   member,
   notificationSetting,
   organization,
+  outsideContact,
   passkey,
   purchase,
   pushSubscription,
@@ -37,6 +39,8 @@ import {
   shareLink,
   shoppingList,
   shoppingTrip,
+  textMessage,
+  textRequest,
   tripRequest,
   user,
   userAvatar,
@@ -72,7 +76,7 @@ export async function exportFor(userId: string) {
 
   const [
     signInMethods, passkeys, sessions, avatar, dietary, notifications, devices, calendar, optOut, households,
-    meals, events, chores, choreTimes, choreNotes, chatMessages, checkinMessages, proposals, votes, trips, tripRequests, purchases, links, analytics,
+    meals, events, chores, choreTimes, choreNotes, chatMessages, checkinMessages, proposals, votes, trips, tripRequests, purchases, links, textPhone, texts, contacts, textRequests, analytics,
   ] = await Promise.all([
     db.select(columnsWithout(account, "accessToken", "refreshToken", "idToken", "password")).from(account).where(mine(account)),
     db.select(columnsWithout(passkey, "publicKey", "credentialID", "counter")).from(passkey).where(mine(passkey)),
@@ -101,6 +105,10 @@ export async function exportFor(userId: string) {
     db.select().from(tripRequest).where(eq(tripRequest.requestedBy, userId)),
     db.select().from(purchase).where(eq(purchase.boughtBy, userId)).orderBy(asc(purchase.boughtAt)),
     db.select(columnsWithout(shareLink, "tokenHash")).from(shareLink).where(eq(shareLink.createdBy, userId)),
+    db.select(columnsWithout(memberPhone, "codeHash")).from(memberPhone).where(mine(memberPhone)),
+    db.select(columnsWithout(textMessage, "providerId")).from(textMessage).where(eq(textMessage.userId, userId)).orderBy(asc(textMessage.createdAt)),
+    db.select().from(outsideContact).where(eq(outsideContact.addedBy, userId)),
+    db.select().from(textRequest).where(eq(textRequest.askedBy, userId)),
     db
       .select(columnsWithout(analyticsEvent, "id"))
       .from(analyticsEvent)
@@ -138,6 +146,10 @@ export async function exportFor(userId: string) {
     tripRequests,
     purchases,
     shareLinks: links,
+    textPhone: textPhone[0] ?? null,
+    texts,
+    peopleToText: contacts,
+    textRequests,
     usageAnalytics: analytics,
   };
 }

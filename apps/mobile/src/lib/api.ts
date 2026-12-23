@@ -73,6 +73,12 @@ import type {
   ShoppingTrip,
   TripRequest,
   VisitorReport,
+  CreateContact,
+  CreateTextRequest,
+  MyTextPhone,
+  TextSettings,
+  OutsideContact,
+  TextRequest,
 } from '@homefarer/shared';
 import { Platform } from 'react-native';
 
@@ -481,6 +487,24 @@ export const api = {
     request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/comments`, { method: 'POST', body: { body } }),
   removeChoreComment: (id: string, day: string, commentId: string) =>
     request<void>(`/api/chores/${id}/days/${day}/comments/${commentId}`, { method: 'DELETE' }),
+  /** People outside the household an adult can ask for help by text. */
+  textContacts: () => request<OutsideContact[]>('/api/text-requests/contacts'),
+  addTextContact: (body: CreateContact) => request<OutsideContact>('/api/text-requests/contacts', { method: 'POST', body }),
+  removeTextContact: (id: string) => request<void>(`/api/text-requests/contacts/${id}`, { method: 'DELETE' }),
+  /** Who was asked to help with an event, and what was said. Asking, replying and calling off answer with the same. */
+  textRequests: (eventId: string) => request<TextRequest[]>(`/api/text-requests?eventId=${eventId}`),
+  askHelper: (body: CreateTextRequest) => request<TextRequest[]>('/api/text-requests', { method: 'POST', body }),
+  replyToHelper: (id: string, body: string) => request<TextRequest[]>(`/api/text-requests/${id}/messages`, { method: 'POST', body: { body } }),
+  callOffHelper: (id: string) => request<TextRequest[]>(`/api/text-requests/${id}/cancel`, { method: 'POST' }),
+  /** Your own phone, for answering Homefarer by text. */
+  /** A picture someone texted back. A browser sends the sign-in cookie itself. */
+  textPicture: (id: string) => ({ uri: `${serverUrl()}/api/text-requests/pictures/${id}`, ...(Platform.OS === 'web' ? {} : { headers: authHeaders() }) }),
+  setServerTexts: (change: Partial<TextSettings>) => request<TextSettings>('/api/admin/server/texts', { method: 'PUT', body: change }),
+  myTextPhone: () => request<MyTextPhone>('/api/me/texts'),
+  linkTextPhone: (phone: string, timeZone: string) => request<MyTextPhone>('/api/me/texts', { method: 'POST', body: { phone, timeZone } }),
+  verifyTextPhone: (code: string) => request<MyTextPhone>('/api/me/texts/verify', { method: 'POST', body: { code: code.trim() } }),
+  setCheckinTexts: (checkin: boolean) => request<MyTextPhone>('/api/me/texts', { method: 'PUT', body: { checkin } }),
+  unlinkTextPhone: () => request<void>('/api/me/texts', { method: 'DELETE' }),
   shareLinks: (type: 'recipe' | 'list', id: string) =>
     request<ShareLink[]>(`/api/shares?type=${type}&id=${encodeURIComponent(id)}`),
   createShareLink: (body: CreateShareLink) =>
