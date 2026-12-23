@@ -3,8 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { KeyboardSpace, useBottomInset } from '@/components/keyboard-space';
 import { RecipeCardStencil } from '@/components/recipe-card-stencil';
 import { useRemoveMeal } from '@/components/shopped-for';
 import { ThemedText } from '@/components/themed-text';
@@ -50,7 +50,7 @@ export function PlanWeekSheet({
   from: string;
 }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const qc = useQueryClient();
   const online = useIsOnline();
   const times = useMealTimes();
@@ -183,10 +183,10 @@ export function PlanWeekSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       <Pressable accessibilityLabel="Close" onPress={close} style={styles.scrim} />
-      <View pointerEvents="box-none" style={styles.anchor}>
+      <KeyboardSpace style={styles.anchor}>
         <View
           accessibilityViewIsModal
-          style={[styles.sheet, { backgroundColor: theme.background, borderColor: theme.border, paddingBottom: insets.bottom + Spacing.three }]}>
+          style={[styles.sheet, { backgroundColor: theme.background, borderColor: theme.border, paddingBottom: bottomInset + Spacing.three }]}>
           <View style={styles.head}>
             <View style={styles.flex}>
               <ThemedText style={styles.title} accessibilityRole="header">
@@ -401,7 +401,7 @@ export function PlanWeekSheet({
             </View>
           ) : null}
         </View>
-      </View>
+      </KeyboardSpace>
     </Modal>
   );
 }

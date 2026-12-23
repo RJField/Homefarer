@@ -1,0 +1,88 @@
+# Drives the built Android app against a server with the demo household, on the emulator in
+# .github/workflows/android.yml. It covers what only goes wrong on Android: a plain http server at home, typing with
+# the keyboard open, and the back button. 10.0.2.2 is the computer the emulator runs on.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+
+# A server at home, over plain http.
+- extendedWaitUntil:
+    visible: "Welcome to Homefarer"
+    timeout: 60000
+- tapOn: "Server address"
+- inputText: "http://10.0.2.2:3000"
+- takeScreenshot: 01-server
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Welcome home"
+    timeout: 30000
+
+# Back closes "Change server" instead of leaving the app.
+- tapOn: "Change server"
+- assertVisible: "Where is your Homefarer?"
+- back
+- assertVisible: "Welcome home"
+
+- scrollUntilVisible:
+    element: "Show password"
+- tapOn:
+    below: "Email"
+    above: "Password"
+- inputText: "robin@demo.test"
+- tapOn:
+    below: "Password"
+    above: "Show password"
+- inputText: "homefarer demo"
+- takeScreenshot: 02-sign-in
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "The house"
+    timeout: 30000
+- takeScreenshot: 03-home
+
+# A sheet with a text field: its button is reachable while the keyboard is up.
+- openLink: homefarer://lists
+- tapOn: "New list"
+- inputText: "Smoke test"
+- takeScreenshot: 04-new-list
+- tapOn: "Create list"
+- extendedWaitUntil:
+    notVisible: "Create list"
+    timeout: 15000
+- takeScreenshot: 05-list
+- back
+
+# A chat: the message box sits above the keyboard.
+- openLink: homefarer://chats
+- tapOn: "Field family.*"
+- tapOn: "Message"
+- inputText: "Hello from Android"
+- takeScreenshot: 06-chat
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Hello from Android"
+    timeout: 15000
+- takeScreenshot: 07-chat-sent
+- back
+
+# Partway through a recipe, back asks first.
+- openLink: homefarer://recipes
+- scrollUntilVisible:
+    element: ".*Weeknight tomato pasta.*"
+- tapOn: ".*Weeknight tomato pasta.*"
+- scrollUntilVisible:
+    element: "Start cooking.*"
+- tapOn: "Start cooking.*"
+- extendedWaitUntil:
+    visible: "Got everything.*"
+    timeout: 15000
+- takeScreenshot: 08-cook-check
+- tapOn: ".*missing"
+- back
+- assertVisible: "Leave cook mode?"
+- takeScreenshot: 09-cook-back
+- tapOn: "Leave for now"
+- extendedWaitUntil:
+    notVisible: "Leave cook mode?"
+    timeout: 15000

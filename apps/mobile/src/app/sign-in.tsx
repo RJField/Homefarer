@@ -15,6 +15,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, Chip, ErrorText, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useAndroidBack } from '@/hooks/use-android-back';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { useAppearance } from '@/lib/appearance';
@@ -40,6 +41,7 @@ export default function SignInScreen() {
   // The phone apps pick their server here: first at first launch, and again from "Change server".
   const server = useServer();
   const [changingServer, setChangingServer] = useState(false);
+  useAndroidBack(changingServer, () => setChangingServer(false));
   const session = authClient.useSession();
   const options = useQuery({ queryKey: ['sign-in-options'], queryFn: signInOptions, staleTime: 60_000 });
   const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';

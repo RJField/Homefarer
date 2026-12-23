@@ -9,6 +9,19 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Android app
+
+- **An Android app you can install**, built by GitHub for every change. See
+  [The Android app](docs/android.md). It has no notifications or passkeys yet.
+- **Typing on Android**: message boxes, forms and sheets stay above the
+  keyboard.
+- **Back button**: it asks before leaving cook mode partway through, and closes
+  "Change server" instead of the app.
+- The app connects to a server on your own network over plain http, and refuses
+  http anywhere else.
+- Buttons ripple when touched, and the app keeps nothing in Android's backups
+  to Google.
+
 ### Text messages
 
 - **Ask someone without the app to help with an event**, by text message.
