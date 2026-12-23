@@ -7,12 +7,12 @@ import { textSetting } from "../db/schema";
 import { textChannel } from "./channel";
 
 const ID = "texts";
-const ALL_ON: TextSettings = { enabled: true, askOutside: true, members: true, aiReads: true };
+const ALL_ON: TextSettings = { enabled: true, askOutside: true, members: true, aiReads: true, pictures: true };
 
 /** What whoever runs the server chose. Read every time, so that turning something off counts from the next text. */
 export async function textSettings(db: Db = systemDb): Promise<TextSettings> {
   const row = await db.query.textSetting.findFirst({ where: eq(textSetting.id, ID) });
-  return row ? { enabled: row.enabled, askOutside: row.askOutside, members: row.members, aiReads: row.aiReads } : ALL_ON;
+  return row ? { enabled: row.enabled, askOutside: row.askOutside, members: row.members, aiReads: row.aiReads, pictures: row.pictures } : ALL_ON;
 }
 
 export async function changeTextSettings(change: Partial<TextSettings>): Promise<TextSettings> {

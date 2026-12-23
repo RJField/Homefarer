@@ -5,8 +5,9 @@
  */
 import { askText, MAX_QUESTION, normalizePhone, PHONE_PROBLEM, suggestedQuestion, type Nudge, type TextRequest } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -96,7 +97,10 @@ function RequestCard({ request: r, eventId, adult }: { request: TextRequest; eve
         return (
           <View key={m.id} style={[styles.bubbleRow, ours && styles.oursRow]}>
             <ThemedView type={ours ? 'backgroundSelected' : 'background'} style={styles.bubble}>
-              <ThemedText type="small">{m.body}</ThemedText>
+              {(m.pictures ?? []).map((p) => (
+                <TextedPicture key={p.id} id={p.id} from={name} />
+              ))}
+              {m.body ? <ThemedText type="small">{m.body}</ThemedText> : null}
               <ThemedText type="small" themeColor={m.state === 'failed' ? 'danger' : 'textSecondary'}>
                 {m.state === 'failed' ? `Not sent. ${m.error ?? ''}` : m.state === 'queued' ? 'Sending…' : `${dateOf(m.createdAt)}, ${clockOf(m.createdAt)}`}
               </ThemedText>
@@ -123,6 +127,16 @@ function RequestCard({ request: r, eventId, adult }: { request: TextRequest; eve
         </>
       ) : null}
     </Card>
+  );
+}
+
+/** A picture they sent, small in the conversation; tapping it shows all of it. */
+function TextedPicture({ id, from }: { id: string; from: string }) {
+  const [large, setLarge] = useState(false);
+  return (
+    <Pressable onPress={() => setLarge(!large)} accessibilityRole="button" accessibilityLabel={large ? 'Make the picture smaller' : `See all of the picture from ${from}`}>
+      <Image source={api.textPicture(id)} style={large ? styles.pictureLarge : styles.picture} contentFit={large ? 'contain' : 'cover'} cachePolicy="memory" />
+    </Pressable>
   );
 }
 
@@ -245,5 +259,7 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: '85%', borderRadius: 18, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three, gap: 2 },
   reply: { minHeight: 44, paddingVertical: Spacing.two },
   question: { minHeight: 112, paddingVertical: Spacing.two, textAlignVertical: 'top' },
+  picture: { width: 220, maxWidth: '100%', height: 160, borderRadius: Spacing.two },
+  pictureLarge: { width: 280, maxWidth: '100%', height: 380, borderRadius: Spacing.two },
   preview: { borderRadius: Spacing.two, padding: Spacing.three, gap: Spacing.one },
 });

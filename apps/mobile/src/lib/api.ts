@@ -497,6 +497,8 @@ export const api = {
   replyToHelper: (id: string, body: string) => request<TextRequest[]>(`/api/text-requests/${id}/messages`, { method: 'POST', body: { body } }),
   callOffHelper: (id: string) => request<TextRequest[]>(`/api/text-requests/${id}/cancel`, { method: 'POST' }),
   /** Your own phone, for answering Homefarer by text. */
+  /** A picture someone texted back. A browser sends the sign-in cookie itself. */
+  textPicture: (id: string) => ({ uri: `${serverUrl()}/api/text-requests/pictures/${id}`, ...(Platform.OS === 'web' ? {} : { headers: authHeaders() }) }),
   setServerTexts: (change: Partial<TextSettings>) => request<TextSettings>('/api/admin/server/texts', { method: 'PUT', body: change }),
   myTextPhone: () => request<MyTextPhone>('/api/me/texts'),
   linkTextPhone: (phone: string, timeZone: string) => request<MyTextPhone>('/api/me/texts', { method: 'POST', body: { phone, timeZone } }),

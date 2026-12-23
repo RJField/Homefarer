@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { normalizePhone } from "@homefarer/shared";
+import { MAX_PHOTO_BYTES, normalizePhone } from "@homefarer/shared";
 
 import { env, type Env } from "../env";
 
@@ -24,7 +24,13 @@ export type Received =
   | { kind: "refused" }
   /** Genuine, but not a text to answer. */
   | { kind: "ignored" }
-  | { kind: "text"; from: string; body: string; id: string };
+  | { kind: "text"; from: string; body: string; id: string; pictures: IncomingPicture[] };
+
+/** Fetched only once it's known that the text is from someone we're talking with. Null when it can't be had. */
+export type IncomingPicture = () => Promise<Uint8Array | null>;
+
+/** The largest picture looked at, the most an AI takes. */
+export const MAX_PICTURE_BYTES = MAX_PHOTO_BYTES;
 
 export class TextRefused extends Error {
   constructor(message: string, /** The person blocked further texts. */ readonly stopped = false) {
@@ -84,13 +90,36 @@ export function androidChannel(o: { url: string; user: string; password: string;
         return { kind: "ignored" };
       }
       const p = data.payload;
-      if (data.event !== "sms:received" || !p) return { kind: "ignored" };
+      // "mms:downloaded" is a picture message, or a long text that the phone network sent as one.
+      const mms = data.event === "mms:downloaded";
+      if ((data.event !== "sms:received" && !mms) || !p) return { kind: "ignored" };
       const from = normalizePhone(String(p.sender ?? p.phoneNumber ?? ""));
-      if (!from || typeof p.message !== "string") return { kind: "ignored" };
+      const words = mms ? (p.body ?? "") : p.message;
+      if (!from || typeof words !== "string") return { kind: "ignored" };
+      const attached = mms && Array.isArray(p.attachments) ? (p.attachments as { contentType?: unknown; data?: unknown }[]) : [];
+      const pictures = attached
+        .filter((a) => String(a?.contentType).startsWith("image/"))
+        // Without data, the picture was over the gateway app's own size limit.
+        .map((a): IncomingPicture => async () => (typeof a.data === "string" ? new Uint8Array(Buffer.from(a.data, "base64")) : null));
       // The gateway's message id is a hash of the text, so the time tells two equal texts apart.
-      return { kind: "text", from, body: p.message, id: `android:${from}:${String(p.messageId)}:${String(p.receivedAt)}` };
+      return { kind: "text", from, body: words, pictures, id: `android:${from}:${String(p.messageId)}:${String(p.receivedAt)}` };
     },
   };
+}
+
+/** Gets a picture from Twilio, which sends the request on to where it's stored; the password stays behind (fetch drops it there). */
+async function twilioPicture(url: string, authorization: string): Promise<Uint8Array | null> {
+  if (!URL.canParse(url) || new URL(url).origin !== "https://api.twilio.com") return null;
+  const res = await fetch(url, { headers: { Authorization: authorization }, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+  if (!res.ok || !res.body) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    size += chunk.length;
+    if (size > MAX_PICTURE_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 export function twilioChannel(o: { accountSid: string; authToken: string; from: string; url?: string }): TextChannel {
@@ -120,7 +149,12 @@ export function twilioChannel(o: { accountSid: string; authToken: string; from: 
       const from = normalizePhone(params.get("From") ?? "");
       const id = params.get("MessageSid");
       if (!from || !id) return { kind: "ignored" };
-      return { kind: "text", from, body: params.get("Body") ?? "", id: `twilio:${id}` };
+      const pictures: IncomingPicture[] = [];
+      for (let i = 0; i < Math.min(Number(params.get("NumMedia")) || 0, 10); i++) {
+        const url = params.get(`MediaUrl${i}`);
+        if (url && params.get(`MediaContentType${i}`)?.startsWith("image/")) pictures.push(() => twilioPicture(url, basic(o.accountSid, o.authToken)));
+      }
+      return { kind: "text", from, body: params.get("Body") ?? "", pictures, id: `twilio:${id}` };
     },
   };
 }

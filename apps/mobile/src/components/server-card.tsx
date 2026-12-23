@@ -69,7 +69,7 @@ export function serverRows(s: ServerStatus, now = new Date()): Row[] {
       detail:
         !s.texts || s.texts.provider === 'off'
           ? 'Set TEXT_PROVIDER to ask people without the app for help by text, and answer the check-in by text: see "Text messages" in the self-hosting guide.'
-          : `${s.texts.settings?.enabled === false ? 'Turned off with the switch above. ' : ''}Through ${s.texts.provider === 'android' ? 'your own Android phone' : 'Twilio'}. Replies have to be sent to ${s.texts.incomingUrl}. Up to ${s.texts.limitPerDay || 'unlimited'} texts a household a day.`,
+          : `${s.texts.settings?.enabled === false ? 'Turned off with the switch above. ' : ''}Through ${s.texts.provider === 'android' ? 'your own Android phone' : 'Twilio'}. Replies have to be sent to ${s.texts.incomingUrl}. Up to ${s.texts.limitPerDay || 'unlimited'} texts a household a day. Pictures from outside are kept ${s.texts.pictureDays ? `${s.texts.pictureDays} days` : 'as long as the event'}.`,
     },
     {
       title: 'Notifications',

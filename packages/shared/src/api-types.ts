@@ -428,7 +428,7 @@ export interface ServerStatus {
   google: { configured: boolean; redirectUri: string; origin: string };
   apple: { configured: boolean; returnUrl: string };
   ai: { provider: 'off' | 'anthropic' | 'openai-compatible'; model: string | null; limitPerHour: number };
-  texts: { provider: 'off' | 'android' | 'twilio'; incomingUrl: string; limitPerDay: number; settings: TextSettings };
+  texts: { provider: 'off' | 'android' | 'twilio'; incomingUrl: string; limitPerDay: number; pictureDays: number; settings: TextSettings };
   push: { keys: 'environment' | 'generated'; subject: string | null };
   backups: { dir: string | null; hour: number; keepDays: number; keepWeeks: number; latest: { name: string; at: string } | null };
   analytics: 'off' | 'on' | 'detailed';

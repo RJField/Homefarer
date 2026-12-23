@@ -8,6 +8,8 @@ import { loadAccess, viewersOf, visibleTo } from "../access";
 import { aiFailure } from "../ai";
 import { aiForHousehold, aiForViewer, aiRecipesFor } from "../ai/household";
 import { alreadyListed, applyReply, leaveOffListed, otherItems, ownItems, type OwnItem } from "../checkin/apply";
+import type { AiImage } from "../ai/provider";
+import { PICTURE } from "../text/pictures";
 import { converseWithAi, type Reply } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import { asUser } from "../db/request";
@@ -229,7 +231,7 @@ async function listSummaries(
 }
 
 /** One turn with the Home assistant, in the app or by text: see the /:id/assistant route. */
-export async function askAssistant(viewer: Viewer, listId: string, asked: unknown) {
+export async function askAssistant(viewer: Viewer, listId: string, asked: unknown, images: AiImage[] = []) {
   const input = assistantSchema.safeParse(asked);
   // The AI can take many seconds, so no transaction is open while it thinks:
   // what it needs is read in a short one first, and its answer saved in another (see app.ts).
@@ -265,6 +267,7 @@ export async function askAssistant(viewer: Viewer, listId: string, asked: unknow
       history, mine, others, message, place: "home",
       recipes: found ? { list: found.recipes, total: found.total } : null,
       chores: chores?.text,
+      images,
     });
   } catch (e) {
     failure = aiFailure(ai, "in the Home assistant", e);
@@ -275,7 +278,7 @@ export async function askAssistant(viewer: Viewer, listId: string, asked: unknow
     let listed: string[] = [];
     const choreTalk = !reply && ABOUT_CHORES.test(message);
     if (!reply) {
-      const extracted = await leaveOffListed(db, list.id, choreTalk ? [] : extractWithRules(message).items);
+      const extracted = await leaveOffListed(db, list.id, choreTalk || message === PICTURE ? [] : extractWithRules(message).items);
       listed = extracted.listed;
       reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false, recipes: [] };
     }
@@ -292,6 +295,10 @@ export async function askAssistant(viewer: Viewer, listId: string, asked: unknow
     if (fallback && choreTalk) {
       const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
       parts.push(`The AI didn't answer${why}, so I couldn't do anything with chores. Try again, or use the Chores tab.`);
+    }
+    else if (fallback && images.length > 0) {
+      const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
+      parts.push(`The AI couldn't look at your picture${why}. Could you say it in words?`);
     }
     else if (fallback) {
       // Says why, so whoever runs the server can fix it. Never secret: no keys in these.

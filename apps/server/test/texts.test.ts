@@ -9,9 +9,10 @@ import { setAi } from "../src/ai/current";
 import { app } from "../src/app";
 import { db } from "../src/db";
 import { asUser } from "../src/db/request";
-import { memberPhone, outsideContact, textMessage, textRequest } from "../src/db/schema";
+import { memberPhone, outsideContact, textMessage, textPicture, textRequest } from "../src/db/schema";
 import { env, loadEnv } from "../src/env";
 import { androidChannel, channelFromEnv, twilioChannel, useTextChannel, type TextChannel } from "../src/text/channel";
+import { forgetOldPictures, loadPictures } from "../src/text/pictures";
 import { readWithRules } from "../src/text/read-answer";
 import { sendDueNudges, textCheckins } from "../src/text/schedule";
 import { hasStopped, OFF, textsSettled } from "../src/text/send";
@@ -37,6 +38,18 @@ function deliver(from: string, message: string, o: { id?: string; key?: string; 
     headers: { "Content-Type": "application/json", "X-Timestamp": timestamp, "X-Signature": createHmac("sha256", o.key ?? KEY).update(body + timestamp).digest("hex") },
     body,
   });
+}
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(20).fill(7)]);
+/** A picture message, as the gateway app hands it over once the phone has it. */
+async function picture(from: string, message: string | null, o: { data?: string | null; contentType?: string } = {}) {
+  const attachment = { partId: 1, contentType: o.contentType ?? "image/jpeg", name: "a.jpg", size: 24, data: o.data === undefined ? JPEG.toString("base64") : o.data };
+  const body = JSON.stringify({ event: "mms:downloaded", payload: { messageId: `p${++n}`, sender: from, body: message, subject: null, attachments: [attachment], receivedAt: "2026-12-22T17:06:00.000+00:00" } });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const res = await app.request("/api/public/texts/incoming", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Timestamp": timestamp, "X-Signature": createHmac("sha256", KEY).update(body + timestamp).digest("hex") }, body,
+  });
+  expect(res.status).toBe(200);
+  await textsSettled();
 }
 /** A text arrives, and everything that follows from it is done. */
 async function text(from: string, message: string, o?: Parameters<typeof deliver>[2]) {
@@ -302,9 +315,102 @@ describe("texts arriving", () => {
   });
 });
 
+describe("pictures", () => {
+  afterEach(() => changeTextSettings({ pictures: true, aiReads: true }));
+  const see = (u: TestUser, id: string) => u.request(`/api/text-requests/pictures/${id}`);
+
+  it("shows one from outside on the event, to those who see the event, and AI uses it for the answer", async () => {
+    const { phone, ev } = await asked();
+    const seen: number[] = [];
+    setAi(fakeAi(async (_t, _s, images) => { seen.push(images?.length ?? 0); return { answer: "no", forFamily: true, say: "" }; }));
+    await picture(phone, null);
+    expect(seen).toEqual([1]);
+    const [r] = await requests(ev.id);
+    expect(r!.status).toBe("no");
+    const [shown] = r!.messages.find((m) => m.from === "them")!.pictures;
+    const res = await see(kid, shown!.id);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(JPEG);
+    expect((await see(outsider, shown!.id)).status).toBe(404);
+
+    await forgetOldPictures(new Date(Date.now() + 29 * 86_400_000));
+    expect((await see(robin, shown!.id)).status).toBe(200);
+    await forgetOldPictures(new Date(Date.now() + 31 * 86_400_000));
+    expect((await see(robin, shown!.id)).status).toBe(404);
+  });
+
+  it("goes to the family unread when AI is off for outsiders, and not on an event kept from someone", async () => {
+    const { phone, ev } = await asked("Ruth Hale", { visibility: "private" });
+    await changeTextSettings({ aiReads: false });
+    await picture(phone, "Yes, see you there");
+    const [r] = await requests(ev.id);
+    expect(r!.status).toBe("yes");
+    expect(sent.at(-1)!.body).toContain("passed your message on to Robin");
+    const id = r!.messages.find((m) => m.from === "them")!.pictures[0]!.id;
+    expect((await see(sam, id)).status).toBe(404);
+    expect((await see(robin, id)).status).toBe(200);
+  });
+
+  it("only keeps real pictures, and says when it can't open one", async () => {
+    const { phone, ev } = await asked();
+    await picture(phone, null, { data: Buffer.from("<html><script>alert(1)</script></html>").toString("base64") });
+    expect(sent.at(-1)!.body).toContain("can't open that picture");
+    await picture(phone, "Yes", { data: null });
+    await changeTextSettings({ pictures: false });
+    await picture(phone, "thanks");
+    const them = (await requests(ev.id))[0]!.messages.filter((m) => m.from === "them");
+    expect(them.map((m) => m.pictures)).toEqual([[], [], []]);
+    expect(them[1]!.body).toBe("Yes (sent a picture that isn't shown here)");
+  });
+
+  it("puts what a member's picture shows on the list, and doesn't keep the picture", async () => {
+    const phone = newPhone();
+    await robin.request("/api/me/texts", { method: "POST", body: { phone, timeZone: "Europe/London" } });
+    await robin.request("/api/me/texts/verify", { method: "POST", body: { code: sent.at(-1)!.body.slice(0, 6) } });
+    const before = await db.$count(textPicture);
+    await picture(phone, null);
+    expect(sent.at(-1)!.body).toContain("can't open that picture");
+    let images = 0;
+    const item = { name: "marmalade", quantity: null, unit: null, note: null };
+    setAi(fakeAi(async (_t, _s, i) => { images = i?.length ?? 0; return { say: "", add: [item], change: [], remove: [], nothingNeeded: false, recipes: [], chores: NO_CHORES }; }));
+    await picture(phone, null);
+    expect(images).toBe(1);
+    expect(sent.at(-1)!.body).toMatch(/^Added marmalade to/);
+    // An AI that can't look at it: nothing made up goes on the list.
+    setAi(fakeAi(async () => { throw new Error("no pictures"); }));
+    await picture(phone, null);
+    expect(sent.at(-1)!.body).toContain("couldn't look at your picture");
+    expect(await db.$count(textPicture)).toBe(before);
+    await robin.request("/api/me/texts", { method: "DELETE" });
+  });
+
+  it("gets Twilio's pictures from Twilio only, with the account's password", async () => {
+    const asked: [string, string | null][] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => { asked.push([String(url), new Headers(init?.headers).get("authorization")]); return new Response(JPEG); }) as typeof fetch;
+    try {
+      const twilio = twilioChannel({ accountSid: "AC1", authToken: "secret", from: "+441", url: "https://home.test/in" });
+      const fields: Record<string, string> = {
+        Body: "", From: "+447700900123", MessageSid: "MM1", NumMedia: "3", MediaContentType0: "image/jpeg", MediaUrl0: "https://api.twilio.com/2010/Media/ME1",
+        MediaContentType1: "image/jpeg", MediaUrl1: "http://169.254.169.254/x", MediaContentType2: "video/mp4", MediaUrl2: "https://api.twilio.com/2010/Media/ME2",
+      };
+      const signed = Object.keys(fields).sort().reduce((all, k) => all + k + fields[k], "https://home.test/in");
+      const got = twilio.receive({
+        headers: new Headers({ "X-Twilio-Signature": createHmac("sha1", "secret").update(signed).digest("base64") }), body: new URLSearchParams(fields).toString(),
+      });
+      if (got.kind !== "text") throw new Error("not read");
+      expect(await loadPictures(got.pictures)).toMatchObject({ images: [{ mediaType: "image/jpeg" }], missed: true });
+      expect(asked).toEqual([["https://api.twilio.com/2010/Media/ME1", `Basic ${Buffer.from("AC1:secret").toString("base64")}`]]);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});
+
 describe("the switches for whoever runs the server", () => {
   const set = (change: object) => changeTextSettings(change);
-  afterEach(() => set({ enabled: true, askOutside: true, members: true, aiReads: true }));
+  afterEach(() => set({ enabled: true, askOutside: true, members: true, aiReads: true, pictures: true }));
 
   it("stops everything at once, and carries on when turned back on", async () => {
     const { phone, ev, contact } = await asked();

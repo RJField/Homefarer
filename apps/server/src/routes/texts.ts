@@ -12,7 +12,7 @@ import type { AppEnv } from "../app";
 import { manages } from "../chores/rules";
 import type { Db } from "../db";
 import { systemDb } from "../db/request";
-import { householdEvent, member, memberPhone, organization, outsideContact, textMessage, textRequest, user } from "../db/schema";
+import { householdEvent, member, memberPhone, organization, outsideContact, textMessage, textPicture, textRequest, user } from "../db/schema";
 import { env } from "../env";
 import { notify } from "../live";
 import { textChannel } from "../text/channel";
@@ -61,12 +61,18 @@ async function requestsOf(db: Db, ev: typeof householdEvent.$inferSelect): Promi
     .from(textMessage)
     .where(inArray(textMessage.requestId, rows.map((r) => r.id)))
     .orderBy(asc(textMessage.createdAt));
+  const pictures = await db
+    .select({ id: textPicture.id, messageId: textPicture.messageId })
+    .from(textPicture)
+    .innerJoin(textMessage, eq(textMessage.id, textPicture.messageId))
+    .where(inArray(textMessage.requestId, rows.map((r) => r.id)))
+    .orderBy(asc(textPicture.createdAt));
   return rows.map((r) => ({
     id: r.id, name: r.contactName, status: r.status, outdated: outdated(r, ev), question: r.question,
     nudgeAt: r.nudgeAt?.toISOString() ?? null, nudgedAt: r.nudgedAt?.toISOString() ?? null,
     messages: messages
       .filter((m) => m.requestId === r.id)
-      .map((m) => ({ id: m.id, from: m.direction === "in" ? ("them" as const) : ("us" as const), body: m.body, state: m.state, error: m.error, createdAt: m.createdAt.toISOString() })),
+      .map((m) => ({ id: m.id, from: m.direction === "in" ? ("them" as const) : ("us" as const), body: m.body, pictures: pictures.filter((p) => p.messageId === m.id).map((p) => ({ id: p.id })), state: m.state, error: m.error, createdAt: m.createdAt.toISOString() })),
   }));
 }
 
@@ -137,6 +143,25 @@ export const textRequests = new Hono<AppEnv>()
     const ev = z.uuid().safeParse(id).success ? await db.query.householdEvent.findFirst({ where: eq(householdEvent.id, id) }) : undefined;
     if (!ev || !(await loadAccess(db, viewer, "event", ev)).view) return c.json({ error: "Not found" }, 404);
     return c.json(await requestsOf(db, ev));
+  })
+
+  /** A picture someone texted back, for whoever sees the event. */
+  .get("/pictures/:id", async (c) => {
+    const { db, viewer } = c.var;
+    const id = c.req.param("id");
+    const [found] = z.uuid().safeParse(id).success
+      ? await db
+          .select({ requestId: textMessage.requestId })
+          .from(textPicture)
+          .innerJoin(textMessage, eq(textMessage.id, textPicture.messageId))
+          .where(eq(textPicture.id, id))
+      : [];
+    if (!found?.requestId || !(await loadRequest(db, viewer, found.requestId))) return c.json({ error: "Not found" }, 404);
+    const [picture] = await db.select({ data: textPicture.data, mediaType: textPicture.mediaType }).from(textPicture).where(eq(textPicture.id, id));
+    // A stranger's file: shown as a picture and never as a page.
+    return c.body(new Uint8Array(picture!.data), 200, {
+      "Content-Type": picture!.mediaType, "Cache-Control": "private, max-age=3600", "Content-Security-Policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
+    });
   })
 
   /** Asks someone. The text goes out once the request is saved; how that went shows on the request. */

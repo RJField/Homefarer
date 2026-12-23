@@ -113,6 +113,8 @@ const envSchema = z.object({
   TWILIO_FROM: tidy(z.string().optional()),
   /** Most texts one household can send in 24 hours. 0 means no cap. */
   TEXT_LIMIT_PER_DAY: tidy(z.coerce.number().int().min(0).default(100)),
+  /** Days to keep pictures that people outside the household text back. 0 keeps them as long as the event. */
+  TEXT_PICTURE_DAYS: tidy(z.coerce.number().int().min(0).default(30)),
   /**
    * Who can make an account. "invite": the first person, then only people
    * with a household invitation for that email address. "open": anyone who

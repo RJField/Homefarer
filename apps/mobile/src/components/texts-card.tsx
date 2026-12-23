@@ -47,7 +47,7 @@ export function MyTextsCard({ ai, on }: { ai: boolean; on: boolean }) {
         {!on
           ? 'Texts are turned off on this server, so Homefarer won\'t text you or read your texts.'
           : ai
-          ? 'Answer the weekly check-in by text, or text things like "we need milk" or "I did the bins" any time, and Homefarer does it as if you had typed it in the app.'
+          ? 'Answer the weekly check-in by text, or text things like "we need milk" or "I did the bins" any time, and Homefarer does it as if you had typed it in the app. You can text a photo too, such as a handwritten shopping list.'
           : 'Answer the weekly check-in by text: things like "oat milk, 2 lemons" go on the grocery list.'}
       </ThemedText>
       {m?.phone && !on ? (

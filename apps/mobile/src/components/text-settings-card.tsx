@@ -20,6 +20,11 @@ const USES: { key: Exclude<keyof TextSettings, 'enabled'>; title: string; detail
     detail: 'It tells a yes from a no, and answers questions your text already covers. Off: simple rules look for a yes or no, and every question goes to whoever asked.',
     needsOutside: true,
   },
+  {
+    key: 'pictures',
+    title: 'Pictures',
+    detail: 'AI looks at pictures texted to Homefarer, and pictures from outside the household show on the event. Off: only the words count.',
+  },
   { key: 'members', title: 'Members can text Homefarer', detail: 'The weekly check-in, and the Home assistant, from their own linked phone.' },
 ];
 

@@ -67,6 +67,8 @@ export const textSettingsSchema = z.object({
   members: z.boolean(),
   /** AI reads replies from outside the household. Off: simple rules look for a yes or no. */
   aiReads: z.boolean(),
+  /** Pictures that come with texts are looked at, and shown on the event when they're from outside. Off: only the words count. */
+  pictures: z.boolean(),
 });
 export type TextSettings = z.infer<typeof textSettingsSchema>;
 
@@ -99,6 +101,8 @@ export interface TextRequest extends EventHelper {
     id: string;
     from: "them" | "us";
     body: string;
+    /** Pictures that came with it, to load from /api/text-requests/pictures/<id>. */
+    pictures: { id: string }[];
     state: "queued" | "sent" | "failed";
     /** Why it wasn't sent, in plain words. */
     error: string | null;

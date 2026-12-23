@@ -10,6 +10,7 @@ import { textChannel } from "./channel";
 import { askerName, firstName, isOver, tellAboutRequest } from "./requests";
 import { hasStopped, sendText } from "./send";
 import { textUse } from "./settings";
+import { forgetOldPictures } from "./pictures";
 import { addDays, localTime, momentOf } from "./time";
 
 /** A reminder that couldn't go out on time (the server was off) is still useful for this long. */
@@ -82,8 +83,11 @@ export async function textCheckins(now = new Date()): Promise<void> {
   }
 }
 
-/** Looks every minute for reminders and check-ins to text. */
+/** Looks every minute for reminders and check-ins to text, and every hour for pictures to forget (even with texting off). */
 export function startTextSchedule() {
+  const forget = () => forgetOldPictures().catch((e) => console.error("Forgetting old pictures failed:", e instanceof Error ? e.message : e));
+  void forget();
+  setInterval(forget, 60 * 60_000).unref();
   if (!textChannel()) return;
   let busy = false;
   setInterval(async () => {

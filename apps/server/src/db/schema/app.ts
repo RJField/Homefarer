@@ -1,6 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
-  boolean, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
+  boolean, customType, date, index, uniqueIndex, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid,
 } from "drizzle-orm/pg-core";
 import type {
   Avatar, ChoreRepeat, DietaryNeeds, HouseholdAiMode, ManagedModel, MealChoreRole, MealChoreSettings, MealTimes, PlanCycle, SelfProvider, Unit,
@@ -873,6 +873,27 @@ export const textMessage = pgTable(
   ],
 );
 
+const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
+  dataType: () => "bytea",
+  toDriver: (v) => Buffer.from(v),
+});
+
+/**
+ * A picture that came with a text about a request, for whoever sees the
+ * event. Kept TEXT_PICTURE_DAYS. Members' own pictures are never kept.
+ */
+export const textPicture = pgTable(
+  "text_picture",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    messageId: uuid("message_id").notNull().references(() => textMessage.id, { onDelete: "cascade" }),
+    mediaType: text("media_type").$type<"image/jpeg" | "image/png" | "image/webp">().notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("text_picture_message_idx").on(t.messageId), index("text_picture_created_idx").on(t.createdAt)],
+);
+
 /**
  * A member's own phone, for answering the weekly check-in and the Home
  * assistant by text. It counts only once they've typed in the code texted to
@@ -917,5 +938,6 @@ export const textSetting = pgTable("text_setting", {
   askOutside: boolean("ask_outside").notNull().default(true),
   members: boolean("members").notNull().default(true),
   aiReads: boolean("ai_reads").notNull().default(true),
+  pictures: boolean("pictures").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

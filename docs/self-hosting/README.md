@@ -244,20 +244,29 @@ Replies arrive at `PUBLIC_URL/api/public/texts/incoming`, so whatever sends the 
 | `TEXT_PROVIDER=android` | Your own Android phone and SIM, through the open-source [SMS Gateway for Android](https://sms-gate.app) app. Texts cost what your phone plan charges, and no texting company beyond your own carrier sees them. Set `TEXT_GATEWAY_URL`, `TEXT_GATEWAY_USER`, `TEXT_GATEWAY_PASSWORD` and `TEXT_GATEWAY_SIGNING_KEY`. |
 | `TEXT_PROVIDER=twilio` | A [Twilio](https://www.twilio.com) number, paid per message. Twilio sees every text and the numbers. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM` (the number, or a messaging service's `MG…` id). |
 | `TEXT_LIMIT_PER_DAY` | Most texts one household can send in 24 hours (default 100, 0 for no cap). |
+| `TEXT_PICTURE_DAYS` | How long pictures from people outside the household are kept (default 30 days, 0 for as long as the event). They're in the database, so in backups too. |
 
-**An Android phone.** Install the app from its site and turn on its local server. `TEXT_GATEWAY_URL` is the phone's address, such as `http://192.168.1.20:8080` (give the phone a fixed address in your router), and the user and password are on the app's Home tab. The signing key is under Settings, Webhooks. Then tell the phone where replies go, once:
+**An Android phone.** Install the app from its site and turn on its local server. `TEXT_GATEWAY_URL` is the phone's address, such as `http://192.168.1.20:8080` (give the phone a fixed address in your router), and the user and password are on the app's Home tab. The signing key is under Settings, Webhooks. Then tell the phone where replies go, once for texts and once for picture messages:
 
 ```bash
 curl -u USER:PASSWORD -H "Content-Type: application/json" \
   -d '{"url": "https://homefarer.example.com/api/public/texts/incoming", "event": "sms:received"}' \
   http://192.168.1.20:8080/webhooks
+
+curl -u USER:PASSWORD -H "Content-Type: application/json" \
+  -d '{"url": "https://homefarer.example.com/api/public/texts/incoming", "event": "mms:downloaded"}' \
+  http://192.168.1.20:8080/webhooks
 ```
+
+For pictures, also give the app its MMS permissions, and turn on mobile data and MMS downloads on the phone. The app leaves out pictures over its own size limit (Settings, Inbox, 1 MB by default).
 
 The phone sends every text it receives to that address, so use a spare phone and SIM rather than your own. The phone's clock has to be right: signatures more than 5 minutes off are refused.
 
 **Twilio.** In the console, open the number's messaging settings and set "A message comes in" to a webhook, `https://homefarer.example.com/api/public/texts/incoming`, with HTTP POST. The address has to match `PUBLIC_URL` exactly, since it's part of the signature. Some countries ask you to register before a number may send texts.
 
-**Stopping it.** Whoever runs the server has a "Text messages" switch on the Household page. Turning it off counts from the next text, with no restart: nothing is sent, reminders included, and texts that arrive aren't read or kept (STOP is still remembered). Tell people who said yes yourself while it's off. Under it are switches for asking people outside the household, for AI reading their replies, and for members texting Homefarer.
+**Stopping it.** Whoever runs the server has a "Text messages" switch on the Household page. Turning it off counts from the next text, with no restart: nothing is sent, reminders included, and texts that arrive aren't read or kept (STOP is still remembered). Tell people who said yes yourself while it's off. Under it are switches for asking people outside the household, for AI reading their replies, for pictures, and for members texting Homefarer.
+
+**Pictures.** With AI on, members can text a photo, such as a handwritten shopping list or an empty pack, and Homefarer uses it like words. Their photos go to your AI and aren't kept. A picture from someone outside the household shows on the event, for whoever sees it; AI uses it only to understand their answer. There's a "Pictures" switch next to the others. Picture messages (MMS) can cost more than texts and don't work with every carrier or country, and photos sent over iMessage or RCS may not arrive. Twilio keeps its own copy of each picture until you delete it there.
 
 Good to know:
 

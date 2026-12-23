@@ -8,6 +8,8 @@ import { aiFailure } from "../ai";
 import { aiForHousehold, planCycleFor } from "../ai/household";
 import type { AppEnv } from "../app";
 import { alreadyListed, applyReply, leaveOffListed, listNames, otherItems, ownItems, type OwnItem } from "../checkin/apply";
+import type { AiImage } from "../ai/provider";
+import { PICTURE } from "../text/pictures";
 import { converseWithAi, type Reply, type Turn } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import type { Db } from "../db";
@@ -180,7 +182,7 @@ export async function openCheckin(
 }
 
 /** A member says something ({ body }) in the check-in, in the app or by text. */
-export async function sayInCheckin(viewer: Viewer, id: string, message: unknown) {
+export async function sayInCheckin(viewer: Viewer, id: string, message: unknown, images: AiImage[] = []) {
   if (!z.uuid().safeParse(id).success) return { error: "Not found", status: 404 } as const;
   const input = messageSchema.safeParse(message);
   // The AI can take many seconds, so no transaction is open while it thinks:
@@ -211,7 +213,7 @@ export async function sayInCheckin(viewer: Viewer, id: string, message: unknown)
   let reply: Reply | null = null;
   if (ai && context) {
     try {
-      reply = await converseWithAi(ai, { history: context.history, mine, others: context.others, message: body });
+      reply = await converseWithAi(ai, { history: context.history, mine, others: context.others, message: body, images });
     } catch (e) {
       aiFailure(ai, "in the check-in", e);
     }
@@ -221,7 +223,7 @@ export async function sayInCheckin(viewer: Viewer, id: string, message: unknown)
     const usedRules = reply === null;
     let listed: string[] = [];
     if (!reply) {
-      const extracted = extractWithRules(body);
+      const extracted = body === PICTURE ? { items: [], nothingNeeded: false } : extractWithRules(body);
       const kept = await leaveOffListed(db, list.id, extracted.items);
       listed = kept.listed;
       reply = { say: "", add: kept.add, change: [], remove: [], nothingNeeded: extracted.nothingNeeded, recipes: [] };
@@ -253,6 +255,8 @@ export async function sayInCheckin(viewer: Viewer, id: string, message: unknown)
         parts.push(
           !usedRules
             ? "Got it."
+            : images.length > 0
+              ? "I couldn't look at your picture. Could you say it in words?"
             : ai
               ? `I couldn't find anything to add. Try something like "oat milk, 2 lemons".`
               : `I couldn't tell what to add from that. Without AI I only pick up plain lists, like "oat milk, 2 lemons".`,

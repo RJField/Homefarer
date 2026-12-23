@@ -69,7 +69,7 @@ export const adminServer = new Hono<AppEnv>()
         model: currentAi()?.name.replace(/^[^:]+:/, "") ?? null,
         limitPerHour: env.AI_LIMIT_PER_HOUR,
       },
-      texts: { provider: textChannel()?.name ?? "off", incomingUrl, limitPerDay: env.TEXT_LIMIT_PER_DAY, settings: await textSettings(c.var.db) },
+      texts: { provider: textChannel()?.name ?? "off", incomingUrl, limitPerDay: env.TEXT_LIMIT_PER_DAY, pictureDays: env.TEXT_PICTURE_DAYS, settings: await textSettings(c.var.db) },
       push: {
         keys: env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? "environment" : "generated",
         subject: env.VAPID_SUBJECT ?? null,
