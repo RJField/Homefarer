@@ -64,6 +64,14 @@ export function serverRows(s: ServerStatus, now = new Date()): Row[] {
           : `${s.ai.provider === 'anthropic' ? 'Claude' : 'Your own model server'}${s.ai.model ? `, ${s.ai.model}` : ''}. Up to ${s.ai.limitPerHour || 'unlimited'} calls a person an hour.`,
     },
     {
+      title: 'Text messages',
+      state: !s.texts || s.texts.provider === 'off' || s.texts.settings?.enabled === false ? 'off' : 'on',
+      detail:
+        !s.texts || s.texts.provider === 'off'
+          ? 'Set TEXT_PROVIDER to ask people without the app for help by text, and answer the check-in by text: see "Text messages" in the self-hosting guide.'
+          : `${s.texts.settings?.enabled === false ? 'Turned off with the switch above. ' : ''}Through ${s.texts.provider === 'android' ? 'your own Android phone' : 'Twilio'}. Replies have to be sent to ${s.texts.incomingUrl}. Up to ${s.texts.limitPerDay || 'unlimited'} texts a household a day. Pictures from outside are kept ${s.texts.pictureDays ? `${s.texts.pictureDays} days` : 'as long as the event'}.`,
+    },
+    {
       title: 'Notifications',
       state: 'on',
       detail: `Web push, with ${s.push.keys === 'environment' ? 'keys from VAPID_ settings' : 'keys the server made itself'}.${s.push.subject ? '' : ' Set VAPID_SUBJECT so push services can reach you.'}`,

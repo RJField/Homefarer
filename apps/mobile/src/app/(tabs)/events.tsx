@@ -10,6 +10,7 @@ import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { type FamilyEvent, type OwnEvent } from '@/lib/api';
 import { addDays, eventTimeLabel, longDay, today, weekStart } from '@/lib/dates';
+import { helperLabel } from '@/lib/helpers';
 import { useCalendarStatus, useEvents, useOwnEvents } from '@/lib/queries';
 import { RequireSession } from '@/lib/session';
 
@@ -81,7 +82,8 @@ function EventRow({ event }: { event: FamilyEvent }) {
   const who = event.visibility === 'private' ? 'only you' : event.visibility === 'members' ? 'picked people' : null;
   const until = event.endDay && event.endDay !== event.day ? eventTimeLabel(event).replace('All day, u', 'U') : null;
   const ends = event.startTime && event.endTime ? `until ${event.endTime}` : null;
-  const details = [until ?? ends, event.location, who].filter(Boolean).join(' · ');
+  const helpers = (event.helpers ?? []).map(helperLabel);
+  const details = [until ?? ends, event.location, ...helpers, who].filter(Boolean).join(' · ');
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/events/edit', params: { id: event.id } })}

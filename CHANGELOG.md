@@ -9,6 +9,22 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Text messages
+
+- **Ask someone without the app to help with an event**, by text message.
+  They reply in their own words, their answer shows on the event, they get a
+  reminder before it starts, and they see only what you sent.
+- **Answer Homefarer by text**: link your phone on the Household page to get
+  the weekly check-in as a text, and, with AI on, to text the Home assistant.
+- **Pictures work too**: text a photo of a shopping list or an empty pack and
+  the AI adds what's on it. A picture from someone outside the household shows
+  on the event, for `TEXT_PICTURE_DAYS` (30 by default).
+- Off until you set `TEXT_PROVIDER`: your own Android phone and SIM, or
+  Twilio. See "Text messages" in the self-hosting guide.
+- **A switch to stop all texts at once**, for whoever runs the server, on the
+  Household page, with separate switches for texting people outside the
+  household, texting members, AI reading outside replies, and pictures.
+
 ### Meals and shopping
 
 - **Swap a planned meal** from the weekly menu or the meal itself. Each

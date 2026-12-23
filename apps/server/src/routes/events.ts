@@ -10,6 +10,8 @@ import { pullFamilyChanges } from "../calendar/two-way";
 import type { Db } from "../db";
 import { calendarLink, householdEvent, itemShare, member } from "../db/schema";
 import { notify } from "../live";
+import { helpersOfRemoved } from "../text/requests";
+import { helpersFor } from "./texts";
 
 const ITEM_TYPE = "event";
 type FamilyEvent = typeof householdEvent.$inferSelect;
@@ -51,6 +53,7 @@ async function present(db: Db, viewer: Viewer, events: FamilyEvent[]) {
           .select({ itemId: itemShare.itemId, userId: itemShare.userId })
           .from(itemShare)
           .where(and(eq(itemShare.itemType, ITEM_TYPE), inArray(itemShare.itemId, picked)));
+  const helpers = await helpersFor(db, events);
   const out = [];
   for (const e of events) {
     const access = await loadAccess(db, viewer, ITEM_TYPE, e);
@@ -68,6 +71,7 @@ async function present(db: Db, viewer: Viewer, events: FamilyEvent[]) {
       ownerId: e.ownerId,
       canEdit: access.edit,
       canManage: access.manage,
+      helpers: helpers(e),
     });
   }
   return out;
@@ -200,11 +204,14 @@ export const events = new Hono<AppEnv>()
     if (!access.manage) return c.json({ error: "Only an adult can remove it" }, 403);
     // Worked out before the delete, while the share list still exists.
     const viewers = await viewersOf(db, ITEM_TYPE, ev);
+    // Anyone texted for help hears that it's off.
+    const tellHelpers = await helpersOfRemoved(db, ev.id);
     await db.transaction(async (tx) => {
       await tx.delete(householdEvent).where(eq(householdEvent.id, ev.id));
       await tx.delete(itemShare).where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, ev.id)));
     });
     notify(viewers, { type: "events" });
     familyEventChanged(ev, { removed: true, viewers });
+    tellHelpers();
     return c.body(null, 204);
   });

@@ -126,7 +126,8 @@ function Root() {
           // A refetch that failed with no connection keeps the last good data, so keep that too: otherwise reopening the
           // app offline would find the screen empty.
           shouldDehydrateQuery: (q) =>
-            q.queryKey[0] !== 'public-share' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.data !== undefined,
+            // Nor phone numbers.
+            q.queryKey[0] !== 'public-share' && q.queryKey[0] !== 'textContacts' && q.queryKey[0] !== 'myTextPhone' && !(q.queryKey[0] === 'events' && q.queryKey[1] === 'own') && q.state.data !== undefined,
         },
       }}
       // Edits queued before the app was closed are sent once the cache is back.
