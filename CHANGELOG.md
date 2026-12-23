@@ -9,6 +9,15 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ## Unreleased
 
+### Chores
+
+- **From a letter**, under New chore: with AI on, take a photo of a note from
+  school, the dentist or the landlord, and it finds what needs doing. Things
+  to do become chores, a day ahead of their deadline, and trips and
+  appointments go on the family calendar. Each one shows the letter's own
+  words, and nothing is added until you've checked it. The photos and the
+  letter's text aren't kept.
+
 ### Android app
 
 - **An Android app you can install**, built by GitHub for every change. See
