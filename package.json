@@ -22,6 +22,13 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "@esbuild-kit/core-utils>esbuild": "^0.25.12",
+      "@expo/fingerprint>minimatch": "^11.0.18",
+      "react-native-svg>css-select": "^7.0.0",
+      "css-select>css-what": "^8.1.0",
+      "css-select>domutils": "^4.1.2"
+    }
   }
 }

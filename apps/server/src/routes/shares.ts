@@ -9,6 +9,7 @@ import type { AppEnv } from "../app";
 import { db as database, type Db } from "../db";
 import { listItem, recipe, recipeIngredient, shareLink, shoppingList } from "../db/schema";
 import { env } from "../env";
+import { itemOrder } from "../lists/order";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const ITEM_TYPE = { recipe: "recipe", list: "shopping_list" } as const;
@@ -124,6 +125,6 @@ export const publicShares = new Hono().get("/:token", async (c) => {
     .select({ text: listItem.text, quantity: listItem.quantity, unit: listItem.unit, checked: listItem.checked })
     .from(listItem)
     .where(eq(listItem.listId, l.id))
-    .orderBy(asc(listItem.checked), asc(listItem.createdAt));
+    .orderBy(asc(listItem.checked), ...itemOrder);
   return c.json({ type: "list" as const, expiresAt: link.expiresAt, list: { name: l.name, items } });
 });

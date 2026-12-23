@@ -12,7 +12,8 @@ export const NUGGETS_SYSTEM_PROMPT = `You write three tiny, playful notes about 
 You get today's date and the 7 days the notes are about, each with its weekday and the meals planned in each slot: the title, and for meals with a recipe, its tags and ingredient names.
 Return JSON in the given schema with exactly ${NUGGET_COUNT} nuggets. Each has one emoji and a text of at most 100 characters.
 
-- Each nugget notices something different and specific in this plan: an ingredient that keeps turning up, how much fruit and veg there is, beans, lentils and whole grains (fibre), fish, meat-free meals, a favourite kind of dish, variety, a repeat, a gap such as no breakfasts planned.
+- Each nugget notices something different and specific in this plan: a telling ingredient that keeps turning up, how much fruit and veg there is, beans, lentils and whole grains (fibre), fish, meat-free meals, a favourite kind of dish, variety, a repeat, a gap such as no breakfasts planned.
+- Only say what is notable about this plan, and wouldn't be true of almost any family's week. Nearly every recipe has garlic, onions, ginger, salt, pepper, oil, butter, stock, herbs or spices, so never remark on those or count them, not even as fruit and veg. The same goes for tags that fit most meals, such as "dinner".
 - Mix a fun observation with something informative. Examples of the tone: "Oh, you all love your potatoes! 4 meals this week.", "Where is your fibre? A tin of beans would sneak some in.", "Fish on Friday, nice one for omega-3s."
 - The family only plans some meals. A slot marked "nothing planned" is a gap; a meal the family doesn't plan isn't listed at all, so never point out that it's missing.
 - Only the 7 days given exist for you. Never mention a meal from another day.
@@ -119,7 +120,7 @@ export async function aiDietNuggets(
   const answer = await ai.structured({ system: NUGGETS_SYSTEM_PROMPT, text, schema: aiNuggetsSchema });
   return answer.nuggets
     .map((n) => ({ emoji: tidyEmoji(n.emoji), text: tidyText(n.text) }))
-    .filter((n) => n.text && fitsPlan(n.text, from, days, meals))
+    .filter((n) => n.text && !remarksOnEveryday(n.text, meals) && fitsPlan(n.text, from, days, meals))
     .slice(0, NUGGET_COUNT)
     .map((n) => ({ ...n, text: tidyText(clarifyDays(n.text, from, days)) }));
 }
@@ -128,6 +129,19 @@ const DAY_WORDS: [RegExp, number][] = [
   [/\bSundays?\b|\bSun\b/, 0], [/\bMondays?\b|\bMon\b/, 1], [/\bTuesdays?\b|\bTues?\b/, 2], [/\bWednesdays?\b|\bWed\b/, 3],
   [/\bThursdays?\b|\bThu(rs)?\b/, 4], [/\bFridays?\b|\bFri\b/, 5], [/\bSaturdays?\b|\bSat\b/, 6],
 ];
+/** What nearly every recipe starts with. Only words that hardly mean anything else in a note about meals. */
+const AROMATICS = /\b(garlic|onions?|shallots?|scallions?|ginger|salt|olive oil|black pepper|knoblauch|zwiebeln?)\b/i;
+
+/**
+ * True when a nugget remarks on something nearly every recipe has, such as
+ * "Garlic pops up in 6 meals". Naming a meal is fine: "Garlic prawns on Friday".
+ */
+export function remarksOnEveryday(text: string, meals: NuggetMeal[]): boolean {
+  let rest = text.toLowerCase();
+  for (const m of meals) if (m.title.trim()) rest = rest.replaceAll(m.title.trim().toLowerCase(), " ");
+  return AROMATICS.test(rest);
+}
+
 /** Words that would mean the AI made up who cooks or eats. */
 const PEOPLE = /\b(kids?|kiddos?|children|child|mum|mom|mummy|mommy|dad|daddy|parents?|grandma|grandpa|granny|nana|husband|wife|son|daughter|chef)\b/i;
 const GENERIC = new Set(["with", "and", "night", "meal", "dinner", "lunch", "breakfast", "weeknight", "easy", "quick", "homemade", "leftovers", "the"]);

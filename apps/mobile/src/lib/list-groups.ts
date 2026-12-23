@@ -140,6 +140,11 @@ export function neededFor(items: ListItem[]): string {
     .join(' · ');
 }
 
+/** What's in the basket, the last thing ticked off first, so a mistaken tick is easy to find and undo. */
+export function lastTickedFirst(items: ListItem[]): ListItem[] {
+  return [...items].sort((a, b) => (b.checkedAt ?? '').localeCompare(a.checkedAt ?? ''));
+}
+
 /** Where to find it: where the household moved it to, or else the built-in guess. */
 export const aisleFor = (item: ListItem) => item.aisle ?? aisleOf(item.text, item.unit);
 

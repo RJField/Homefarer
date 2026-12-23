@@ -9,6 +9,7 @@ import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { chat, chatMessage, chatRead, listItem, member, shoppingList, shoppingTrip, tripRequest, user } from "../db/schema";
 import { addTyped } from "../lists/add-ingredients";
+import { itemOrder } from "../lists/order";
 import { notify } from "../live";
 import { pushTo } from "../push";
 import { tellChat } from "./chats";
@@ -306,7 +307,7 @@ export const trips = new Hono<AppEnv>()
           .select({ text: listItem.text })
           .from(listItem)
           .where(and(inArray(listItem.listId, shared), eq(listItem.checked, false)))
-          .orderBy(asc(listItem.createdAt))
+          .orderBy(...itemOrder)
       : [];
     let body = view.total === 0 ? "Done shopping." : `Done shopping: got ${view.done} of ${view.total}.`;
     if (left.length) {

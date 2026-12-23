@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemSource, ListItem } from '../src/lib/api';
-import { groupList, totalOf } from '../src/lib/list-groups';
+import { groupList, lastTickedFirst, oneRowEach, totalOf } from '../src/lib/list-groups';
 
 const ME = 'me';
 const src = (s: Partial<ItemSource>): ItemSource => ({
@@ -87,5 +87,20 @@ describe('adding up amounts', () => {
   it('gives up when one has no amount or the units don’t add', () => {
     expect(totalOf([pap(1), pap(null)])).toBe('');
     expect(totalOf([pap(1, 'g'), pap(1, 'ml')])).toBe('');
+  });
+});
+
+describe('what is in the basket', () => {
+  const ticked = (id: string, text: string, checkedAt: string | null): ListItem => ({ ...item(id, text, null, null, []), checked: true, checkedAt });
+
+  it('shows the last thing ticked first, and leaves the list it was given alone', () => {
+    const items = [
+      ticked('1', 'leek', '2026-12-23T10:00:00.000Z'),
+      ticked('2', 'bread', null),
+      ticked('3', 'milk', '2026-12-23T10:02:00.000Z'),
+      ticked('4', 'rice', '2026-12-23T10:01:00.000Z'),
+    ];
+    expect(oneRowEach(lastTickedFirst(items)).map((r) => r.item.text)).toEqual(['milk', 'rice', 'leek', 'bread']);
+    expect(items.map((i) => i.id)).toEqual(['1', '2', '3', '4']);
   });
 });
