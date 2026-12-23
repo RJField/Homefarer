@@ -36,10 +36,11 @@ onServerChange(() => {
 });
 
 /** The session cookie to send with API calls on native. Empty on the web. */
-export function sessionCookie(): string {
+export async function sessionCookie(): Promise<string> {
   if (Platform.OS === 'web') return '';
-  const client = authClient as unknown as { getCookie?: () => string };
-  return client.getCookie?.() ?? '';
+  // Only the phone apps' client has this. Typed from the library, so a change there fails the type check.
+  const client = authClient as unknown as ReturnType<ReturnType<typeof expoClient>['getActions']>;
+  return client.getCookie();
 }
 
 /** Passkeys work where the browser supports WebAuthn. */

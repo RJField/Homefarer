@@ -45,6 +45,10 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: "Kitchen" # the menu at the bottom, which only shows once signed in
     timeout: 30000
+# The name comes from the server, so requests carry the session.
+- extendedWaitUntil:
+    visible: "Good .*, Robin"
+    timeout: 15000
 - takeScreenshot: 03-home
 
 # A sheet with a text field: its button is reachable while the keyboard is up.

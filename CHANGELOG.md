@@ -13,6 +13,8 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 - **An Android app you can install**, built by GitHub for every change. See
   [The Android app](docs/android.md). It has no notifications or passkeys yet.
+- **Fixed: the phone apps could sign in but not load or save anything**, since an
+  update to the sign-in library.
 - **Typing on Android**: message boxes, forms and sheets stay above the
   keyboard.
 - **Back button**: it asks before leaving cook mode partway through, and closes

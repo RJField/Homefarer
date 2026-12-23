@@ -6,7 +6,7 @@
 import { askText, MAX_QUESTION, normalizePhone, PHONE_PROBLEM, suggestedQuestion, type Nudge, type TextRequest } from '@homefarer/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -133,9 +133,17 @@ function RequestCard({ request: r, eventId, adult }: { request: TextRequest; eve
 /** A picture they sent, small in the conversation; tapping it shows all of it. */
 function TextedPicture({ id, from }: { id: string; from: string }) {
   const [large, setLarge] = useState(false);
+  const [source, setSource] = useState<Awaited<ReturnType<typeof api.textPicture>> | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.textPicture(id).then((s) => live && setSource(s), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id]);
   return (
     <Pressable onPress={() => setLarge(!large)} accessibilityRole="button" accessibilityLabel={large ? 'Make the picture smaller' : `See all of the picture from ${from}`}>
-      <Image source={api.textPicture(id)} style={large ? styles.pictureLarge : styles.picture} contentFit={large ? 'contain' : 'cover'} cachePolicy="memory" />
+      <Image source={source} style={large ? styles.pictureLarge : styles.picture} contentFit={large ? 'contain' : 'cover'} cachePolicy="memory" />
     </Pressable>
   );
 }
