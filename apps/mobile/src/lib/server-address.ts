@@ -59,13 +59,12 @@ export function needsHttps(origin: string): boolean {
   const url = new URL(origin);
   if (url.protocol === 'https:') return false;
   const host = url.hostname;
+  // Whole addresses only: 10.example.com is a name anyone can register, not an address on this network.
+  const ip = /^\d+\.\d+\.\d+\.\d+$/.test(host);
   const local =
     host === 'localhost' ||
-    /^127\./.test(host) ||
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    host.endsWith('.local');
+    host.endsWith('.local') ||
+    (ip && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host));
   return !local;
 }
 
@@ -74,16 +73,15 @@ export type ServerCheck = { ok: true; version: string } | { ok: false; message: 
 /** Asks a server whether it is a Homefarer, before the app moves to it. */
 export async function checkServer(origin: string, fetchImpl: typeof fetch = fetch): Promise<ServerCheck> {
   const host = new URL(origin).host;
+  // The Android app can open plain http, for a server at home, so the app itself has to refuse it anywhere else.
+  if (needsHttps(origin)) {
+    return { ok: false, message: `Phones only connect to ${host} over https, so nobody on the way can read what you type. See "HTTPS" in the self-hosting guide.` };
+  }
   let res: Response;
   try {
     res = await fetchImpl(`${origin}/api/public/server-info`, { credentials: 'omit' });
   } catch {
-    return {
-      ok: false,
-      message: needsHttps(origin)
-        ? `Couldn't reach ${host} over http. Phones only connect over https: see "HTTPS" in the self-hosting guide.`
-        : `Couldn't reach ${host}. Check the address, and that the server is on.`,
-    };
+    return { ok: false, message: `Couldn't reach ${host}. Check the address, and that the server is on.` };
   }
   const body = (await res.json().catch(() => null)) as { app?: unknown; version?: unknown } | null;
   if (!res.ok || body?.app !== 'homefarer') {

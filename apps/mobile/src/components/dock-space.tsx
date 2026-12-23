@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
+import { KeyboardSpace } from '@/components/keyboard-space';
+
 const DockSpace = createContext(0);
 
 /**
@@ -33,12 +35,12 @@ export function DockLayout({ children, dock }: { children: ReactNode; dock: Reac
   }, []);
   return (
     <DockSpace.Provider value={space}>
-      <View style={styles.fill}>
+      <KeyboardSpace style={styles.fill}>
         {children}
         <View pointerEvents="box-none" style={styles.dock} onLayout={onLayout}>
           {dock}
         </View>
-      </View>
+      </KeyboardSpace>
     </DockSpace.Provider>
   );
 }

@@ -1,0 +1,100 @@
+# Drives the built Android app against a server with the demo household, on the emulator in
+# .github/workflows/android.yml. It covers what only goes wrong on Android: a plain http server at home, typing with
+# the keyboard open, and the back button. 10.0.2.2 is the computer the emulator runs on.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+
+# A server at home, over plain http.
+- extendedWaitUntil:
+    visible: "Welcome to Homefarer"
+    timeout: 60000
+- tapOn: "Server address"
+- inputText: "http://10.0.2.2:3000"
+- takeScreenshot: 01-server
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Welcome home"
+    timeout: 30000
+
+# Back closes "Change server" instead of leaving the app.
+# The link is part of a sentence, "On 10.0.2.2:3000. Change server", so this taps the sentence.
+- tapOn: ".*Change server"
+- assertVisible: "Where is your Homefarer?"
+- back
+- assertVisible: "Welcome home"
+
+- scrollUntilVisible:
+    element: "Show password"
+- tapOn:
+    text: "Email"
+    index: 1 # 0 is the label above the field
+- inputText: "robin@demo.test"
+- hideKeyboard
+- tapOn:
+    text: "Password"
+    index: 1
+- inputText: "homefarer demo"
+# Still on screen with the keyboard open.
+- assertVisible:
+    text: "Password"
+    index: 1
+- takeScreenshot: 02-sign-in
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Kitchen" # the menu at the bottom, which only shows once signed in
+    timeout: 30000
+# The name comes from the server, so requests carry the session.
+- extendedWaitUntil:
+    visible: "Good .*, Robin"
+    timeout: 15000
+- takeScreenshot: 03-home
+
+# A sheet with a text field: its button is reachable while the keyboard is up.
+- openLink: homefarer://lists
+- tapOn: "New list"
+- inputText: "Smoke test"
+- takeScreenshot: 04-new-list
+- tapOn: "Create list"
+- extendedWaitUntil:
+    notVisible: "Create list"
+    timeout: 15000
+- takeScreenshot: 05-list
+- back
+
+# A chat: the message box sits above the keyboard.
+- openLink: homefarer://chats
+- tapOn: "Field family.*"
+- tapOn: "Message"
+- inputText: "Hello from Android"
+- takeScreenshot: 06-chat
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Hello from Android"
+    timeout: 15000
+- takeScreenshot: 07-chat-sent
+- back
+
+# Partway through a recipe, back asks first.
+- openLink: homefarer://recipes
+- scrollUntilVisible:
+    element: ".*Weeknight tomato pasta.*"
+    centerElement: true
+- tapOn: ".*Weeknight tomato pasta.*"
+- scrollUntilVisible:
+    element: "Start cooking.*"
+    centerElement: true # clear of the menu floating over the bottom
+- tapOn: "Start cooking.*"
+- extendedWaitUntil:
+    visible: "Got everything.*"
+    timeout: 15000
+- takeScreenshot: 08-cook-check
+- tapOn: ".*missing"
+- back
+- assertVisible: "Leave cook mode?"
+- takeScreenshot: 09-cook-back
+- tapOn: "Leave for now"
+- extendedWaitUntil:
+    notVisible: "Leave cook mode?"
+    timeout: 15000

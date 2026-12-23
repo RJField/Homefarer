@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,6 +23,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useRoomTab, useTheme } from '@/hooks/use-theme';
+
+/** Android answers a touch with a ripple; elsewhere buttons fade a little while pressed. */
+const android = Platform.OS === 'android';
+const ripple = (color: string) => ({ color: `${color}2E` });
 
 /**
  * A scrollable page, centred and width-limited on large screens. `add` is the screen's one add button, such as
@@ -68,7 +73,8 @@ export function AddButton({ label, onPress, accessibilityLabel }: { label: strin
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
-      style={({ pressed }) => [styles.add, { backgroundColor: theme.tint, opacity: pressed ? 0.85 : 1 }]}>
+      android_ripple={ripple(theme.onTint)}
+      style={({ pressed }) => [styles.add, { backgroundColor: theme.tint, opacity: pressed && !android ? 0.85 : 1 }]}>
       <ThemedText style={[styles.addPlus, { color: theme.onTint }]}>+</ThemedText>
       <ThemedText type="smallBold" style={{ color: theme.onTint }}>
         {label}
@@ -162,9 +168,10 @@ export function Button({
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled || busy}
+      android_ripple={ripple(color)}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: background, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
+        { backgroundColor: background, opacity: disabled ? 0.5 : pressed && !android ? 0.8 : 1 },
         style,
       ]}>
       {busy ? (
@@ -189,6 +196,8 @@ export function TextField({ label, ...props }: TextInputProps & { label?: string
       ) : null}
       <TextInput
         placeholderTextColor={theme.textSecondary}
+        // So a screen reader says which field this is; the label above is separate text to it.
+        accessibilityLabel={label}
         {...props}
         style={[
           styles.input,
@@ -311,6 +320,7 @@ export function Chip({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={role === 'radio' ? { selected } : role === 'checkbox' ? { checked: selected } : undefined}
       onPress={onPress}
+      android_ripple={ripple(selected ? theme.onTint : theme.text)}
       style={look}>
       {text}
     </Pressable>
@@ -338,6 +348,8 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.three,
     alignItems: 'center',
     justifyContent: 'center',
+    // Keeps the ripple inside the rounded corners.
+    overflow: 'hidden',
   },
   field: { gap: Spacing.one },
   input: {
@@ -356,6 +368,7 @@ const styles = StyleSheet.create({
     paddingLeft: Spacing.three,
     paddingRight: Spacing.three + 4,
     borderRadius: 26,
+    overflow: 'hidden',
     boxShadow: '0 4px 14px rgba(0,0,0,0.28)',
   },
   addPlus: { fontSize: 24, lineHeight: 26, fontWeight: 600 },
@@ -367,5 +380,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     borderRadius: 999,
     borderWidth: 1,
+    overflow: 'hidden',
   },
 });

@@ -102,18 +102,23 @@ export function flush() {
   if (state.queue.length === 0) return;
   const events = state.queue.splice(0, 50);
   const detailed = state.mode === 'detailed';
-  fetch(`${serverUrl()}/api/public/visits`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(Platform.OS === 'web' ? {} : { Cookie: sessionCookie() }) },
-    body: JSON.stringify({
-      ...(detailed && state.visitor ? { visitor: state.visitor, session: state.session ?? undefined } : {}),
-      platform: platform(),
-      appVersion: appVersion(),
-      events,
-    }),
-    credentials: Platform.OS === 'web' ? 'include' : 'omit',
-    keepalive: true,
-  }).catch(() => undefined);
+  const url = `${serverUrl()}/api/public/visits`;
+  const body = JSON.stringify({
+    ...(detailed && state.visitor ? { visitor: state.visitor, session: state.session ?? undefined } : {}),
+    platform: platform(),
+    appVersion: appVersion(),
+    events,
+  });
+  const post = (headers: Record<string, string>) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body,
+      credentials: Platform.OS === 'web' ? 'include' : 'omit',
+      keepalive: true,
+    });
+  // Straight away on the web, where the page may be closing.
+  (Platform.OS === 'web' ? post({}) : sessionCookie().then((Cookie) => post({ Cookie }))).catch(() => undefined);
   if (state.queue.length > 0) flush();
 }
 

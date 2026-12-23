@@ -3,8 +3,9 @@ import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppTabBar } from '@/components/app-tab-bar';
 import { DockLayout } from '@/components/dock-space';
@@ -95,6 +96,11 @@ function Root() {
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
+
+  // Behind the screens on Android, so the window doesn't flash white as the keyboard opens or a screen slides in.
+  useEffect(() => {
+    if (Platform.OS === 'android') SystemUI.setBackgroundColorAsync(theme.background).catch(() => undefined);
+  }, [theme.background]);
 
   // Headers, the tab bar and screen backgrounds come from the navigation theme.
   const navigationTheme = useMemo(() => {

@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBottomInset } from '@/components/keyboard-space';
 import { ChatAvatar, PersonAvatar } from '@/components/chat-avatar';
 import { MealProposalCard } from '@/components/meal-proposal-card';
 import { ShoppingTripCard } from '@/components/shopping-trip-card';
@@ -34,6 +35,7 @@ function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const me = useMe();
   const chat = useChat(id);
   const qc = useQueryClient();
@@ -143,6 +145,7 @@ function Chat() {
     <ThemedView style={styles.fill}>
       <Stack.Screen options={{ headerShown: false, title: chatTitle(c) }} />
       {header}
+      {/* On Android every screen already keeps clear of the keyboard (DockLayout). */}
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           ref={scroll}
@@ -207,7 +210,7 @@ function Chat() {
               {
                 borderTopColor: theme.border,
                 backgroundColor: theme.background,
-                paddingBottom: Math.max(insets.bottom, Spacing.two),
+                paddingBottom: Math.max(bottomInset, Spacing.two),
               },
             ]}>
             <ErrorText error={send.error} />

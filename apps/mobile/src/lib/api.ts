@@ -161,8 +161,8 @@ export class ApiError extends Error {
   }
 }
 
-function authHeaders(): Record<string, string> {
-  return Platform.OS === 'web' ? {} : { Cookie: sessionCookie() };
+async function authHeaders(): Promise<Record<string, string>> {
+  return Platform.OS === 'web' ? {} : { Cookie: await sessionCookie() };
 }
 
 type RequestInit = { method?: string; body?: unknown; /** Give up after this long, with a plain message. */ timeoutMs?: number };
@@ -174,7 +174,7 @@ async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   try {
     res = await fetch(`${serverUrl()}${path}`, {
       method: init.method ?? 'GET',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(), ...telemetryHeaders() },
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()), ...telemetryHeaders() },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
       signal: abort?.signal,
@@ -334,7 +334,7 @@ export const api = {
     else form.append('file', { uri: file.uri, name: file.name, type: 'application/pdf' } as unknown as Blob);
     const res = await fetch(`${serverUrl()}/api/recipes/import/pdf`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: form,
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
     });
@@ -353,7 +353,7 @@ export const api = {
     }
     const res = await fetch(`${serverUrl()}/api/recipes/import/photos`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: form,
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
     });
@@ -498,7 +498,7 @@ export const api = {
   callOffHelper: (id: string) => request<TextRequest[]>(`/api/text-requests/${id}/cancel`, { method: 'POST' }),
   /** Your own phone, for answering Homefarer by text. */
   /** A picture someone texted back. A browser sends the sign-in cookie itself. */
-  textPicture: (id: string) => ({ uri: `${serverUrl()}/api/text-requests/pictures/${id}`, ...(Platform.OS === 'web' ? {} : { headers: authHeaders() }) }),
+  textPicture: async (id: string) => ({ uri: `${serverUrl()}/api/text-requests/pictures/${id}`, ...(Platform.OS === 'web' ? {} : { headers: await authHeaders() }) }),
   setServerTexts: (change: Partial<TextSettings>) => request<TextSettings>('/api/admin/server/texts', { method: 'PUT', body: change }),
   myTextPhone: () => request<MyTextPhone>('/api/me/texts'),
   linkTextPhone: (phone: string, timeZone: string) => request<MyTextPhone>('/api/me/texts', { method: 'POST', body: { phone, timeZone } }),

@@ -3,8 +3,8 @@ import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBottomInset } from '@/components/keyboard-space';
 import { RaiseDock, useDockSpace } from '@/components/dock-space';
 import { ProgressBar } from '@/components/shopping-trip-card';
 import { ThemedText } from '@/components/themed-text';
@@ -320,12 +320,12 @@ function TripFooter({
   const theme = useTheme();
   const chats = useChats();
   const dock = useDockSpace();
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const { width } = useWindowDimensions();
   const unread = chats.data?.find((c) => c.id === chatId)?.unread ?? 0;
   // A card floating just above the menu, the same width as it on phones, like the "Back to my list" bar elsewhere.
   // With the menu away (while typing) it sits on the bottom edge, clear of the home bar.
-  const bottom = dock || (Platform.OS === 'web' ? 0 : insets.bottom);
+  const bottom = dock || (Platform.OS === 'web' ? 0 : bottomInset);
   return (
     <View pointerEvents="box-none" style={[styles.footerSpot, { bottom }]} onLayout={onLayout}>
       <View style={[styles.footer, { backgroundColor: theme.backgroundElement, borderColor: theme.border, width: Math.min(width - 24, 560) }]}>
