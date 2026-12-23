@@ -67,6 +67,18 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
 
 ### Recipes
 
+- **Imports use your names for things**: with AI on, "scallions" comes in as
+  "spring onions" when that's what your other recipes call them, so they add
+  up on the grocery list. The check screen lists every change, and one tap
+  puts the recipe's own name back. The ingredient names your recipes and
+  staples use are sent to the AI for this.
+- While typing an ingredient, the names you already use are offered to tap.
+  No AI.
+- **Cloves, cans, bunches, slices, pinches and the like are units now**:
+  3 cloves and 2 cloves of garlic make 5 cloves. A can's size stays beside it
+  ("2 cans chickpeas, 400 g each"), and cans are listed under Pantry. Recipes
+  and lists you already have are updated when the server starts.
+- Fixed: on the web, an imported recipe could open as an empty check screen.
 - Saving a recipe keeps how each ingredient was read on import unless you
   changed its line. "4 boneless, skinless chicken breasts" is no longer saved
   as "boneless".

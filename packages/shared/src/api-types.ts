@@ -796,3 +796,9 @@ export interface ServerInfo {
   /** The address the server is set up for (PUBLIC_URL). */
   publicUrl: string;
 }
+
+/** An ingredient the AI gave the household's own name on import: "scallions" became "spring onions". */
+export interface RenamedIngredient {
+  from: string;
+  to: string;
+}

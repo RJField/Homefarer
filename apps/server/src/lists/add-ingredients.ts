@@ -1,4 +1,4 @@
-import { addAmounts, ingredientKey, scaleAmount, UNITS, type Amount, type Unit } from "@homefarer/shared";
+import { addAmounts, ingredientKey, isWhole, scaleAmount, UNITS, type Amount, type Unit } from "@homefarer/shared";
 import { and, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "../db";
@@ -76,9 +76,9 @@ function combine(batches: IngredientBatch[]): Line[] {
       (match ?? unsized ?? lines.at(-1)!).parts.push(part);
     }
   }
-  // Nobody buys 1.5 onions: whole things are rounded up for the shop.
+  // Nobody buys 1.5 onions or half a can: whole things are rounded up for the shop.
   for (const l of lines) {
-    if (l.amount?.unit === "piece") l.amount = { ...l.amount, quantity: Math.ceil(l.amount.quantity - 1e-9) };
+    if (l.amount && isWhole(l.amount.unit)) l.amount = { ...l.amount, quantity: Math.ceil(l.amount.quantity - 1e-9) };
   }
   return lines;
 }
@@ -217,7 +217,7 @@ export async function recomputeItems(tx: Tx, itemIds: string[]): Promise<void> {
       if (!lead || !sameDimension(a, lead)) continue;
       total = total ? addAmounts(total, a) : a;
     }
-    if (total?.unit === "piece") total = { ...total, quantity: Math.ceil(total.quantity - 1e-9) };
+    if (total && isWhole(total.unit)) total = { ...total, quantity: Math.ceil(total.quantity - 1e-9) };
     if (total?.quantity === item.quantity && total?.unit === item.unit) continue;
     await tx
       .update(listItem)

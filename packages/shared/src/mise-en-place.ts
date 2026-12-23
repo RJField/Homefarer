@@ -1,4 +1,5 @@
 import type { RecipeIngredient } from "./schemas";
+import { isCounted, unitLabel } from "./units";
 
 /**
  * Builds the mise en place for a recipe from its ingredient lines, without AI.
@@ -21,13 +22,17 @@ export function formatQuantity(q: number): string {
   return String(Math.round(q * 100) / 100);
 }
 
-const UNIT_LABEL: Record<string, string> = { piece: "", floz: "fl oz" };
-
-/** "1½ cup flour", "3 eggs", "salt". */
+/** "1½ cup flour", "3 eggs", "2 cloves garlic", "salt". */
 export function formatIngredient(i: { quantity: number | null; unit: string | null; name: string }): string {
   if (i.quantity === null) return i.name;
-  const unit = i.unit ? (UNIT_LABEL[i.unit] ?? i.unit) : "";
-  return [formatQuantity(i.quantity), unit, i.name].filter(Boolean).join(" ");
+  return [formatQuantity(i.quantity), unitLabel(i.unit, i.quantity), i.name].filter(Boolean).join(" ");
+}
+
+/** "2 cans chickpeas (400 g each)" and what else the note says, so a can's size isn't read as something to do. */
+function withSize(i: RecipeIngredient): { line: string; note: string | null } {
+  const size = isCounted(i.unit) ? /^(\d+(?:[.,]\d+)? (?:g|kg|ml|l|oz|lb)(?: each)?)(?:, |$)/.exec(i.note ?? "") : null;
+  const line = formatIngredient(i);
+  return size ? { line: `${line} (${size[1]})`, note: i.note!.slice(size[0].length) || null } : { line, note: i.note };
 }
 
 /** Notes that describe work to do on the ingredient, rather than a kind or a size. */
@@ -41,7 +46,8 @@ export function needsPrep(i: Pick<RecipeIngredient, "note">): boolean {
 export function buildMiseEnPlace(ingredients: readonly RecipeIngredient[]): string[] {
   const steps: string[] = [];
   for (const i of ingredients) {
-    if (needsPrep(i)) steps.push(`${capitalise(formatIngredient(i))}: ${i.note}.`);
+    const { line, note } = withSize(i);
+    if (needsPrep(i)) steps.push(`${capitalise(line)}: ${note}.`);
   }
 
   // Everything else gets measured out, grouped the way the recipe groups it.
@@ -49,7 +55,7 @@ export function buildMiseEnPlace(ingredients: readonly RecipeIngredient[]): stri
   for (const i of ingredients) {
     if (needsPrep(i)) continue;
     const list = groups.get(i.group) ?? [];
-    list.push(formatIngredient(i));
+    list.push(withSize(i).line);
     groups.set(i.group, list);
   }
   for (const [group, items] of groups) {

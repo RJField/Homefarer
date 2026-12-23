@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { forTripDays, startShoppingTripSchema, tripRequestSchema } from "@homefarer/shared";
+import { formatAmount, forTripDays, startShoppingTripSchema, tripRequestSchema } from "@homefarer/shared";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -55,7 +55,7 @@ async function loadRequest(db: Db, id: string): Promise<Request | undefined> {
 
 /** "2 l oat milk" */
 function requestLabel(r: Pick<Request, "text" | "quantity" | "unit">): string {
-  return [r.quantity === null ? null : `${r.quantity}${r.unit ? ` ${r.unit}` : ""}`, r.text].filter(Boolean).join(" ");
+  return [formatAmount(r.quantity, r.unit), r.text].filter(Boolean).join(" ");
 }
 
 /** A late addition as the chat and the shopper's list show it. */

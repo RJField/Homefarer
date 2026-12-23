@@ -153,20 +153,20 @@ describe("recipe from a recipe card PDF", () => {
     expect(r.title).toBe("Cheesy Bacon & Turkey Meatballs");
     expect(r).toMatchObject({ servings: 4, prepMinutes: 15, cookMinutes: 30 });
     expect(r.ingredients.map((i) => [i.group, i.quantity, i.unit, i.name])).toEqual([
-      ["The bacon base", 4, null, "strips bacon"],
+      ["The bacon base", 4, "strip", "bacon"],
       ["Turkey meatballs", 680, "g", "ground turkey"],
       ["Turkey meatballs", 0.5, "piece", "medium yellow onion"],
       ["Turkey meatballs", 0.75, "tsp", "salt"],
       ["Turkey meatballs", 0.5, "tsp", "black pepper"],
       ["Rustic tomato sauce", 2, "piece", "bell peppers"],
-      ["Rustic tomato sauce", 1, null, "can (800 g / 28 oz) diced tomatoes"],
+      ["Rustic tomato sauce", 1, "can", "diced tomatoes"],
     ]);
     expect(r.prepSteps).toEqual([
       "4 strips bacon: chopped.",
       "½ medium yellow onion: finely minced.",
       "2 bell peppers: diced.",
       "Turkey meatballs: measure out 680 g ground turkey, ¾ tsp salt, ½ tsp black pepper.",
-      "Rustic tomato sauce: measure out 1 can (800 g / 28 oz) diced tomatoes.",
+      "Rustic tomato sauce: measure out 1 can diced tomatoes (800 g).",
     ]);
     expect(r.steps).toEqual([
       "Render the Bacon: Cook the chopped bacon until crisp. Keep the fat in the skillet.",
