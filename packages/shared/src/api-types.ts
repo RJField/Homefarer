@@ -1,3 +1,4 @@
+import type { Aisle } from "./aisles";
 import type { HouseholdAiMode, HouseholdAiPolicy } from "./household-ai";
 /**
  * What the server sends back, as the app receives it (JSON: times are ISO
@@ -500,6 +501,11 @@ export interface ListItem {
   checkedAt?: string | null;
   /** Where the line came from: each recipe, meal or check-in that added to it. Missing on lines not yet synced. */
   sources?: ItemSource[];
+  /** What someone changed the amount by, on top of what the sources add up to. Below zero for less. */
+  adjustQuantity?: number | null;
+  adjustUnit?: string | null;
+  /** The aisle the household moved this to; null or missing goes by the built-in words. */
+  aisle?: Aisle | null;
 }
 
 export interface ItemSource {

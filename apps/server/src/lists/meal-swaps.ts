@@ -1,4 +1,4 @@
-import { addAmounts, ingredientKey, UNITS, type Amount, type Grocery, type MealSwaps, type SwapEffect } from "@homefarer/shared";
+import { amountIn, addAmounts, ingredientKey, UNITS, type Amount, type Grocery, type MealSwaps, type SwapEffect } from "@homefarer/shared";
 import { and, asc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 
 import { visibleTo } from "../access";
@@ -9,7 +9,7 @@ import { conflictsAmong, eatersOf, loadNeeds } from "../dietary";
 import { householdCategories } from "../routes/ingredients";
 import type { IngredientToAdd } from "./add-ingredients";
 import { findGroceryList } from "./meal-groceries";
-import { addUp, amountIn, boughtFor, skipKeysAfterSwap, stillNeeded } from "./meal-needs";
+import { addUp, boughtFor, skipKeysAfterSwap, stillNeeded } from "./meal-needs";
 
 type Viewer = AppEnv["Variables"]["viewer"];
 type Entry = typeof mealPlanEntry.$inferSelect;
