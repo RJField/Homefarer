@@ -382,6 +382,8 @@ export const api = {
     cookMinutes: number | null;
     tags: string[];
   }) => request<{ tags: string[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/suggest-tags', { method: 'POST', body }),
+  /** What the household calls its ingredients, most used first. */
+  ingredientNames: () => request<string[]>('/api/recipes/ingredient-names'),
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<SavedRecipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),

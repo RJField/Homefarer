@@ -144,7 +144,8 @@ export function neededFor(items: ListItem[]): string {
 export function oneRowEach(items: ListItem[]): ListRow[] {
   const rows = new Map<string, ListItem[]>();
   for (const item of items) {
-    const key = ingredientKey(item.text);
+    // A can of tomatoes is found in another aisle than fresh ones, so they don't share a row.
+    const key = `${ingredientKey(item.text)}|${aisleOf(item.text, item.unit)}`;
     rows.set(key, [...(rows.get(key) ?? []), item]);
   }
   return [...rows.values()].map(([item, ...also]) => ({
@@ -165,7 +166,7 @@ export function recipeLines(items: ListItem[]): number {
 function byAisle(items: ListItem[]): ListGroup[] {
   const groups = new Map<string, ListRow[]>();
   for (const row of oneRowEach(items)) {
-    const aisle = aisleOf(row.item.text);
+    const aisle = aisleOf(row.item.text, row.item.unit);
     groups.set(aisle, [...(groups.get(aisle) ?? []), row]);
   }
   return AISLES.filter((a) => groups.has(a)).map((a) => ({

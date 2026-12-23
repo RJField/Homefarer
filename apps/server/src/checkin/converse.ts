@@ -1,4 +1,4 @@
-import { formatAmount, parseUnit } from "@homefarer/shared";
+import { COUNTED, formatAmount, parseUnit } from "@homefarer/shared";
 import { z } from "zod";
 
 import type { Ai, AiImage } from "../ai/provider";
@@ -99,7 +99,7 @@ Understand what they mean, the way a person would:
 Items:
 - name: the plain item, as a shopper would write it ("oat milk", "lemons", "AA batteries"). No brand unless they name one. Fix obvious typos and stray characters ("Banananas\\" is "bananas"); if you're not sure what they meant, ask instead of guessing.
 - note: choices or details that help the shopper ("ham or salami", "the crunchy kind"), or null.
-- quantity and unit: only when they give an amount. unit is one of g, kg, oz, lb, ml, l, tsp, tbsp, cup, floz, piece, or null.
+- quantity and unit: only when they give an amount. unit is one of g, kg, oz, lb, ml, l, tsp, tbsp, cup, floz, piece, ${Object.keys(COUNTED).join(", ")}, or null. "2 cans of tuna" is quantity 2, unit can, name "tuna".
 - change: the whole item as it should be now, with its ref. remove: refs of items to take off.
 
 What to say ("say"):

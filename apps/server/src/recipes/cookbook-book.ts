@@ -163,7 +163,7 @@ function design(doc: Doc, x: number, y: number, draw: () => void) {
 function nutritionOf(r: CookbookRecipe): RecipeNutrition | null {
   const n = recipeNutrition(
     // Units are checked when a recipe is saved; anything else is read as a plain count.
-    r.ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit && i.unit in UNITS ? (i.unit as Unit) : null, name: i.name })),
+    r.ingredients.map((i) => ({ quantity: i.quantity, unit: i.unit && i.unit in UNITS ? (i.unit as Unit) : null, name: i.name, note: i.note })),
     r.servings,
   );
   return n.coverage.of && n.coverage.read ? n : null;
