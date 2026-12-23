@@ -26,14 +26,16 @@ export function useLiveUpdates(enabled: boolean) {
 
     const url = `${serverUrl().replace(/^http/, 'ws')}/api/live`;
 
-    function connect() {
-      if (stopped || AppState.currentState === 'background') return;
+    async function connect() {
+      const cookie = await sessionCookie();
+      // Reading the cookie takes a moment, so another connection may be open by now.
+      if (stopped || socket || AppState.currentState === 'background') return;
       // React Native's WebSocket takes headers as a third argument; browsers send the cookie themselves.
       socket =
         Platform.OS === 'web'
           ? new WebSocket(url)
           : new (WebSocket as unknown as new (u: string, p: undefined, o: object) => WebSocket)(url, undefined, {
-              headers: { Cookie: sessionCookie() },
+              headers: { Cookie: cookie },
             });
 
       socket.onopen = () => {
@@ -98,6 +100,8 @@ export function useLiveUpdates(enabled: boolean) {
         qc.invalidateQueries({ queryKey: keys.archivedLists, exact: true });
         if (message.type === 'list') {
           qc.invalidateQueries({ queryKey: keys.list(message.id) });
+          // What a swap would add or take off depends on what's on the list.
+          qc.invalidateQueries({ queryKey: keys.mealSwaps });
           // A trip's progress counts the list's ticks.
           qc.invalidateQueries({ queryKey: keys.trips });
         }

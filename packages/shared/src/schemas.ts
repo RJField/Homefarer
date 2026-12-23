@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AISLES } from "./aisles";
 import { VISIBILITIES } from "./sharing";
 import { UNITS, type Unit } from "./units";
 
@@ -34,6 +35,9 @@ export const updateListItemSchema = z.object({
   checked: z.boolean().optional(),
 });
 export type UpdateListItem = z.infer<typeof updateListItemSchema>;
+
+/** Moves an item to another aisle, for every list the household shares. */
+export const moveAisleSchema = z.object({ aisle: z.enum(AISLES) });
 
 // ---- Recipes ----------------------------------------------------------------------------
 
@@ -104,11 +108,16 @@ export const createMealSchema = z
   .refine((m) => m.recipeId !== null || m.title !== null, { message: "A meal needs a recipe or a title" });
 export type CreateMeal = z.input<typeof createMealSchema>;
 
-export const updateMealSchema = z.object({
-  day: daySchema.optional(),
-  slot: mealSlotSchema.optional(),
-  servings: z.number().int().positive().max(100).optional(),
-});
+export const updateMealSchema = z
+  .object({
+    day: daySchema.optional(),
+    slot: mealSlotSchema.optional(),
+    servings: z.number().int().positive().max(100).optional(),
+    /** Swaps the meal for this recipe, or, with null and a title, for a meal without one ("Order in"). */
+    recipeId: z.uuid().nullable().optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((m) => (m.recipeId === null) === (m.title !== undefined), { message: "A title goes with a meal without a recipe" });
 export type UpdateMeal = z.infer<typeof updateMealSchema>;
 
 export const mealPlanRangeSchema = z

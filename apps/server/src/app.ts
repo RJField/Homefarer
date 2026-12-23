@@ -31,6 +31,7 @@ import { push } from "./routes/push";
 import { recipeBuilder } from "./routes/recipe-builder";
 import { recipes } from "./routes/recipes";
 import { sharePage } from "./routes/share-page";
+import { myTexts, publicTexts, textRequests } from "./routes/texts";
 import { trips } from "./routes/trips";
 import { publicShares, shares } from "./routes/shares";
 import { myInvitations, publicInvitations } from "./routes/invitations";
@@ -161,6 +162,8 @@ app.route("/s", sharePage);
 app.route("/api/public/ai-link", publicAiLink);
 // The app reports screens, actions and errors, for usage analytics (a no-op when it's off).
 app.route("/api/public/visits", publicVisits);
+// Replies from people we texted, delivered and signed by the texting service (see routes/texts.ts).
+app.route("/api/public/texts", publicTexts);
 
 /**
  * Routes that wait on another website or the AI, often for many seconds.
@@ -177,6 +180,7 @@ const OUTSIDE_TRANSACTION = [
   /^\/api\/lists\/[^/]+\/assistant$/,
   /^\/api\/checkins\/[^/]+\/messages$/,
   /^\/api\/household\/[^/]+\/ai(\/[a-z]+)?$/,
+  /^\/api\/me\/texts(\/verify)?$/,
   /^\/api\/calendar\/(pull|own\/events(\/[^/]+)?)$/,
 ];
 const runsOutsideTransaction = (path: string) => OUTSIDE_TRANSACTION.some((re) => re.test(path));
@@ -229,6 +233,7 @@ app.get(
 
 app.route("/api/me/invitations", myInvitations);
 // Download your data, or delete your account (see routes/account.ts).
+app.route("/api/me/texts", myTexts);
 app.route("/api/me", accountRoutes);
 app.route("/api/me", me);
 app.route("/api/letters", letters);
@@ -239,6 +244,7 @@ app.route("/api/meal-plan", mealPlan);
 app.route("/api/meal-proposals", mealProposals);
 app.route("/api/events", events);
 app.route("/api/checkins", checkins);
+app.route("/api/text-requests", textRequests);
 app.route("/api/calendar", calendar);
 app.route("/api/chats", chats);
 app.route("/api/shares", shares);

@@ -1,4 +1,6 @@
-import { ALL_MEAL_TIMES, cycleStart, DEFAULT_PLAN_CYCLE, type MealTimes, type PlanCycle, type Unit } from '@homefarer/shared';
+import {
+  addAmounts, aisleKey, ALL_MEAL_TIMES, amountIn, cycleStart, DEFAULT_PLAN_CYCLE, type MealTimes, type PlanCycle, type Unit, lineToJoin, type Aisle, type Amount,
+} from '@homefarer/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import {
@@ -69,6 +71,9 @@ export const keys = {
   events: ['events'] as const,
   eventRange: (from: string, to: string) => ['events', from, to] as const,
   event: (id: string) => ['events', 'one', id] as const,
+  // Under 'events', so the live update for an answer refreshes them too.
+  textRequests: (eventId: string) => ['events', 'textRequests', eventId] as const,
+  textContacts: ['textContacts'] as const,
   calendar: ['calendar'] as const,
   ownRange: (from: string, to: string) => ['events', 'own', from, to] as const,
   ownEvent: (id: string) => ['events', 'own', 'one', id] as const,
@@ -82,6 +87,9 @@ export const keys = {
   planRange: (from: string, to: string) => ['plan', from, to] as const,
   // Under 'plan', so a change to the plan asks again (the server answers from its cache when nothing changed).
   nuggets: (from: string) => ['plan', 'nuggets', from] as const,
+  // Under 'plan' too: another meal planned or moved changes what's worth swapping to.
+  mealSwaps: ['plan', 'swaps'] as const,
+  swapsFor: (id: string) => ['plan', 'swaps', id] as const,
   proposals: ['mealProposals'] as const,
   chores: ['chores'] as const,
   choreList: (today: string) => ['chores', 'all', today] as const,
@@ -156,10 +164,18 @@ export const usePeekCheckin = (week: string) =>
   useQuery({ queryKey: [...keys.checkin(week), 'peek'], queryFn: () => api.peekCheckin(week) });
 export const useMealPlan = (from: string, to: string) =>
   useQuery({ queryKey: keys.planRange(from, to), queryFn: () => api.mealPlan(from, to) });
+/** What a planned meal could be swapped for. Asked again on every visit, since the list it's compared with moves on. */
+export const useMealSwaps = (id: string) =>
+  useQuery({ queryKey: keys.swapsFor(id), queryFn: () => api.mealSwaps(id), staleTime: 0 });
 export const useDietNuggets = (from: string) =>
   useQuery({ queryKey: keys.nuggets(from), queryFn: () => api.dietNuggets(from), staleTime: 30 * 60_000 });
 export const useEvents = (from: string, to: string) =>
   useQuery({ queryKey: keys.eventRange(from, to), queryFn: () => api.events(from, to) });
+/** Who was asked by text to help with an event, and what they said. */
+export const useTextRequests = (eventId: string) =>
+  useQuery({ queryKey: keys.textRequests(eventId), queryFn: () => api.textRequests(eventId) });
+/** People outside the household an adult can text. Their numbers aren't kept on the device. */
+export const useTextContacts = () => useQuery({ queryKey: keys.textContacts, queryFn: api.textContacts, gcTime: 60_000 });
 export const useCalendarStatus = () => useQuery({ queryKey: keys.calendar, queryFn: api.calendarStatus });
 /** The person's own Google events for the days, when they turned that on. Not kept offline: Google is the source. */
 export const useOwnEvents = (from: string, to: string, enabled: boolean) =>
@@ -242,6 +258,8 @@ export const listScope = (listId: string) => ({ id: `list-items:${listId}` });
 
 type AddVars = { listId: string; item: { id: string; text: string; quantity: number | null; unit: Unit | null } };
 type TickVars = { listId: string; itemId: string; checked: boolean };
+type AmountVars = { listId: string; itemId: string; amount: Amount };
+type AisleVars = { listId: string; itemId: string; aisle: Aisle };
 type DeleteVars = { listId: string; itemId: string };
 
 function updateList(listId: string, change: (list: ShoppingList) => ShoppingList) {
@@ -281,6 +299,14 @@ queryClient.setMutationDefaults(['item', 'add'], {
   mutationFn: ({ listId, item }: AddVars) => api.addItem(listId, item),
   onMutate: async ({ listId, item }: AddVars) => {
     await queryClient.cancelQueries({ queryKey: keys.list(listId) });
+    // The server does the same: what adds up with a line still to buy joins it.
+    const line = lineToJoin(item, queryClient.getQueryData<ShoppingList>(keys.list(listId))?.items ?? []);
+    if (line) {
+      const [there, more] = [amountIn(line.quantity, line.unit), amountIn(item.quantity, item.unit)];
+      const total = there && more ? addAmounts(there, more) : (there ?? more);
+      updateList(listId, (l) => ({ ...l, items: l.items.map((i) => (i.id === line.id && total ? { ...i, ...total } : i)) }));
+      return;
+    }
     updateList(listId, (l) => ({ ...l, items: [...l.items, { ...item, checked: false, addedBy: null }] }));
     adjustOpenCount(listId, 1);
   },
@@ -298,6 +324,28 @@ queryClient.setMutationDefaults(['item', 'tick'], {
     adjustOpenCount(listId, checked ? -1 : 1, checked ? 1 : -1);
   },
   onSettled: (_d, _e, { listId }: TickVars) => settle(listId),
+});
+
+queryClient.setMutationDefaults(['item', 'amount'], {
+  mutationFn: ({ listId, itemId, amount }: AmountVars) => api.updateItem(listId, itemId, amount),
+  onMutate: async ({ listId, itemId, amount }: AmountVars) => {
+    await queryClient.cancelQueries({ queryKey: keys.list(listId) });
+    updateList(listId, (l) => ({ ...l, items: l.items.map((i) => (i.id === itemId ? { ...i, ...amount } : i)) }));
+  },
+  onSettled: (_d, _e, { listId }: AmountVars) => settle(listId),
+});
+
+queryClient.setMutationDefaults(['item', 'aisle'], {
+  mutationFn: ({ listId, itemId, aisle }: AisleVars) => api.moveItem(listId, itemId, aisle),
+  onMutate: async ({ listId, itemId, aisle }: AisleVars) => {
+    await queryClient.cancelQueries({ queryKey: keys.list(listId) });
+    updateList(listId, (l) => {
+      const moved = l.items.find((i) => i.id === itemId);
+      const key = moved && aisleKey(moved.text, moved.unit);
+      return { ...l, items: l.items.map((i) => (aisleKey(i.text, i.unit) === key ? { ...i, aisle } : i)) };
+    });
+  },
+  onSettled: (_d, _e, { listId }: AisleVars) => settle(listId),
 });
 
 queryClient.setMutationDefaults(['item', 'delete'], {
@@ -324,6 +372,18 @@ export function useAddItem(listId: string) {
 export function useTickItem(listId: string) {
   const m = useMutation<ListItem, Error, TickVars>({ mutationKey: ['item', 'tick', listId], scope: listScope(listId) });
   return (item: ListItem) => m.mutate({ listId, itemId: item.id, checked: !item.checked });
+}
+
+/** Sets how much of something to buy. */
+export function useSetAmount(listId: string) {
+  const m = useMutation<ListItem, Error, AmountVars>({ mutationKey: ['item', 'amount', listId], scope: listScope(listId) });
+  return (item: ListItem, amount: Amount) => m.mutate({ listId, itemId: item.id, amount });
+}
+
+/** Moves something to another aisle, for all the household's lists. */
+export function useMoveItem(listId: string) {
+  const m = useMutation<{ aisle: Aisle }, Error, AisleVars>({ mutationKey: ['item', 'aisle', listId], scope: listScope(listId) });
+  return (item: ListItem, aisle: Aisle) => m.mutate({ listId, itemId: item.id, aisle });
 }
 
 export function useDeleteItem(listId: string) {

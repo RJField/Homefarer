@@ -58,6 +58,7 @@ import type {
   Me,
   Meal,
   MealProposal,
+  MealSwaps,
   MealVote,
   NotificationSettings,
   OwnEvent,
@@ -67,12 +68,19 @@ import type {
   RecipeSummary,
   SavedRecipe,
   ShareLink,
+  Aisle,
   Sharing,
   ShoppingList,
   ShoppingListSummary,
   ShoppingTrip,
   TripRequest,
   VisitorReport,
+  CreateContact,
+  CreateTextRequest,
+  MyTextPhone,
+  TextSettings,
+  OutsideContact,
+  TextRequest,
 } from '@homefarer/shared';
 import { Platform } from 'react-native';
 
@@ -113,8 +121,13 @@ export type {
   Me,
   Meal,
   MealChoreSlot,
+  Grocery,
   MealProposal,
+  MealSwaps,
   MealVote,
+  ShoppedFor,
+  SwapEffect,
+  SwapOption,
   NotificationSettings,
   OwnEvent,
   PastMeal,
@@ -143,13 +156,15 @@ export class ApiError extends Error {
     message: string,
     /** What went wrong, for the few answers the app treats differently, such as "ai_off". */
     readonly code?: string,
+    /** The whole answer, for the few that say more than what went wrong, such as what a meal has been shopped for. */
+    readonly body?: unknown,
   ) {
     super(message);
   }
 }
 
-function authHeaders(): Record<string, string> {
-  return Platform.OS === 'web' ? {} : { Cookie: sessionCookie() };
+async function authHeaders(): Promise<Record<string, string>> {
+  return Platform.OS === 'web' ? {} : { Cookie: await sessionCookie() };
 }
 
 type RequestInit = { method?: string; body?: unknown; /** Give up after this long, with a plain message. */ timeoutMs?: number };
@@ -161,7 +176,7 @@ async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   try {
     res = await fetch(`${serverUrl()}${path}`, {
       method: init.method ?? 'GET',
-      headers: { 'Content-Type': 'application/json', ...authHeaders(), ...telemetryHeaders() },
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()), ...telemetryHeaders() },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
       signal: abort?.signal,
@@ -174,7 +189,7 @@ async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: unknown };
-    throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Request failed (${res.status})`);
+    throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `Request failed (${res.status})`, undefined, body);
   }
   return res;
 }
@@ -198,7 +213,7 @@ async function sendPages<T>(path: string, pages: { uri: string }[], fields: Reco
   }
   const res = await fetch(`${serverUrl()}${path}`, {
     method: 'POST',
-    headers: authHeaders(),
+    headers: await authHeaders(),
     body: form,
     credentials: Platform.OS === 'web' ? 'include' : 'omit',
   });
@@ -335,6 +350,8 @@ export const api = {
     request<ListItem>(`/api/lists/${listId}/items`, { method: 'POST', body }),
   updateItem: (listId: string, itemId: string, body: UpdateListItem) =>
     request<ListItem>(`/api/lists/${listId}/items/${itemId}`, { method: 'PATCH', body }),
+  moveItem: (listId: string, itemId: string, aisle: Aisle) =>
+    request<{ aisle: Aisle }>(`/api/lists/${listId}/items/${itemId}/aisle`, { method: 'PUT', body: { aisle } }),
   deleteItem: (listId: string, itemId: string) =>
     request<void>(`/api/lists/${listId}/items/${itemId}`, { method: 'DELETE' }),
 
@@ -348,7 +365,7 @@ export const api = {
     else form.append('file', { uri: file.uri, name: file.name, type: 'application/pdf' } as unknown as Blob);
     const res = await fetch(`${serverUrl()}/api/recipes/import/pdf`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: form,
       credentials: Platform.OS === 'web' ? 'include' : 'omit',
     });
@@ -375,6 +392,8 @@ export const api = {
     cookMinutes: number | null;
     tags: string[];
   }) => request<{ tags: string[]; suggestedWith: 'ai' | 'rules' }>('/api/recipes/suggest-tags', { method: 'POST', body }),
+  /** What the household calls its ingredients, most used first. */
+  ingredientNames: () => request<string[]>('/api/recipes/ingredient-names'),
   deleteRecipe: (id: string) => request<void>(`/api/recipes/${id}`, { method: 'DELETE' }),
   setRecipeSharing: (id: string, body: Sharing) =>
     request<SavedRecipe>(`/api/recipes/${id}/sharing`, { method: 'PUT', body }),
@@ -437,7 +456,11 @@ export const api = {
   acceptMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/accept`, { method: 'POST' }),
   cancelMeal: (id: string) => request<MealProposal>(`/api/meal-proposals/${id}/cancel`, { method: 'POST' }),
   updateMeal: (id: string, body: UpdateMeal) => request<Meal>(`/api/meal-plan/${id}`, { method: 'PATCH', body }),
-  removeMeal: (id: string) => request<void>(`/api/meal-plan/${id}`, { method: 'DELETE' }),
+  /** Takes a meal off the plan. With `unlessShopped`, one that's been shopped for stays, and the error (409) says what was bought. */
+  removeMeal: (id: string, unlessShopped = false) =>
+    request<void>(`/api/meal-plan/${id}${unlessShopped ? '?unlessShopped=1' : ''}`, { method: 'DELETE' }),
+  /** What a planned meal could be swapped for, and what each would do to the grocery list. */
+  mealSwaps: (id: string) => request<MealSwaps>(`/api/meal-plan/${id}/swaps`),
   recipeToList: (id: string, body: { listId: string; servings: number; skip: number[] }) =>
     request<{ added: number; merged: number }>(`/api/recipes/${id}/to-list`, { method: 'POST', body }),
   /** Address of the cookbook zip: all recipes, or the ones picked. */
@@ -476,6 +499,24 @@ export const api = {
     request<ChoreDayDetail>(`/api/chores/${id}/days/${day}/comments`, { method: 'POST', body: { body } }),
   removeChoreComment: (id: string, day: string, commentId: string) =>
     request<void>(`/api/chores/${id}/days/${day}/comments/${commentId}`, { method: 'DELETE' }),
+  /** People outside the household an adult can ask for help by text. */
+  textContacts: () => request<OutsideContact[]>('/api/text-requests/contacts'),
+  addTextContact: (body: CreateContact) => request<OutsideContact>('/api/text-requests/contacts', { method: 'POST', body }),
+  removeTextContact: (id: string) => request<void>(`/api/text-requests/contacts/${id}`, { method: 'DELETE' }),
+  /** Who was asked to help with an event, and what was said. Asking, replying and calling off answer with the same. */
+  textRequests: (eventId: string) => request<TextRequest[]>(`/api/text-requests?eventId=${eventId}`),
+  askHelper: (body: CreateTextRequest) => request<TextRequest[]>('/api/text-requests', { method: 'POST', body }),
+  replyToHelper: (id: string, body: string) => request<TextRequest[]>(`/api/text-requests/${id}/messages`, { method: 'POST', body: { body } }),
+  callOffHelper: (id: string) => request<TextRequest[]>(`/api/text-requests/${id}/cancel`, { method: 'POST' }),
+  /** Your own phone, for answering Homefarer by text. */
+  /** A picture someone texted back. A browser sends the sign-in cookie itself. */
+  textPicture: async (id: string) => ({ uri: `${serverUrl()}/api/text-requests/pictures/${id}`, ...(Platform.OS === 'web' ? {} : { headers: await authHeaders() }) }),
+  setServerTexts: (change: Partial<TextSettings>) => request<TextSettings>('/api/admin/server/texts', { method: 'PUT', body: change }),
+  myTextPhone: () => request<MyTextPhone>('/api/me/texts'),
+  linkTextPhone: (phone: string, timeZone: string) => request<MyTextPhone>('/api/me/texts', { method: 'POST', body: { phone, timeZone } }),
+  verifyTextPhone: (code: string) => request<MyTextPhone>('/api/me/texts/verify', { method: 'POST', body: { code: code.trim() } }),
+  setCheckinTexts: (checkin: boolean) => request<MyTextPhone>('/api/me/texts', { method: 'PUT', body: { checkin } }),
+  unlinkTextPhone: () => request<void>('/api/me/texts', { method: 'DELETE' }),
   shareLinks: (type: 'recipe' | 'list', id: string) =>
     request<ShareLink[]>(`/api/shares?type=${type}&id=${encodeURIComponent(id)}`),
   createShareLink: (body: CreateShareLink) =>

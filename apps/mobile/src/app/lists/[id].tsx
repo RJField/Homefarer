@@ -1,7 +1,7 @@
-import { cycleSpanLabel, cycleStart, formatAmount, hasCycleSpan, withoutCycleSpan, type Visibility } from '@homefarer/shared';
+import { cycleSpanLabel, cycleStart, hasCycleSpan, ingredientKey, withoutCycleSpan, type Visibility } from '@homefarer/shared';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { EntryPrompt, useCheckedAdd } from '@/components/checked-add';
 import { ClearPastMeals } from '@/components/clear-past-meals';
@@ -13,7 +13,7 @@ import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/com
 import { Spacing } from '@/constants/theme';
 import type { Household, ListItem, ShoppingList } from '@/lib/api';
 import { today } from '@/lib/dates';
-import { groupList, type ListGroup } from '@/lib/list-groups';
+import { groupList, oneRowEach, recipeLines, rowItems, type ListGroup, type ListRow } from '@/lib/list-groups';
 import { sinceLabel } from '@/components/shopping-trip-card';
 import {
   useArchiveList,
@@ -22,7 +22,9 @@ import {
   useIsOnline,
   useList,
   useMe,
+  useMoveItem,
   usePendingEdits,
+  useSetAmount,
   useSetSharing,
   useTickItem,
 } from '@/lib/queries';
@@ -79,6 +81,8 @@ function ListDetail() {
           <Items listId={id} items={open} household={household} myId={myId} />
         )
       ) : null}
+
+      {list.data.archivedAt ? null : <AtHome list={list.data} />}
 
       {/* Shows only when meals from before today still have groceries here. */}
       <ClearPastMeals listId={id} />
@@ -141,9 +145,18 @@ function Items({ listId, items, household, myId }: { listId: string; items: List
   const [grouping, setGrouping] = useListGrouping();
   const [onlyMine, setOnlyMine] = useState(false);
   const groups = groupList(items, grouping, myId, onlyMine);
+  // How much adding up was done: only worth saying when several recipes share something.
+  const rows = grouping === 'aisle' ? groups.flatMap((g) => g.rows) : [];
+  const fromRecipes = rows.filter((r) => recipeLines(rowItems(r)) > 0);
+  const lines = recipeLines(fromRecipes.flatMap(rowItems));
   return (
     <View style={styles.groups}>
       <GroupingBar grouping={grouping} onGrouping={setGrouping} onlyMine={onlyMine} onOnlyMine={setOnlyMine} />
+      {lines > fromRecipes.length ? (
+        <ThemedText type="small" themeColor="textSecondary" style={styles.addedUp}>
+          {`${lines} recipe lines added up to ${fromRecipes.length} things to buy`}
+        </ThemedText>
+      ) : null}
       {groups.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary" style={styles.emptyItems}>
           Nothing on here is yours.
@@ -152,6 +165,23 @@ function Items({ listId, items, household, myId }: { listId: string; items: List
         <Groups listId={listId} groups={groups} household={household} myId={myId} />
       )}
     </View>
+  );
+}
+
+/** What the coming meals use that was left off, so nobody wonders where the rice went. A tap opens the staples. */
+function AtHome({ list }: { list: ShoppingList }) {
+  const listed = new Set(list.items.map((i) => ingredientKey(i.text)));
+  const names = (list.atHome ?? []).filter((n) => !listed.has(ingredientKey(n)));
+  if (names.length === 0) return null;
+  return (
+    <Pressable accessibilityRole="link" accessibilityHint="Opens your staples" onPress={() => router.push('/staples')}>
+      <Card style={styles.banner}>
+        <ThemedText type="small">
+          <ThemedText type="smallBold">At home: </ThemedText>
+          {names.join(', ')}
+        </ThemedText>
+      </Card>
+    </Pressable>
   );
 }
 
@@ -164,7 +194,7 @@ function Basket({ listId, items, household, myId }: { listId: string; items: Lis
     detail: '',
     kind: 'aisle',
     personId: null,
-    rows: items.map((item) => ({ item, amount: formatAmount(item.quantity, item.unit), people: [] })),
+    rows: oneRowEach(items),
   };
   return (
     <View style={styles.groups}>
@@ -190,8 +220,11 @@ function Groups({
 }) {
   const tick = useTickItem(listId);
   const remove = useDeleteItem(listId);
+  const setAmount = useSetAmount(listId);
+  const move = useMoveItem(listId);
+  const sharedByAll = useList(listId).data?.visibility === 'household';
   const [folded, setFolded] = useState<string[]>([]);
-  const [details, setDetails] = useState<ListItem | null>(null);
+  const [details, setDetails] = useState<ListRow | null>(null);
   const isFolded = (key: string) => (foldedFrom ?? folded).includes(key);
   return (
     <>
@@ -206,7 +239,14 @@ function Groups({
           onOpen={setDetails}
         />
       ))}
-      <ItemSheet item={details} myId={myId} onClose={() => setDetails(null)} onRemove={(item) => remove(item.id)} />
+      <ItemSheet
+        row={details}
+        myId={myId}
+        onClose={() => setDetails(null)}
+        onRemove={(item) => remove(item.id)}
+        onAmount={setAmount}
+        onMove={sharedByAll ? move : undefined}
+      />
     </>
   );
 }
@@ -222,7 +262,7 @@ function ListTitle({ list, household }: { list: ShoppingList; household: Househo
     : name === 'Weekly groceries' && household && list.visibility === 'household'
       ? cycleSpanLabel(household.planCycle, cycleStart(household.planCycle, today()))
       : '';
-  const left = list.items.filter((i) => !i.checked).length;
+  const left = oneRowEach(list.items.filter((i) => !i.checked)).length;
   const subtitle = [span, list.items.length ? `${left} to get` : ''].filter(Boolean).join(' · ');
   return (
     <Stack.Screen
@@ -370,6 +410,7 @@ const styles = StyleSheet.create({
   items: { gap: 0, paddingVertical: Spacing.one },
   emptyItems: { paddingVertical: Spacing.two },
   groups: { gap: 0 },
+  addedUp: { paddingTop: Spacing.two },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   banner: { paddingVertical: Spacing.two },
 });

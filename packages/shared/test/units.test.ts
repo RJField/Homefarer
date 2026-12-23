@@ -10,7 +10,7 @@ describe("parseUnit", () => {
   });
 
   it("returns null for unknown units", () => {
-    expect(parseUnit("pinch")).toBeNull();
+    expect(parseUnit("glug")).toBeNull();
   });
 });
 

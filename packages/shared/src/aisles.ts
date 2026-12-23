@@ -1,4 +1,5 @@
 import { ingredientKey } from "./ingredients";
+import { parseUnit } from "./units";
 
 /**
  * Store sections for the shopping trip view, in the order most shops are
@@ -69,8 +70,15 @@ const PHRASES = Object.entries(AISLE_WORDS)
   .flatMap(([aisle, words]) => words.map((w) => ({ aisle: aisle as Aisle, phrase: ingredientKey(w) })))
   .sort((a, b) => b.phrase.length - a.phrase.length);
 
-/** The store section an item is most likely in. */
-export function aisleOf(text: string): Aisle {
+const CANNED = ["can", "jar", "dose"];
+const isCanned = (unit: string | null) => CANNED.includes(parseUnit(unit ?? "") ?? "");
+
+/** What a household's own aisle for something is kept under. Canned tomatoes and fresh ones each have theirs. */
+export const aisleKey = (text: string, unit: string | null): string => `${isCanned(unit) ? "can " : ""}${ingredientKey(text)}`;
+
+/** The store section an item is most likely in. Canned tomatoes aren't with the fresh ones, so the unit helps. */
+export function aisleOf(text: string, unit: string | null = null): Aisle {
+  if (isCanned(unit)) return "Pantry";
   const key = ` ${ingredientKey(text)} `;
   const lower = ` ${text.trim().toLowerCase()} `;
   for (const { aisle, phrase } of PHRASES) {

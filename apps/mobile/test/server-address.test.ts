@@ -31,6 +31,10 @@ describe('the server address someone types, pastes or scans', () => {
     expect(needsHttps('http://192.168.1.20:3000')).toBe(false);
     expect(needsHttps('http://nas.local')).toBe(false);
     expect(needsHttps('http://home.example.com')).toBe(true);
+    // Names that only look like an address on this network.
+    expect(needsHttps('http://10.example.com')).toBe(true);
+    expect(needsHttps('http://192.168.1.20.example.com')).toBe(true);
+    expect(needsHttps('http://172.32.0.1')).toBe(true);
   });
 });
 
@@ -46,11 +50,21 @@ describe('checking a server before moving to it', () => {
     expect(result).toMatchObject({ ok: false, message: expect.stringContaining("isn't a Homefarer server") });
   });
 
-  it("says when it can't be reached, and points at https", async () => {
+  it('never contacts a server elsewhere over plain http', async () => {
+    let asked = false;
+    const listening = async () => {
+      asked = true;
+      return new Response(JSON.stringify({ app: 'homefarer', version: '0.2.0' }));
+    };
+    expect(await checkServer('http://home.example.com', listening)).toMatchObject({ ok: false, message: expect.stringContaining('over https') });
+    expect(asked).toBe(false);
+    expect(await checkServer('http://192.168.1.20:3000', listening)).toEqual({ ok: true, version: '0.2.0' });
+  });
+
+  it("says when it can't be reached", async () => {
     const down = async () => {
       throw new TypeError('Network request failed');
     };
     expect(await checkServer('https://home.example.com', down)).toMatchObject({ ok: false, message: expect.stringContaining('Check the address') });
-    expect(await checkServer('http://home.example.com', down)).toMatchObject({ ok: false, message: expect.stringContaining('only connect over https') });
   });
 });

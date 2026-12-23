@@ -114,9 +114,9 @@ async function main() {
     ingredients: [
       { quantity: 400, unit: "g", name: "spaghetti" },
       { quantity: 2, unit: "tbsp", name: "olive oil" },
-      { quantity: 3, unit: "piece", name: "garlic cloves", note: "thinly sliced" },
+      { quantity: 3, unit: "clove", name: "garlic", note: "thinly sliced" },
       { quantity: 800, unit: "g", name: "canned tomatoes" },
-      { quantity: 1, unit: "piece", name: "basil bunch" },
+      { quantity: 1, unit: "bunch", name: "basil" },
       { quantity: 50, unit: "g", name: "parmesan", note: "grated" },
     ],
     prepSteps: ["Slice the garlic.", "Pick the basil leaves.", "Grate the parmesan.", "Put a large pot of salted water on to boil."],
@@ -185,7 +185,7 @@ async function main() {
     ingredients: [
       { quantity: 1, unit: "piece", name: "onion", note: "finely chopped" },
       { quantity: 2, unit: "piece", name: "carrots", note: "finely chopped" },
-      { quantity: 2, unit: "piece", name: "garlic cloves", note: "crushed" },
+      { quantity: 2, unit: "clove", name: "garlic", note: "crushed" },
       { quantity: 500, unit: "g", name: "beef mince" },
       { quantity: 800, unit: "g", name: "canned tomatoes" },
       { quantity: 250, unit: "g", name: "lasagne sheets" },

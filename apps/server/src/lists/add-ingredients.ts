@@ -1,10 +1,11 @@
-import { addAmounts, ingredientKey, scaleAmount, UNITS, type Amount, type Unit } from "@homefarer/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { addAmounts, amountIn, ingredientKey, isWhole, lineToJoin, scaleAmount, UNITS, type Amount, type Unit } from "@homefarer/shared";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 import type { Db } from "../db";
 import { listItem, listItemContribution, shoppingList } from "../db/schema";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type Item = typeof listItem.$inferSelect;
 
 export interface IngredientToAdd {
   name: string;
@@ -76,9 +77,9 @@ function combine(batches: IngredientBatch[]): Line[] {
       (match ?? unsized ?? lines.at(-1)!).parts.push(part);
     }
   }
-  // Nobody buys 1.5 onions: whole things are rounded up for the shop.
+  // Nobody buys 1.5 onions or half a can: whole things are rounded up for the shop.
   for (const l of lines) {
-    if (l.amount?.unit === "piece") l.amount = { ...l.amount, quantity: Math.ceil(l.amount.quantity - 1e-9) };
+    if (l.amount && isWhole(l.amount.unit)) l.amount = { ...l.amount, quantity: Math.ceil(l.amount.quantity - 1e-9) };
   }
   return lines;
 }
@@ -194,6 +195,8 @@ export async function addIngredientsToList(
  * Sets each line's amount to the total of the parts that put it on the list,
  * rounding whole things up only once. A line with no parts left (its meals were
  * taken off the plan) is removed. Lines already ticked are left as they are.
+ * What someone changed the amount by is kept on top, unless that leaves nothing
+ * to buy for parts that are still there.
  */
 export async function recomputeItems(tx: Tx, itemIds: string[]): Promise<void> {
   if (itemIds.length === 0) return;
@@ -211,17 +214,102 @@ export async function recomputeItems(tx: Tx, itemIds: string[]): Promise<void> {
     const amounts = mine.flatMap((p) =>
       p.quantity !== null && p.unit !== null && p.unit in UNITS ? [{ quantity: p.quantity, unit: p.unit as Unit }] : [],
     );
-    const lead = amounts.find((a) => item.unit !== null && item.unit in UNITS && sameDimension(a, { quantity: 0, unit: item.unit as Unit })) ?? amounts[0];
+    const adjust = amountIn(item.adjustQuantity, item.adjustUnit);
+    const lead = adjust ?? amounts.find((a) => item.unit !== null && item.unit in UNITS && sameDimension(a, { quantity: 0, unit: item.unit as Unit })) ?? amounts[0];
     let total: Amount | null = null;
     for (const a of amounts) {
       if (!lead || !sameDimension(a, lead)) continue;
       total = total ? addAmounts(total, a) : a;
     }
-    if (total?.unit === "piece") total = { ...total, quantity: Math.ceil(total.quantity - 1e-9) };
-    if (total?.quantity === item.quantity && total?.unit === item.unit) continue;
+    const adjusted = adjust && (total ? addAmounts(total, adjust) : adjust);
+    const keep = adjusted !== null && adjusted.quantity > 0;
+    if (keep) total = adjusted;
+    if (total && isWhole(total.unit)) total = { ...total, quantity: Math.ceil(total.quantity - 1e-9) };
+    if (total?.quantity === item.quantity && total?.unit === item.unit && (keep || !adjust)) continue;
     await tx
       .update(listItem)
-      .set({ quantity: total?.quantity ?? null, unit: total?.unit ?? null })
+      .set({ quantity: total?.quantity ?? null, unit: total?.unit ?? null, ...(keep ? {} : { adjustQuantity: null, adjustUnit: null }) })
       .where(eq(listItem.id, item.id));
   }
+}
+
+/**
+ * Someone set a line's amount by hand. Something one person typed or asked for
+ * just gets the new amount. A line that recipes or several people add to keeps
+ * their parts, and the difference beside them.
+ */
+export async function setAmount(tx: Tx, item: Item, amount: Amount): Promise<void> {
+  const parts = await tx.select().from(listItemContribution).where(eq(listItemContribution.listItemId, item.id));
+  let adjust: Amount | null = null;
+  const [only] = parts;
+  if (parts.length === 1 && (only!.source === "manual" || only!.source === "chat")) {
+    await tx.update(listItemContribution).set(amount).where(eq(listItemContribution.id, only!.id));
+  } else if (parts.length > 0) {
+    const added = parts.reduce((sum, p) => {
+      const a = amountIn(p.quantity, p.unit);
+      return a && sameDimension(a, amount) ? sum + a.quantity * UNITS[a.unit].toBase : sum;
+    }, 0);
+    const quantity = amount.quantity - added / UNITS[amount.unit].toBase;
+    // Less than a hundredth is rounding, not a change.
+    if (Math.abs(quantity) >= 0.01) adjust = { quantity, unit: amount.unit };
+  }
+  await tx
+    .update(listItem)
+    .set({ ...amount, adjustQuantity: adjust?.quantity ?? null, adjustUnit: adjust?.unit ?? null })
+    .where(eq(listItem.id, item.id));
+}
+
+/**
+ * Puts one typed or asked-for thing on a list. It joins the line for the same
+ * thing still to buy when the amounts add up, as a part with the id it was sent
+ * with, so sending it twice adds it once. Null when that id is taken elsewhere.
+ */
+export async function addTyped(
+  tx: Tx,
+  listId: string,
+  typed: { id?: string; text: string; quantity: number | null; unit: string | null; source: Item["source"]; addedBy: string },
+): Promise<{ item: Item; isNew: boolean } | null> {
+  if (typed.id) {
+    const before = await findLine(tx, listId, typed.id);
+    if (before) return { item: before.item, isNew: false };
+  }
+  const open = await tx.select().from(listItem).where(and(eq(listItem.listId, listId), eq(listItem.checked, false))).orderBy(asc(listItem.createdAt));
+  const line = lineToJoin(typed, open);
+  if (!line) {
+    const [item] = await tx.insert(listItem).values({ ...typed, listId }).onConflictDoNothing({ target: listItem.id }).returning();
+    return item ? { item, isNew: true } : null;
+  }
+  const [tracked] = await tx.select({ id: listItemContribution.id }).from(listItemContribution).where(eq(listItemContribution.listItemId, line.id)).limit(1);
+  if (!tracked) {
+    // Typed in by hand, so there's no record yet of where its amount came from.
+    await tx.insert(listItemContribution).values({
+      listItemId: line.id, source: line.source, quantity: line.quantity, unit: line.unit, addedBy: line.addedBy, createdAt: line.createdAt,
+    });
+  }
+  const { text: _, ...part } = typed;
+  const [added] = await tx
+    .insert(listItemContribution)
+    .values({ ...part, listItemId: line.id })
+    .onConflictDoNothing({ target: listItemContribution.id })
+    .returning({ id: listItemContribution.id });
+  if (!added) return null;
+  await recomputeItems(tx, [line.id]);
+  const [item] = await tx.select().from(listItem).where(eq(listItem.id, line.id));
+  return { item: item!, isNew: false };
+}
+
+/**
+ * The line an id on someone's device stands for: the line itself, or the one it
+ * joined on the server because somebody else had already added the same thing.
+ * `partId` is set for the second.
+ */
+export async function findLine(tx: Pick<Tx, "select">, listId: string, id: string): Promise<{ item: Item; partId: string | null } | null> {
+  const [own] = await tx.select().from(listItem).where(and(eq(listItem.id, id), eq(listItem.listId, listId)));
+  if (own) return { item: own, partId: null };
+  const [joined] = await tx
+    .select({ item: listItem })
+    .from(listItemContribution)
+    .innerJoin(listItem, eq(listItem.id, listItemContribution.listItemId))
+    .where(and(eq(listItemContribution.id, id), eq(listItem.listId, listId)));
+  return joined ? { item: joined.item, partId: id } : null;
 }

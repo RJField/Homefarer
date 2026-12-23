@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { forTripDays, startShoppingTripSchema, tripRequestSchema } from "@homefarer/shared";
+import { formatAmount, forTripDays, startShoppingTripSchema, tripRequestSchema } from "@homefarer/shared";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { loadAccess, viewersOf } from "../access";
 import type { AppEnv } from "../app";
 import type { Db } from "../db";
 import { chat, chatMessage, chatRead, listItem, member, shoppingList, shoppingTrip, tripRequest, user } from "../db/schema";
+import { addTyped } from "../lists/add-ingredients";
 import { notify } from "../live";
 import { pushTo } from "../push";
 import { tellChat } from "./chats";
@@ -55,7 +56,7 @@ async function loadRequest(db: Db, id: string): Promise<Request | undefined> {
 
 /** "2 l oat milk" */
 function requestLabel(r: Pick<Request, "text" | "quantity" | "unit">): string {
-  return [r.quantity === null ? null : `${r.quantity}${r.unit ? ` ${r.unit}` : ""}`, r.text].filter(Boolean).join(" ");
+  return [formatAmount(r.quantity, r.unit), r.text].filter(Boolean).join(" ");
 }
 
 /** A late addition as the chat and the shopper's list show it. */
@@ -410,11 +411,10 @@ export const trips = new Hono<AppEnv>()
       const list = picked ?? editable.find((l) => l.visibility === "household") ?? editable[0];
       if (!list) return c.json({ error: "None of this trip's lists are there any more" }, 404);
       // On the list as the person who asked for it.
-      const [item] = await db
-        .insert(listItem)
-        .values({ listId: list.id, text: r.text, quantity: r.quantity, unit: r.unit, source: "chat", addedBy: r.requestedBy })
-        .returning();
-      itemId = item!.id;
+      const added = await db.transaction((tx) =>
+        addTyped(tx, list.id, { text: r.text, quantity: r.quantity, unit: r.unit, source: "chat", addedBy: r.requestedBy }),
+      );
+      itemId = added!.item.id;
       await db.update(shoppingList).set({ updatedAt: new Date() }).where(eq(shoppingList.id, list.id));
       notify(await viewersOf(db, "shopping_list", list), { type: "list", id: list.id });
     }

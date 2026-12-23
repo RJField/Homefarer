@@ -1,7 +1,7 @@
 import { normalizeFoodText } from "./dietary";
 import { singular } from "./ingredients";
 import { FOODS, NUTRIENT_KEYS, type Food, type FoodGroup, type Nutrients } from "./nutrition-data";
-import { UNITS, type Unit } from "./units";
+import { isCounted, UNITS, type Unit } from "./units";
 
 /**
  * Estimates what's in a recipe from its ingredient list, with the food table
@@ -15,6 +15,8 @@ export interface NutritionIngredient {
   quantity: number | null;
   unit: Unit | null;
   name: string;
+  /** Where a can's size is: "400 g each". */
+  note?: string | null;
 }
 
 export interface MatchedIngredient {
@@ -79,7 +81,8 @@ const BELL_PEPPER = FOODS.find((f) => f.names[0] === "bell pepper")!;
  * counted without a unit: "2 peppers, sliced" are bell peppers.
  */
 export function foodFor(ing: NutritionIngredient): Food | null {
-  const food = matchFood(ing.name);
+  // "1 can tuna", "1 stick cinnamon": the unit can be part of which food it is.
+  const food = matchFood(isCounted(ing.unit) ? `${ing.unit} ${ing.name}` : ing.name);
   if (food?.names[0] === "black pepper" && (ing.unit === null || ing.unit === "piece") && (ing.quantity ?? 0) >= 1) {
     const words = norm(ing.name);
     if (!words.some((w) => ["black", "ground", "white", "peppercorn", "cracked", "pfeffer"].includes(w))) return BELL_PEPPER;
@@ -93,13 +96,13 @@ export function foodFor(ing: NutritionIngredient): Food | null {
 const COUNTERS: Record<string, number | "each"> = {
   clove: "each", zehe: "each", head: "each", can: "each", tin: "each", dose: "each",
   pinch: 0.4, prise: 0.4, msp: 0.4, dash: 1, sprig: 1, leaf: 0.5, slice: 30, scheibe: 30, handful: 30,
-  bunch: 30, bund: 30, stalk: 40, sheet: 18, strip: 25, jar: 300, packet: 200, packung: 200, pck: 10, becher: 200,
+  bunch: 30, bund: 30, stalk: 40, sheet: 18, strip: 25, jar: 300, packet: 200, packung: 200, pck: 10, "päckchen": 10, becher: 200,
 };
 
 /** Grams of one ingredient in the whole recipe, or null when it can't be told ("salt to taste"). */
 export function ingredientGrams(ing: NutritionIngredient, food: Food | null): number | null {
   const words = norm(ing.name);
-  const counter = words.find((w) => w in COUNTERS);
+  const counter = isCounted(ing.unit) ? ing.unit : words.find((w) => w in COUNTERS);
   const q = ing.quantity;
   if (q === null || !(q > 0)) {
     // "Salt to taste", "a drizzle of oil": a little, so it counts towards variety but hardly the numbers.
@@ -108,13 +111,15 @@ export function ingredientGrams(ing: NutritionIngredient, food: Food | null): nu
     if (food.group === "fat-oil") return 5;
     return null;
   }
+  const size = isCounted(ing.unit) ? /^(\d+(?:[.,]\d+)?) (g|kg|ml|l|oz|lb)\b/.exec(ing.note ?? "") : null;
+  if (size) return q * ingredientGrams({ quantity: Number(size[1]!.replace(",", ".")), unit: size[2] as Unit, name: ing.name }, food)!;
   if (ing.unit) {
     const def = UNITS[ing.unit];
     if (def.dimension === "mass") return q * def.toBase;
     if (def.dimension === "volume") return q * def.toBase * (food?.density ?? 1);
   }
   // A count: "2 onions", "1 can chickpeas", "3 cloves garlic", "a pinch of salt".
-  if (counter) {
+  if (counter && counter in COUNTERS) {
     const per = COUNTERS[counter]!;
     if (per === "each") return food?.each ? q * food.each : counter === "can" || counter === "tin" || counter === "dose" ? q * 400 : null;
     if (counter === "bunch" && food && food.group !== "herb-spice") return q * 250;

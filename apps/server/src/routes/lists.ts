@@ -1,13 +1,15 @@
 import {
-  createListItemSchema, createShoppingListSchema, daySchema, updateListItemSchema, visibilitySchema, type MealSlot,
+  aisleKey, amountIn, createListItemSchema, createShoppingListSchema, daySchema, ingredientKey, moveAisleSchema, updateListItemSchema, visibilitySchema, type MealSlot,
 } from "@homefarer/shared";
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { loadAccess, viewersOf, visibleTo } from "../access";
 import { aiFailure } from "../ai";
 import { aiForHousehold, aiForViewer, aiRecipesFor } from "../ai/household";
 import { alreadyListed, applyReply, leaveOffListed, otherItems, ownItems, type OwnItem } from "../checkin/apply";
+import type { AiImage } from "../ai/provider";
+import { PICTURE } from "../text/pictures";
 import { converseWithAi, type Reply } from "../checkin/converse";
 import { extractWithRules } from "../checkin/extract";
 import { asUser } from "../db/request";
@@ -15,9 +17,12 @@ import { notify } from "../live";
 import { applyChores, choresForAssistant } from "../chores/assistant";
 import { recipesForAssistant, type AssistantRecipe } from "../recipes/for-assistant";
 import type { AppEnv } from "../app";
-import { itemShare, listItem, listItemContribution, mealPlanEntry, recipe, shoppingList, user } from "../db/schema";
+import { householdAisle, itemShare, listItem, listItemContribution, mealPlanEntry, recipe, recipeIngredient, shoppingList, user } from "../db/schema";
+import { addTyped, findLine, recomputeItems, setAmount } from "../lists/add-ingredients";
 import { restoreForAdding } from "../lists/archive";
+import { leaveOffMeals } from "../lists/meal-groceries";
 import { clearPastMeals, pastMeals } from "../lists/past-meals";
+import { noteTick } from "../lists/purchases";
 import { tripItemTicked } from "./trips";
 
 const ITEM_TYPE = "shopping_list";
@@ -40,6 +45,7 @@ const pastMealsQuery = z.object({ today: z.iso.date(), listId: z.uuid().optional
 /** How many open items a list's card names on the Lists tab. */
 const LIST_PREVIEW = 3;
 
+type Viewer = AppEnv["Variables"]["viewer"];
 type ListRow = typeof shoppingList.$inferSelect;
 
 /** Tells everyone who can see the list that it changed. */
@@ -127,6 +133,42 @@ export async function itemSources(
   return byItem;
 }
 
+/**
+ * What the coming meals on a list use that isn't on it, because it's a staple
+ * or someone said it's at home. Named once each, as the first recipe names it.
+ */
+async function atHome(db: Parameters<typeof viewersOf>[0], viewer: AppEnv["Variables"]["viewer"], listId: string): Promise<string[]> {
+  // Yesterday in UTC, so nobody's today is counted as past whatever their time zone.
+  const since = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const rows = await db
+    .select({ name: recipeIngredient.name, skipKeys: mealPlanEntry.skipKeys })
+    .from(mealPlanEntry)
+    .innerJoin(recipe, and(eq(recipe.id, mealPlanEntry.recipeId), visibleTo(db, viewer, "recipe", recipe)))
+    .innerJoin(recipeIngredient, eq(recipeIngredient.recipeId, recipe.id))
+    .where(
+      and(
+        eq(mealPlanEntry.listId, listId),
+        gte(mealPlanEntry.day, since),
+        sql`cardinality(${mealPlanEntry.skipKeys}) > 0`,
+        visibleTo(db, viewer, "meal_plan", mealPlanEntry),
+      ),
+    )
+    .orderBy(asc(mealPlanEntry.day), asc(recipeIngredient.position));
+  const names = new Map<string, string>();
+  for (const r of rows) {
+    const key = ingredientKey(r.name);
+    if (r.skipKeys.includes(key) && !names.has(key)) names.set(key, r.name);
+  }
+  return [...names.values()];
+}
+
+/** Where the household finds things, by aisleKey: only what someone moved. A private list goes by its viewer's household. */
+async function householdAisles(db: Parameters<typeof viewersOf>[0], viewer: Viewer, list: ListRow) {
+  const home = list.householdId ?? [...viewer.memberships.keys()][0];
+  const rows = home ? await db.select().from(householdAisle).where(eq(householdAisle.householdId, home)) : [];
+  return new Map(rows.map((r) => [r.key, r.aisle]));
+}
+
 const shareSchema = z
   .object({
     householdId: z.string().nullable(),
@@ -198,6 +240,95 @@ async function listSummaries(
   });
 }
 
+/** One turn with the Home assistant, in the app or by text: see the /:id/assistant route. */
+export async function askAssistant(viewer: Viewer, listId: string, asked: unknown, images: AiImage[] = []) {
+  const input = assistantSchema.safeParse(asked);
+  // The AI can take many seconds, so no transaction is open while it thinks:
+  // what it needs is read in a short one first, and its answer saved in another (see app.ts).
+  const prep = await asUser(viewer.userId, async (db) => {
+    const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, listId) });
+    const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
+    if (!list || !access?.edit) return { error: "Not found", status: 404 } as const;
+    if (!input.success) return { error: "Write a message first", status: 400 } as const;
+    // A shared list follows its household's choice; a private one, its owner's household.
+    const ai = list.householdId ? await aiForHousehold(db, list.householdId, viewer.userId) : await aiForViewer(db, viewer);
+    if (!ai) return { error: "AI is off", status: 409 } as const;
+
+    // Recipes follow the person's own household's choice: they're the person's to show.
+    const ownHousehold = [...viewer.memberships.keys()][0];
+    const recipesOn = !ownHousehold || (await aiRecipesFor(db, [ownHousehold])).get(ownHousehold) !== false;
+    const history = input.data.history.slice(-12);
+    const mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: new Date(Date.now() - HOME_MEMORY_MS), label: "Home" });
+    const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
+    // What they asked just now, and what they said just before, so "and something with rice?" still finds rice.
+    const asking = [input.data.message, ...history.filter((t) => t.from === "person").slice(-2).map((t) => t.text)].join(" ");
+    const found = recipesOn ? await recipesForAssistant(db, viewer, asking) : null;
+    const chores = await choresForAssistant(db, viewer, input.data.today ?? new Date().toISOString().slice(0, 10));
+    return { list, ai, history, mine, others, found, chores, message: input.data.message };
+  });
+  if ("error" in prep) return { error: prep.error, status: prep.status };
+  const { list, ai, history, mine, others, found, chores, message } = prep;
+  const recipes: AssistantRecipe[] = found?.recipes ?? [];
+
+  let reply: Reply | null = null;
+  let failure = "";
+  try {
+    reply = await converseWithAi(ai, {
+      history, mine, others, message, place: "home",
+      recipes: found ? { list: found.recipes, total: found.total } : null,
+      chores: chores?.text,
+      images,
+    });
+  } catch (e) {
+    failure = aiFailure(ai, "in the Home assistant", e);
+  }
+  const fallback = reply === null;
+
+  return asUser(viewer.userId, async (db) => {
+    let listed: string[] = [];
+    const choreTalk = !reply && ABOUT_CHORES.test(message);
+    if (!reply) {
+      const extracted = await leaveOffListed(db, list.id, choreTalk || message === PICTURE ? [] : extractWithRules(message).items);
+      listed = extracted.listed;
+      reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false, recipes: [] };
+    }
+    const r = reply;
+    const done = await db.transaction((tx) =>
+      applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: "Home" }),
+    );
+    const choresDone = chores && r.chores ? await applyChores(db, viewer, chores, r.chores) : null;
+    const choresChanged = choresDone?.changed ?? false;
+    const changed = done.put.length > 0 || done.removed.length > 0;
+    const parts = done.summary ? [done.summary] : [];
+    if (choresDone?.summary) parts.push(choresDone.summary);
+    if (listed.length > 0) parts.push(alreadyListed(listed));
+    if (fallback && choreTalk) {
+      const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
+      parts.push(`The AI didn't answer${why}, so I couldn't do anything with chores. Try again, or use the Chores tab.`);
+    }
+    else if (fallback && images.length > 0) {
+      const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
+      parts.push(`The AI couldn't look at your picture${why}. Could you say it in words?`);
+    }
+    else if (fallback) {
+      // Says why, so whoever runs the server can fix it. Never secret: no keys in these.
+      const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
+      parts.push(
+        changed || listed.length > 0
+          ? `The AI didn't answer${why}, so I went by what you typed.`
+          : `The AI didn't answer${why}. Try a plain item, like "2 lemons".`,
+      );
+    }
+    else if (r.say) parts.push(r.say);
+    else if (!changed && !choresDone?.summary) parts.push("Got it.");
+    // Something put on an archived list brings it back.
+    if (changed) await announce(db, done.put.length > 0 ? await restoreForAdding(db, list) : list);
+    // The recipes it named, to open from the reply. Only ones this person can see.
+    const pointed = r.recipes.flatMap((ref) => recipes.filter((x) => x.ref === ref).map(({ id, title }) => ({ id, title })));
+    return { answer: { reply: parts.join(" "), changed, choresChanged, recipes: pointed } };
+  });
+}
+
 export const lists = new Hono<AppEnv>()
   /** The lists in use. Archived ones are under /archived. */
   .get("/", async (c) => {
@@ -261,10 +392,12 @@ export const lists = new Hono<AppEnv>()
       .from(itemShare)
       .where(and(eq(itemShare.itemType, ITEM_TYPE), eq(itemShare.itemId, list.id)));
     const sources = await itemSources(db, viewer, items);
+    const aisles = await householdAisles(db, viewer, list);
     return c.json({
       ...list,
       sharedWith: shares.map((s) => s.userId),
-      items: items.map((i) => ({ ...i, sources: sources.get(i.id) ?? [] })),
+      atHome: await atHome(db, viewer, list.id),
+      items: items.map((i) => ({ ...i, sources: sources.get(i.id) ?? [], aisle: aisles.get(aisleKey(i.text, i.unit)) ?? null })),
     });
   })
 
@@ -338,22 +471,13 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = await parse(createListItemSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    const [row] = await db
-      .insert(listItem)
-      .values({ ...input, listId: list.id, addedBy: viewer.userId })
-      .onConflictDoNothing({ target: listItem.id })
-      .returning();
-    if (!row) {
-      // Sent before (an offline edit replayed): return what is stored, if it belongs to this list.
-      const existing = await db.query.listItem.findFirst({
-        where: and(eq(listItem.id, input.id!), eq(listItem.listId, list.id)),
-      });
-      return existing ? c.json(existing, 200) : c.json({ error: "Item id already used" }, 409);
-    }
+    // The same thing still to buy gets the amount added. An offline edit sent again finds what it did the first time.
+    const added = await db.transaction((tx) => addTyped(tx, list.id, { ...input, addedBy: viewer.userId }));
+    if (!added) return c.json({ error: "Item id already used" }, 409);
     // Adding to an archived list (an edit made offline before it was put away, say) brings it back.
     await db.update(shoppingList).set({ updatedAt: new Date(), archivedAt: null }).where(eq(shoppingList.id, list.id));
     await announce(db, list);
-    return c.json(row, 201);
+    return c.json(added.item, added.isNew ? 201 : 200);
   })
 
   /**
@@ -367,87 +491,8 @@ export const lists = new Hono<AppEnv>()
    * it adds what it can read with the rules.
    */
   .post("/:id/assistant", async (c) => {
-    const { viewer } = c.var;
-    const input = assistantSchema.safeParse(await c.req.json().catch(() => undefined));
-    // The AI can take many seconds, so no transaction is open while it thinks:
-    // what it needs is read in a short one first, and its answer saved in another (see app.ts).
-    const prep = await asUser(viewer.userId, async (db) => {
-      const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
-      const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
-      if (!list || !access?.edit) return { error: "Not found", status: 404 } as const;
-      if (!input.success) return { error: "Write a message first", status: 400 } as const;
-      // A shared list follows its household's choice; a private one, its owner's household.
-      const ai = list.householdId ? await aiForHousehold(db, list.householdId, viewer.userId) : await aiForViewer(db, viewer);
-      if (!ai) return { error: "AI is off", status: 409 } as const;
-
-      // Recipes follow the person's own household's choice: they're the person's to show.
-      const ownHousehold = [...viewer.memberships.keys()][0];
-      const recipesOn = !ownHousehold || (await aiRecipesFor(db, [ownHousehold])).get(ownHousehold) !== false;
-      const history = input.data.history.slice(-12);
-      const mine = await ownItems(db, { listId: list.id, userId: viewer.userId, since: new Date(Date.now() - HOME_MEMORY_MS), label: "Home" });
-      const others = await otherItems(db, list.id, new Set(mine.map((m) => m.itemId)));
-      // What they asked just now, and what they said just before, so "and something with rice?" still finds rice.
-      const asking = [input.data.message, ...history.filter((t) => t.from === "person").slice(-2).map((t) => t.text)].join(" ");
-      const found = recipesOn ? await recipesForAssistant(db, viewer, asking) : null;
-      const chores = await choresForAssistant(db, viewer, input.data.today ?? new Date().toISOString().slice(0, 10));
-      return { list, ai, history, mine, others, found, chores, message: input.data.message };
-    });
-    if ("error" in prep) return c.json({ error: prep.error }, prep.status);
-    const { list, ai, history, mine, others, found, chores, message } = prep;
-    const recipes: AssistantRecipe[] = found?.recipes ?? [];
-
-    let reply: Reply | null = null;
-    let failure = "";
-    try {
-      reply = await converseWithAi(ai, {
-        history, mine, others, message, place: "home",
-        recipes: found ? { list: found.recipes, total: found.total } : null,
-        chores: chores?.text,
-      });
-    } catch (e) {
-      failure = aiFailure(ai, "in the Home assistant", e);
-    }
-    const fallback = reply === null;
-
-    return asUser(viewer.userId, async (db) => {
-      let listed: string[] = [];
-      const choreTalk = !reply && ABOUT_CHORES.test(message);
-      if (!reply) {
-        const extracted = await leaveOffListed(db, list.id, choreTalk ? [] : extractWithRules(message).items);
-        listed = extracted.listed;
-        reply = { say: "", add: extracted.add, change: [], remove: [], nothingNeeded: false, recipes: [] };
-      }
-      const r = reply;
-      const done = await db.transaction((tx) =>
-        applyReply(tx, { listId: list.id, listName: list.name, userId: viewer.userId, reply: r, mine, label: "Home" }),
-      );
-      const choresDone = chores && r.chores ? await applyChores(db, viewer, chores, r.chores) : null;
-      const choresChanged = choresDone?.changed ?? false;
-      const changed = done.put.length > 0 || done.removed.length > 0;
-      const parts = done.summary ? [done.summary] : [];
-      if (choresDone?.summary) parts.push(choresDone.summary);
-      if (listed.length > 0) parts.push(alreadyListed(listed));
-      if (fallback && choreTalk) {
-        const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
-        parts.push(`The AI didn't answer${why}, so I couldn't do anything with chores. Try again, or use the Chores tab.`);
-      }
-      else if (fallback) {
-        // Says why, so whoever runs the server can fix it. Never secret: no keys in these.
-        const why = failure ? ` (${failure.replace(/[.\s]+$/, "")})` : "";
-        parts.push(
-          changed || listed.length > 0
-            ? `The AI didn't answer${why}, so I went by what you typed.`
-            : `The AI didn't answer${why}. Try a plain item, like "2 lemons".`,
-        );
-      }
-      else if (r.say) parts.push(r.say);
-      else if (!changed && !choresDone?.summary) parts.push("Got it.");
-      // Something put on an archived list brings it back.
-      if (changed) await announce(db, done.put.length > 0 ? await restoreForAdding(db, list) : list);
-      // The recipes it named, to open from the reply. Only ones this person can see.
-      const pointed = r.recipes.flatMap((ref) => recipes.filter((x) => x.ref === ref).map(({ id, title }) => ({ id, title })));
-      return c.json({ reply: parts.join(" "), changed, choresChanged, recipes: pointed });
-    });
+    const done = await askAssistant(c.var.viewer, c.req.param("id"), await c.req.json().catch(() => undefined));
+    return "error" in done ? c.json({ error: done.error }, done.status) : c.json(done.answer);
   })
 
   .patch("/:id/items/:itemId", async (c) => {
@@ -457,19 +502,54 @@ export const lists = new Hono<AppEnv>()
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
     const input = await parse(updateListItemSchema, c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
-    const where = and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id));
-    const before = await db.query.listItem.findFirst({ where });
+    const before = (await findLine(db, list.id, c.req.param("itemId")))?.item;
     if (!before) return c.json({ error: "Not found" }, 404);
+    const where = eq(listItem.id, before.id);
+    // An amount set by hand stays when a meal adds to the line later.
+    const amount = input.quantity ? amountIn(input.quantity, input.unit ?? before.unit) : null;
+    if (amount) {
+      await db.transaction((tx) => setAmount(tx, before, amount));
+      delete input.quantity;
+      delete input.unit;
+    }
     const ticked = input.checked !== undefined && input.checked !== before.checked;
     const [row] = await db
       .update(listItem)
-      .set(ticked ? { ...input, checkedBy: input.checked ? viewer.userId : null, checkedAt: input.checked ? new Date() : null } : input)
+      .set({
+        ...input, updatedAt: new Date(),
+        ...(ticked ? { checkedBy: input.checked ? viewer.userId : null, checkedAt: input.checked ? new Date() : null } : {}),
+      })
       .where(where)
       .returning();
     if (!row) return c.json({ error: "Not found" }, 404);
-    if (ticked) await tripItemTicked(db, viewer, list, row);
+    if (ticked) {
+      await noteTick(db, viewer, list, row);
+      await tripItemTicked(db, viewer, list, row);
+    }
     await announce(db, list);
     return c.json(row);
+  })
+
+  /** Moves an item to another aisle, and remembers it for the household's lists from now on. */
+  .put("/:id/items/:itemId/aisle", async (c) => {
+    const { db, viewer } = c.var;
+    const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
+    const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
+    if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
+    // What's on a private list is nobody else's to know, so it isn't remembered for everyone.
+    if (list.householdId === null || list.visibility !== "household" || !viewer.memberships.has(list.householdId)) {
+      return c.json({ error: "Aisles are remembered from lists the whole household shares" }, 400);
+    }
+    const input = await parse(moveAisleSchema, c.req.raw);
+    if (input instanceof z.ZodError) return c.json({ error: "Pick an aisle" }, 400);
+    const line = await findLine(db, list.id, c.req.param("itemId"));
+    if (!line) return c.json({ error: "Not found" }, 404);
+    await db
+      .insert(householdAisle)
+      .values({ householdId: list.householdId, key: aisleKey(line.item.text, line.item.unit), aisle: input.aisle, addedBy: viewer.userId })
+      .onConflictDoUpdate({ target: [householdAisle.householdId, householdAisle.key], set: { aisle: input.aisle, addedBy: viewer.userId } });
+    await announce(db, list);
+    return c.json({ aisle: input.aisle });
   })
 
   .delete("/:id/items/:itemId", async (c) => {
@@ -477,7 +557,18 @@ export const lists = new Hono<AppEnv>()
     const list = await db.query.shoppingList.findFirst({ where: eq(shoppingList.id, c.req.param("id")) });
     const access = list && (await loadAccess(db, viewer, ITEM_TYPE, list));
     if (!list || !access?.edit) return c.json({ error: "Not found" }, 404);
-    await db.delete(listItem).where(and(eq(listItem.id, c.req.param("itemId")), eq(listItem.listId, list.id)));
+    const line = await findLine(db, list.id, c.req.param("itemId"));
+    if (line?.partId) {
+      // What this person added joined someone else's line: only their part goes.
+      const partId = line.partId;
+      await db.transaction(async (tx) => {
+        await tx.delete(listItemContribution).where(eq(listItemContribution.id, partId));
+        await recomputeItems(tx, [line.item.id]);
+      });
+    } else if (line) {
+      await leaveOffMeals(db, line.item);
+      await db.delete(listItem).where(eq(listItem.id, line.item.id));
+    }
     await announce(db, list);
     return c.body(null, 204);
   });

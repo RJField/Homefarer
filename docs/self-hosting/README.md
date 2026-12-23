@@ -197,7 +197,7 @@ AI is off by default, and every feature works without it. What changes when it's
 
 | Feature | Without AI | With AI |
 | --- | --- | --- |
-| Recipe import | Reads web pages that publish recipe data, and PDFs with "Ingredients" and "Method" headings, using rules, and builds the mise en place from the ingredients | Also reads pages and PDFs without that structure, and rewrites each recipe so all prep comes first. Falls back to the rules if the AI fails |
+| Recipe import | Reads web pages that publish recipe data, and PDFs with "Ingredients" and "Method" headings, using rules, and builds the mise en place from the ingredients | Also reads pages and PDFs without that structure, and rewrites each recipe so all prep comes first. Gives an ingredient the name the household already uses for the same thing, and shows each change before saving. Falls back to the rules if the AI fails |
 | Recipe tags | Suggestions from simple rules | Also asks the AI, and shows its ideas first |
 | Let's build a recipe | Not available | Asks a few questions, suggests three dishes and writes the recipe. Sends the answers, what's in the kitchen if the person starts from that, and the household's dietary needs as one list without names. Nothing is kept on the server until the recipe is saved. Each question, set of ideas and recipe is one AI call |
 | Chores from a letter | Not available | Reads photos of a letter into chores and calendar events to check. Sends the photos and today's date, and nobody's name. The photos and the letter's text aren't kept on the server. Each letter is one AI call. Needs a model that can read pictures |
@@ -205,7 +205,7 @@ AI is off by default, and every feature works without it. What changes when it's
 | Home add box | Checks spelling and duplicates against a word list from [Open Food Facts](https://world.openfoodfacts.org) (ODbL) plus the household's own words | A short chat with the same assistant: fixes typos, spots what's already on the list, can change what it just added, and (if the owner turns it on) can look through recipes the person can open |
 | Food for thought | Simple facts about the next 7 days of meals | Three short notes, read out by a different member of the household each day |
 
-What is sent: for recipes, only the recipe's text (plus the tag names already used, for tag ideas). For a letter, its photos and today's date. For the check-in and the add box, the person's own messages and the assistant's replies in that chat, and the item names on the list; never names or other members' messages. For Food for thought, each meal's day, slot and title, and the tags and ingredients of recipes the person can open; never who eats or planned what. For Let's build a recipe, what's listed in the table above; never whose dietary needs they are.
+What is sent: for recipes, only the recipe's text or photos, plus the ingredient names the person's recipes and the household's staples already use, so an import can reuse them (and, for tag ideas, the tag names already used). For a letter, its photos and today's date. For the check-in and the add box, the person's own messages and the assistant's replies in that chat, and the item names on the list; never names or other members' messages. For Food for thought, each meal's day, slot and title, and the tags and ingredients of recipes the person can open; never who eats or planned what. For Let's build a recipe, what's listed in the table above; never whose dietary needs they are.
 
 | Setting | Use |
 | --- | --- |
@@ -230,6 +230,51 @@ A household on its own AI never falls back to the server's: if its key stops wor
 | `off` | Only the server's AI. |
 
 Each person can make up to 60 AI calls an hour (`AI_LIMIT_PER_HOUR`, 0 for no cap), so a runaway client or a stranger can't run up your AI bill. Over the cap, imports and tags use the simple rules and the chat features say to try again later.
+
+### Text messages (optional)
+
+Off by default. With it on:
+
+- An adult can ask **someone without Homefarer** (a grandparent, a sitter) to help with a family event. They get a plain text, reply in their own words, and their yes or no shows on the event. If they say yes they get a reminder. Anything they ask is passed on to whoever asked them, who can answer from the event.
+- Everyone in the household can link **their own phone** (Household, You, Text Homefarer) and answer the weekly check-in by text, or, with AI on, text the Home assistant ("we need milk", "I did the bins").
+
+Replies arrive at `PUBLIC_URL/api/public/texts/incoming`, so whatever sends the texts has to be able to reach your server over https. Each one is checked against the provider's signature, and texts from numbers nobody here knows are dropped without being kept.
+
+| Setting | Use |
+| --- | --- |
+| `TEXT_PROVIDER=android` | Your own Android phone and SIM, through the open-source [SMS Gateway for Android](https://sms-gate.app) app. Texts cost what your phone plan charges, and no texting company beyond your own carrier sees them. Set `TEXT_GATEWAY_URL`, `TEXT_GATEWAY_USER`, `TEXT_GATEWAY_PASSWORD` and `TEXT_GATEWAY_SIGNING_KEY`. |
+| `TEXT_PROVIDER=twilio` | A [Twilio](https://www.twilio.com) number, paid per message. Twilio sees every text and the numbers. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM` (the number, or a messaging service's `MG…` id). |
+| `TEXT_LIMIT_PER_DAY` | Most texts one household can send in 24 hours (default 100, 0 for no cap). |
+| `TEXT_PICTURE_DAYS` | How long pictures from people outside the household are kept (default 30 days, 0 for as long as the event). They're in the database, so in backups too. |
+
+**An Android phone.** Install the app from its site and turn on its local server. `TEXT_GATEWAY_URL` is the phone's address, such as `http://192.168.1.20:8080` (give the phone a fixed address in your router), and the user and password are on the app's Home tab. The signing key is under Settings, Webhooks. Then tell the phone where replies go, once for texts and once for picture messages:
+
+```bash
+curl -u USER:PASSWORD -H "Content-Type: application/json" \
+  -d '{"url": "https://homefarer.example.com/api/public/texts/incoming", "event": "sms:received"}' \
+  http://192.168.1.20:8080/webhooks
+
+curl -u USER:PASSWORD -H "Content-Type: application/json" \
+  -d '{"url": "https://homefarer.example.com/api/public/texts/incoming", "event": "mms:downloaded"}' \
+  http://192.168.1.20:8080/webhooks
+```
+
+For pictures, also give the app its MMS permissions, and turn on mobile data and MMS downloads on the phone. The app leaves out pictures over its own size limit (Settings, Inbox, 1 MB by default).
+
+The phone sends every text it receives to that address, so use a spare phone and SIM rather than your own. The phone's clock has to be right: signatures more than 5 minutes off are refused.
+
+**Twilio.** In the console, open the number's messaging settings and set "A message comes in" to a webhook, `https://homefarer.example.com/api/public/texts/incoming`, with HTTP POST. The address has to match `PUBLIC_URL` exactly, since it's part of the signature. Some countries ask you to register before a number may send texts.
+
+**Stopping it.** Whoever runs the server has a "Text messages" switch on the Household page. Turning it off counts from the next text, with no restart: nothing is sent, reminders included, and texts that arrive aren't read or kept (STOP is still remembered). Tell people who said yes yourself while it's off. Under it are switches for asking people outside the household, for AI reading their replies, for pictures, and for members texting Homefarer.
+
+**Pictures.** With AI on, members can text a photo, such as a handwritten shopping list or an empty pack, and Homefarer uses it like words. Their photos go to your AI and aren't kept. A picture from someone outside the household shows on the event, for whoever sees it; AI uses it only to understand their answer. There's a "Pictures" switch next to the others. Picture messages (MMS) can cost more than texts and don't work with every carrier or country, and photos sent over iMessage or RCS may not arrive. Twilio keeps its own copy of each picture until you delete it there.
+
+Good to know:
+
+- **What someone outside sees:** the words you send them (shown in full before they go), your first name and the household's name. Nothing else about the household, and the AI that reads their reply sees only that conversation.
+- **STOP** ends all texts to a number, for every household on the server, until it texts START.
+- **A sender's number can be faked.** Someone who knows a member's number could add things to the grocery list or change chores by text, but never see an answer: those go to the real phone.
+- Numbers are kept in your database, and are only shown to the household's adults (your own only to you).
 
 ### Usage analytics (optional)
 

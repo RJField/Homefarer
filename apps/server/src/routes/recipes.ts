@@ -1,9 +1,9 @@
 import {
   addRecipeToListSchema, autoChapters, coverCast, cookbookRequestSchema, defaultCookbookTitle, MAX_COOKBOOK_RECIPES,
   settleChapters, type ChapterPlan, MAX_TAG_SUGGESTIONS, normalizeTag, recipeInputSchema, suggestTags, visibilitySchema,
-  type RecipeDraft,
+  ingredientKey, categoryKey, type RecipeDraft, type RenamedIngredient,
 } from "@homefarer/shared";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { strToU8, zipSync } from "fflate";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -24,11 +24,14 @@ import { aiFailure, AiUnavailable, MAX_RECIPE_TEXT, type Ai } from "../ai";
 import { aiForViewer, recipeLanguageForViewer } from "../ai/household";
 import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
-import { photoDraft, structureRecipe, structureRecipeFromPhotos, toDraft } from "../ai/recipe-format";
+import { photoDraft, settleNames, structureRecipe, structureRecipeFromPhotos, toDraft } from "../ai/recipe-format";
 import { pagePhotos, photosFailure } from "../recipes/photos";
 import { addIngredientsToList } from "../lists/add-ingredients";
+import { recipeChanged } from "../lists/meal-groceries";
+import { ingredientsOf } from "../lists/meal-needs";
 import { restoreForAdding } from "../lists/archive";
 import { aiTagSuggestions } from "../ai/recipe-tags";
+import { householdCategories } from "./ingredients";
 
 const ITEM_TYPE = "recipe";
 
@@ -52,6 +55,8 @@ const suggestTagsSchema = z.object({
 
 /** Most of the family's own tags shown to the AI, so it reuses their words. */
 const MAX_KNOWN_TAGS = 80;
+/** Most of the household's ingredient names shown to the AI on import. */
+const MAX_KNOWN_NAMES = 200;
 
 async function parse<T extends z.ZodType>(schema: T, req: Request): Promise<z.infer<T> | z.ZodError> {
   const body = await req.json().catch(() => undefined);
@@ -229,6 +234,9 @@ export const recipes = new Hono<AppEnv>()
     }
   })
 
+  /** What the household calls its ingredients, for ideas while typing a recipe. */
+  .get("/ingredient-names", async (c) => c.json(await ingredientNames(c.var.db, c.var.viewer)))
+
   /** Reads a recipe from a web page. Nothing is saved: the app shows it for checking first. */
   .post("/import/url", async (c) => {
     const input = await parse(z.object({ url: z.url() }), c.req.raw);
@@ -292,8 +300,10 @@ export const recipes = new Hono<AppEnv>()
       return c.json({ error: "Reading photos needs AI, and it's turned off for your household.", code: "ai_off" }, 422);
     }
     let read;
+    let named;
     try {
-      read = photoDraft(await structureRecipeFromPhotos(using.ai, images, using.language), images.length);
+      named = settleNames(await structureRecipeFromPhotos(using.ai, images, using.language, using.known), using.known);
+      read = photoDraft(named.answer, images.length);
     } catch (e) {
       const { status, ...failure } = photosFailure(using.ai, "reading recipe photos", e);
       return c.json(failure, status);
@@ -301,7 +311,7 @@ export const recipes = new Hono<AppEnv>()
     if (!read) {
       return c.json({ error: "No recipe found in these photos. Check they show the recipe's pages, in good light.", code: "no_recipe" }, 422);
     }
-    return c.json({ ...read.draft, importedWith: "ai" as const, notice: null, photos: read.info });
+    return c.json({ ...read.draft, importedWith: "ai" as const, notice: null, renamed: named.renamed, photos: read.info });
   })
 
   /**
@@ -369,7 +379,10 @@ export const recipes = new Hono<AppEnv>()
     return c.json({ ...full, conflicts });
   })
 
-  /** Replaces the recipe's content. Anyone who can manage it may edit it. */
+  /**
+   * Replaces the recipe's content. Anyone who can manage it may edit it. Meals
+   * still to come that use it get the new ingredients on their grocery list.
+   */
   .put("/:id", async (c) => {
     const { db, viewer } = c.var;
     const r = await loadRecipe(db, c.req.param("id"));
@@ -379,6 +392,7 @@ export const recipes = new Hono<AppEnv>()
     const input = await parse(recipeInputSchema.omit({ householdId: true, visibility: true }), c.req.raw);
     if (input instanceof z.ZodError) return c.json({ error: z.treeifyError(input) }, 400);
     const { ingredients, ...fields } = input;
+    const before = { ingredients: await ingredientsOf(db, r.id), servings: r.servings };
     const saved = await db.transaction(async (tx) => {
       const [row] = await tx.update(recipe).set(fields).where(eq(recipe.id, r.id)).returning();
       await tx.delete(recipeIngredient).where(eq(recipeIngredient.recipeId, r.id));
@@ -387,6 +401,8 @@ export const recipes = new Hono<AppEnv>()
       }
       return row!;
     });
+    const home = [...viewer.memberships.keys()][0];
+    await recipeChanged(db, viewer, r.id, before, home ? await householdCategories(db, home) : []);
     notify(await viewersOf(db, ITEM_TYPE, saved), { type: "recipe", id: saved.id });
     return c.json(await withIngredients(db, saved));
   })
@@ -480,14 +496,45 @@ function importAi(viewer: AppEnv["Variables"]["viewer"]): Promise<Ai | null> {
 function importWith(viewer: AppEnv["Variables"]["viewer"]): Promise<ImportAi | null> {
   return asUser(viewer.userId, async (tx) => {
     const ai = await aiForViewer(tx, viewer);
-    return ai ? { ai, language: await recipeLanguageForViewer(tx, viewer) } : null;
+    if (!ai) return null;
+    const known = (await ingredientNames(tx, viewer)).slice(0, MAX_KNOWN_NAMES);
+    return { ai, language: await recipeLanguageForViewer(tx, viewer), known };
   });
 }
 
-/** The AI for an import, and the household's recipe language (null keeps the source's own). */
-type ImportAi = { ai: Ai; language: string | null };
+/**
+ * What the household calls its ingredients, most used first: one name for each,
+ * as most of the recipes the person can see write it, then its staples and
+ * other answered ingredients that no recipe uses yet.
+ */
+async function ingredientNames(db: Db, viewer: AppEnv["Variables"]["viewer"]): Promise<string[]> {
+  const rows = await db
+    .select({ name: recipeIngredient.name, uses: count() })
+    .from(recipeIngredient)
+    .innerJoin(recipe, eq(recipe.id, recipeIngredient.recipeId))
+    .where(visibleTo(db, viewer, ITEM_TYPE, recipe))
+    .groupBy(recipeIngredient.name)
+    .orderBy(desc(count()), asc(recipeIngredient.name));
+  const byKey = new Map<string, { name: string; uses: number }>();
+  for (const r of rows) {
+    const name = r.name.replace(/\s+/g, " ").trim();
+    // A line the rules couldn't read is kept whole as its name. That's no name to reuse.
+    if (!name || name.length > 60) continue;
+    const same = byKey.get(ingredientKey(name));
+    if (same) same.uses += r.uses;
+    else byKey.set(ingredientKey(name), { name, uses: r.uses });
+  }
+  const names = [...byKey.values()].sort((a, b) => b.uses - a.uses).map((n) => n.name);
+  const home = [...viewer.memberships.keys()][0];
+  const have = new Set(names.map(categoryKey));
+  const others = home ? (await householdCategories(db, home)).filter((e) => !have.has(e.key)).map((e) => e.name) : [];
+  return [...names, ...others];
+}
 
-type ImportResult = RecipeDraft & { importedWith: "ai" | "rules"; notice: string | null };
+/** The AI for an import, the household's recipe language (null keeps the source's own) and its ingredient names. */
+type ImportAi = { ai: Ai; language: string | null; known: string[] };
+
+type ImportResult = RecipeDraft & { importedWith: "ai" | "rules"; notice: string | null; renamed?: RenamedIngredient[] };
 
 /**
  * Hands the recipe text to the AI when one is set up, so the result is in the
@@ -498,10 +545,11 @@ async function withAi(
   using: ImportAi | null, ruled: RecipeDraft | null, text: string, sourceUrl: string | null, imageUrl: string | null,
 ): Promise<ImportResult | null> {
   if (using && text.length <= MAX_RECIPE_TEXT) {
-    const { ai, language } = using;
+    const { ai, language, known } = using;
     try {
-      const draft = toDraft(await structureRecipe(ai, text, language), sourceUrl, imageUrl);
-      if (draft) return { ...draft, importedWith: "ai", notice: null };
+      const { answer, renamed } = settleNames(await structureRecipe(ai, text, language, known), known);
+      const draft = toDraft(answer, sourceUrl, imageUrl);
+      if (draft) return { ...draft, importedWith: "ai", notice: null, renamed };
     } catch (e) {
       aiFailure(ai, "reading a recipe", e);
       const notice = "The AI couldn't read this recipe, so it was read with simple rules. Check the steps.";

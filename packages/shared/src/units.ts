@@ -3,13 +3,30 @@
  * merging "200 g butter" and "0.5 kg butter" must always give 700 g.
  */
 
-export type Dimension = "mass" | "volume" | "count";
+/** Containers and parts things are counted in: a word for one, and for several. German recipes keep their own words. */
+export const COUNTED = {
+  clove: ["clove", "cloves"], can: ["can", "cans"], jar: ["jar", "jars"], packet: ["packet", "packets"],
+  bunch: ["bunch", "bunches"], head: ["head", "heads"], stalk: ["stalk", "stalks"], sprig: ["sprig", "sprigs"],
+  slice: ["slice", "slices"], stick: ["stick", "sticks"], sheet: ["sheet", "sheets"], strip: ["strip", "strips"],
+  leaf: ["leaf", "leaves"], handful: ["handful", "handfuls"], pinch: ["pinch", "pinches"], dash: ["dash", "dashes"],
+  zehe: ["Zehe", "Zehen"], dose: ["Dose", "Dosen"], bund: ["Bund", "Bund"], becher: ["Becher", "Becher"],
+  packung: ["Packung", "Packungen"], "päckchen": ["Päckchen", "Päckchen"], scheibe: ["Scheibe", "Scheiben"],
+  prise: ["Prise", "Prisen"], msp: ["Msp.", "Msp."],
+} as const satisfies Record<string, readonly [string, string]>;
+export type CountedUnit = keyof typeof COUNTED;
+
+/** Each counted unit only adds up with itself: 2 cloves and 1 head of garlic aren't 3 of anything. */
+export type Dimension = "mass" | "volume" | "count" | CountedUnit;
 
 interface UnitDef {
   dimension: Dimension;
-  /** Factor to the base unit of the dimension: grams, millilitres or pieces. */
+  /** Factor to the base unit of the dimension: grams, millilitres or pieces (1 for anything counted). */
   toBase: number;
 }
+
+const counted = Object.fromEntries(Object.keys(COUNTED).map((u) => [u, { dimension: u, toBase: 1 }])) as {
+  [U in CountedUnit]: { dimension: U; toBase: 1 };
+};
 
 export const UNITS = {
   g: { dimension: "mass", toBase: 1 },
@@ -23,6 +40,7 @@ export const UNITS = {
   cup: { dimension: "volume", toBase: 236.5882365 },
   floz: { dimension: "volume", toBase: 29.5735295625 },
   piece: { dimension: "count", toBase: 1 },
+  ...counted,
 } as const satisfies Record<string, UnitDef>;
 
 export type Unit = keyof typeof UNITS;
@@ -40,14 +58,28 @@ const ALIASES: Record<string, Unit> = {
   "fl oz": "floz",
   pc: "piece", pcs: "piece", pieces: "piece", x: "piece",
   // German recipes: Teelöffel, Esslöffel, Gramm, Stück.
-  tl: "tsp", el: "tbsp", gramm: "g", stk: "piece",
+  tl: "tsp", el: "tbsp", gramm: "g", stk: "piece", "stück": "piece",
+  tin: "can", tins: "can", pck: "päckchen",
+  ...Object.fromEntries(Object.entries(COUNTED).map(([unit, [, many]]) => [many.toLowerCase().replace(/\.$/, ""), unit as CountedUnit])),
 };
+
+export const isCounted = (unit: string | null): unit is CountedUnit => unit !== null && Object.hasOwn(COUNTED, unit);
+
+/** Bought whole: nobody buys 1.5 onions or half a can. */
+export const isWhole = (unit: string): boolean => unit === "piece" || isCounted(unit);
+
+/** The unit as written after an amount: "3 cloves", "1 can", "2 fl oz". Empty for plain counted things. */
+export function unitLabel(unit: string | null, quantity: number): string {
+  if (!unit || unit === "piece") return "";
+  if (isCounted(unit)) return COUNTED[unit][quantity > 1 ? 1 : 0];
+  return unit === "floz" ? "fl oz" : unit;
+}
 
 /** Normalises a written unit ("Tablespoons", "kg", "fl oz") to a known unit, or null. */
 export function parseUnit(raw: string): Unit | null {
   const key = raw.trim().toLowerCase().replace(/\.$/, "");
-  if (key in UNITS) return key as Unit;
-  return ALIASES[key] ?? null;
+  if (Object.hasOwn(UNITS, key)) return key as Unit;
+  return Object.hasOwn(ALIASES, key) ? ALIASES[key]! : null;
 }
 
 export interface Amount {
@@ -68,6 +100,7 @@ export type UnitSystem = "metric" | "us";
 /** Picks a readable unit for a base quantity, such as 1600 g -> 1.6 kg. */
 function display(baseQuantity: number, dimension: Dimension, system: UnitSystem): Amount {
   if (dimension === "count") return { quantity: baseQuantity, unit: "piece" };
+  if (dimension !== "mass" && dimension !== "volume") return { quantity: baseQuantity, unit: dimension };
   if (system === "metric") {
     const unit: Unit = dimension === "mass"
       ? baseQuantity >= 1000 ? "kg" : "g"

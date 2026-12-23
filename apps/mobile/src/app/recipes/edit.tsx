@@ -4,15 +4,16 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { NameIdeas, RenamedNames } from '@/components/ingredient-names';
 import { PhotoCheck } from '@/components/photo-check';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Card, Chip, ErrorText, Loading, Screen, TextField } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
-import { takeDraft, type ImportedDraft } from '@/lib/draft';
+import { pendingDraft, setDraft, type ImportedDraft } from '@/lib/draft';
 import { keys, useMe, useRecipe } from '@/lib/queries';
 import { discardPhotos } from '@/lib/recipe-photos';
-import { ingredientsToText, linesToList, textToIngredients } from '@/lib/recipe-text';
+import { changedLine, ingredientsToText, linesToList, renameInSteps, renameLine, textToIngredients } from '@/lib/recipe-text';
 import { RequireSession } from '@/lib/session';
 
 /** Check-and-save screen, for an imported recipe, a new one, or editing (?id=…). */
@@ -32,7 +33,7 @@ const EMPTY: RecipeDraft = {
 function EditRecipe() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const existing = useRecipe(id);
-  const [draft] = useState(() => (id ? null : (takeDraft() ?? EMPTY)));
+  const [draft] = useState(() => (id ? null : (pendingDraft() ?? EMPTY)));
   if (id && existing.isPending) return <Loading />;
   const start = id ? existing.data : draft;
   if (!start) return <ErrorText error={existing.error ?? 'Recipe not found'} />;
@@ -48,6 +49,8 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
   const [prep, setPrep] = useState(start.prepMinutes ? String(start.prepMinutes) : '');
   const [cook, setCook] = useState(start.cookMinutes ? String(start.cookMinutes) : '');
   const [ingredients, setIngredients] = useState(ingredientsToText(start.ingredients));
+  /** The ingredient line being typed on, for name ideas; -1 for none. */
+  const [typingLine, setTypingLine] = useState(-1);
   const [mise, setMise] = useState(start.prepSteps.join('\n'));
   const [steps, setSteps] = useState(start.steps.join('\n'));
   const [tags, setTags] = useState(start.tags.join(', '));
@@ -58,10 +61,21 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
   // Photos of a recipe are never kept: saving (or leaving) deletes them from the device.
   useEffect(() => (start.photos ? discardPhotos : undefined), [start.photos]);
 
+  const names = useMemo(() => textToIngredients(ingredients, start.ingredients).map((i) => i.name), [ingredients, start.ingredients]);
+
+  /** Changes a name the AI chose back to the recipe's own, or the other way round, in the steps too. */
+  function swapName(was: string, now: string) {
+    setIngredients(renameLine(ingredients, was, now, start.ingredients));
+    // With another ingredient under the same name, there's no telling which one a step means.
+    if (names.filter((n) => n === was).length > 1) return;
+    setMise(renameInSteps(mise, was, now));
+    setSteps(renameInSteps(steps, was, now));
+  }
+
   async function save() {
     setBusy(true);
     setError(null);
-    const parsed = textToIngredients(ingredients);
+    const parsed = textToIngredients(ingredients, start.ingredients);
     const body: RecipeDraft = {
       title: title.trim(),
       description: start.description,
@@ -84,6 +98,7 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
             householdId: household?.id ?? null,
             visibility: share && household ? 'household' : 'private',
           });
+      if (!id) setDraft(null);
       await qc.invalidateQueries({ queryKey: keys.recipes });
       // The recipe page then asks about any ingredients the household hasn't said are staples or not.
       router.dismissTo({ pathname: '/recipes/[id]', params: { id: saved.id, staples: '1' } });
@@ -107,6 +122,7 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
         </ThemedText>
       ) : null}
       {start.photos ? <PhotoCheck draft={start} photos={start.photos} /> : null}
+      {start.renamed?.length ? <RenamedNames renamed={start.renamed} names={names} onSwap={swapName} /> : null}
       {start.notice ? <ErrorText error={new Error(start.notice)} /> : null}
       <Card>
         <TextField label="Title" value={title} onChangeText={setTitle} />
@@ -141,7 +157,23 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
         <ThemedText type="small" themeColor="textSecondary">
           One per line, like "200 g butter, softened". A line ending in ":" starts a group.
         </ThemedText>
-        <TextField multiline value={ingredients} onChangeText={setIngredients} style={styles.area} />
+        <TextField
+          multiline
+          value={ingredients}
+          onChangeText={(text) => {
+            setTypingLine(changedLine(ingredients, text));
+            setIngredients(text);
+          }}
+          style={styles.area}
+        />
+        <NameIdeas
+          text={ingredients}
+          line={typingLine}
+          onPick={(text) => {
+            setIngredients(text);
+            setTypingLine(-1);
+          }}
+        />
       </Card>
 
       <Card>
@@ -153,7 +185,7 @@ function Form({ id, start }: { id?: string; start: ImportedDraft }) {
         <Button
           kind="secondary"
           title="Rebuild from ingredients"
-          onPress={() => setMise(buildMiseEnPlace(textToIngredients(ingredients)).join('\n'))}
+          onPress={() => setMise(buildMiseEnPlace(textToIngredients(ingredients, start.ingredients)).join('\n'))}
         />
       </Card>
 

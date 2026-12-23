@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { draftToText } from "../recipes/from-text";
 import { AiUnavailable, type Ai } from "./provider";
-import { aiRecipeSchema, toDraft } from "./recipe-format";
+import { aiRecipeSchema, toDraft, UNIT_RULE } from "./recipe-format";
 
 /** What both steps are told about the conversation. */
 export interface BuildContext {
@@ -71,7 +71,7 @@ The house format is mise en place first:
 
 Ingredients:
 - One entry per ingredient, and every ingredient the steps use. quantity is a number (0.5 for a half), or null for "to taste".
-- unit is one of g, kg, oz, lb, ml, l, tsp, tbsp, cup, floz, or null for counted things ("3 eggs"). Prefer metric.
+- ${UNIT_RULE} Prefer metric.
 - name is the plain ingredient ("onion"); preparation such as "finely chopped" goes in note.
 - group is a heading such as "For the sauce" when the dish has parts, or null.
 

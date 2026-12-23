@@ -95,6 +95,27 @@ const envSchema = z.object({
   /** How many AI calls one person can make in an hour. 0 means no cap. */
   AI_LIMIT_PER_HOUR: tidy(z.coerce.number().int().min(0).default(60)),
   /**
+   * Text messages, off by default: asking people outside the household for
+   * help, and answering the check-in and the Home assistant by text.
+   * "android": your own Android phone and SIM, through the open-source SMS
+   * Gateway for Android app. "twilio": a Twilio number, paid per message.
+   */
+  TEXT_PROVIDER: tidy(z.enum(["off", "android", "twilio"]).default("off")),
+  /** The gateway's API address: http://<phone>:8080, or https://api.sms-gate.app/3rdparty/v1. */
+  TEXT_GATEWAY_URL: tidy(z.url().optional()),
+  TEXT_GATEWAY_USER: tidy(z.string().optional()),
+  TEXT_GATEWAY_PASSWORD: tidy(z.string().optional()),
+  /** The gateway app's webhook signing key, which proves a reply came from that phone. */
+  TEXT_GATEWAY_SIGNING_KEY: tidy(z.string().min(8).optional()),
+  TWILIO_ACCOUNT_SID: tidy(z.string().optional()),
+  TWILIO_AUTH_TOKEN: tidy(z.string().optional()),
+  /** The Twilio number that texts come from (+44...), or a messaging service (MG...). */
+  TWILIO_FROM: tidy(z.string().optional()),
+  /** Most texts one household can send in 24 hours. 0 means no cap. */
+  TEXT_LIMIT_PER_DAY: tidy(z.coerce.number().int().min(0).default(100)),
+  /** Days to keep pictures that people outside the household text back. 0 keeps them as long as the event. */
+  TEXT_PICTURE_DAYS: tidy(z.coerce.number().int().min(0).default(30)),
+  /**
    * Who can make an account. "invite": the first person, then only people
    * with a household invitation for that email address. "open": anyone who
    * can reach the server.
