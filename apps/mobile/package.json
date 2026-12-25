@@ -6,7 +6,7 @@
   "dependencies": {
     "@better-auth/expo": "^1.7.30",
     "@better-auth/passkey": "1.7.30",
-    "@expo/ui": "~58.2.0",
+    "@expo/ui": "~59.0.5",
     "@homefarer/shared": "workspace:*",
     "@kingstinct/react-native-healthkit": "16.2.0",
     "@react-native-async-storage/async-storage": "2.2.0",
