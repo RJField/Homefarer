@@ -18,17 +18,17 @@
     "auth:schema": "auth generate --config src/auth.ts --output src/db/schema/auth.ts --yes"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.22.0",
-    "@better-auth/expo": "^1.7.30",
-    "@better-auth/passkey": "1.7.30",
+    "@anthropic-ai/sdk": "^1.24.0",
+    "@better-auth/expo": "^1.7.31",
+    "@better-auth/passkey": "1.7.31",
     "@fontsource/fraunces": "^5.3.2",
     "@fontsource/inter": "^5.3.2",
     "@homefarer/shared": "workspace:*",
     "@hono/node-server": "^2.1.13",
-    "better-auth": "^1.7.30",
+    "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "fflate": "^0.8.4",
-    "hono": "^5.0.3",
+    "hono": "^5.0.5",
     "nodemailer": "^10.6.7",
     "pdfkit": "^0.21.0",
     "postgres": "^4.3.0",
@@ -36,7 +36,7 @@
     "undici": "^8.14.1",
     "unpdf": "^3.1.0",
     "web-push": "^4.0.0",
-    "ws": "^8.23.3",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -44,7 +44,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
     "@types/ws": "^8.18.2",
-    "auth": "^1.7.30",
+    "auth": "^1.7.31",
     "drizzle-kit": "^0.31.11",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
