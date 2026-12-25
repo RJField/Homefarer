@@ -38,7 +38,7 @@ FROM web-${WEB_APP} AS web
 # pg_dump and pg_restore for backups, with the libraries they need, from the
 # official Postgres image on the same Debian release as node:22-slim. They
 # stay in their own folder, so the app's own libraries are untouched.
-FROM postgres:17-bookworm AS pgtools
+FROM postgres:19-bookworm AS pgtools
 RUN set -eu; mkdir -p /pgtools/bin /pgtools/lib; \
     for tool in pg_dump pg_restore; do cp /usr/lib/postgresql/17/bin/$tool /pgtools/bin/; done; \
     ldd /pgtools/bin/pg_dump /pgtools/bin/pg_restore | awk '/=> \// { print $3 }' | sort -u | \
