@@ -113,6 +113,16 @@ function ChoreForm({ chore }: { chore?: Chore }) {
   return (
     <Screen>
       <Stack.Screen options={{ title: chore ? 'Change chore' : 'New chore' }} />
+      {!chore && me.data?.ai ? (
+        <Card>
+          <ThemedText type="smallBold">Got a letter?</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Take a photo of a note from school, the dentist or the landlord. It finds what needs doing and by when, and you
+            check it before anything is added.
+          </ThemedText>
+          <Button kind="secondary" title="From a letter" onPress={() => router.replace('/chores/letter')} />
+        </Card>
+      ) : null}
       <Card>
         <TextField label="What" value={title} onChangeText={setTitle} placeholder="e.g. Bins out, Clean the gutters, Walk the dog" />
         <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} placeholder="How it's done, where things are" multiline />

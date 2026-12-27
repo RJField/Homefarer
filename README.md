@@ -53,6 +53,7 @@ The app is laid out as a house. **Home** is the house itself, and each of the fo
 ### Utility room: chores
 
 - Repeating chores, assigned by an adult, with a "Mine", "Everyone" and "All chores" view. A chore can be shared by several people: it shows on each of their lists and calendars, and is done for everyone once any of them ticks it off. Ticked-off chores move to the bottom of their day. Missed chores stay visible until someone does them, and anyone can say "I'll do it" for one that still needs someone.
+- **From a letter** (under New chore, needs AI): photograph a note from school, the dentist or the landlord, and the AI finds what it asks for. Things to do become chores, set for the day before they're due, and trips and appointments become family calendar events. Each shows the words in the letter it came from, with anything doubtful flagged (no day given, or a weekday that doesn't match the date). Change, untick, or add them all; nothing is saved before that, and the photos and the letter's text are never kept. The owner and adults can use it.
 - Chores can be for a pet (the flea treatment for Biscuit) and show in each person's Google Calendar.
 
 ### Living room: chats, events and household

@@ -41,7 +41,7 @@ export function cropPage(page: Page, rect: CropRect): Promise<Page> {
  * New pages from the camera. On phones with the document scanner, the person shoots several pages in a row and
  * saves them together; elsewhere it's one photo at a time.
  */
-export async function takePages(room: number): Promise<{ pages: Page[]; scanner: boolean }> {
+export async function takePages(room: number, what = 'recipe'): Promise<{ pages: Page[]; scanner: boolean }> {
   if (room <= 0) return { pages: [], scanner: false };
   const scanned = await scanPages(room);
   if (scanned) {
@@ -50,7 +50,7 @@ export async function takePages(room: number): Promise<{ pages: Page[]; scanner:
   }
   if (Platform.OS !== 'web') {
     const allowed = await ImagePicker.requestCameraPermissionsAsync();
-    if (!allowed.granted) throw new Error('Allow the camera in Settings to take photos of recipes.');
+    if (!allowed.granted) throw new Error(`Allow the camera in Settings to take a photo of a ${what}.`);
   }
   const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
   if (shot.canceled) return { pages: [], scanner: false };

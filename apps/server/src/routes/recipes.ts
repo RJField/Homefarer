@@ -1,7 +1,7 @@
 import {
   addRecipeToListSchema, autoChapters, coverCast, cookbookRequestSchema, defaultCookbookTitle, MAX_COOKBOOK_RECIPES,
   settleChapters, type ChapterPlan, MAX_TAG_SUGGESTIONS, normalizeTag, recipeInputSchema, suggestTags, visibilitySchema,
-  ingredientKey, categoryKey, type RecipeDraft, type RenamedIngredient, MAX_PHOTO_BYTES, MAX_PHOTO_PAGES, MAX_PHOTOS_BYTES,
+  ingredientKey, categoryKey, type RecipeDraft, type RenamedIngredient,
 } from "@homefarer/shared";
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { strToU8, zipSync } from "fflate";
@@ -20,13 +20,12 @@ import { cookbookPdf, cookbookPrint, printNotes } from "../recipes/cookbook-book
 import { aiChapters } from "../ai/cookbook-chapters";
 import { exportFamilies } from "../recipes/family";
 import { recipeFromHtml } from "../recipes/schema-org";
-import { aiFailure, AiNoImages, AiUnavailable, MAX_RECIPE_TEXT, type Ai, type AiImage } from "../ai";
-import { AiLimitReached } from "../ai/limit";
+import { aiFailure, AiUnavailable, MAX_RECIPE_TEXT, type Ai } from "../ai";
 import { aiForViewer, recipeLanguageForViewer } from "../ai/household";
 import { draftToText, pageText, recipeFromText } from "../recipes/from-text";
 import { looksLikePdf, MAX_PDF_BYTES, pdfText } from "../recipes/pdf-text";
 import { photoDraft, settleNames, structureRecipe, structureRecipeFromPhotos, toDraft } from "../ai/recipe-format";
-import { imageType } from "../recipes/photos";
+import { pagePhotos, photosFailure } from "../recipes/photos";
 import { addIngredientsToList } from "../lists/add-ingredients";
 import { recipeChanged } from "../lists/meal-groceries";
 import { ingredientsOf } from "../lists/meal-needs";
@@ -293,20 +292,9 @@ export const recipes = new Hono<AppEnv>()
    * fallback. The photos are only held in memory for the request.
    */
   .post("/import/photos", async (c) => {
-    const length = Number(c.req.header("content-length") ?? 0);
-    if (length > MAX_PHOTOS_BYTES + 64 * 1024) return c.json({ error: "Those photos are too big together" }, 413);
-    const form = await c.req.formData().catch(() => null);
-    const files = (form?.getAll("page") ?? []).filter((f): f is File => f instanceof File);
-    if (files.length === 0) return c.json({ error: "Add a photo of the recipe" }, 400);
-    if (files.length > MAX_PHOTO_PAGES) return c.json({ error: `Up to ${MAX_PHOTO_PAGES} pages at a time` }, 400);
-    const images: AiImage[] = [];
-    for (const [n, file] of files.entries()) {
-      if (file.size > MAX_PHOTO_BYTES) return c.json({ error: `Page ${n + 1} is too big` }, 413);
-      const data = new Uint8Array(await file.arrayBuffer());
-      const mediaType = imageType(data);
-      if (!mediaType) return c.json({ error: `Page ${n + 1} isn't a photo the app can read (JPEG, PNG or WebP)` }, 400);
-      images.push({ mediaType, data });
-    }
+    const sent = await pagePhotos(c.req.raw, "recipe");
+    if ("error" in sent) return c.json({ error: sent.error }, sent.status);
+    const { images } = sent;
     const using = await importWith(c.var.viewer);
     if (!using) {
       return c.json({ error: "Reading photos needs AI, and it's turned off for your household.", code: "ai_off" }, 422);
@@ -317,12 +305,8 @@ export const recipes = new Hono<AppEnv>()
       named = settleNames(await structureRecipeFromPhotos(using.ai, images, using.language, using.known), using.known);
       read = photoDraft(named.answer, images.length);
     } catch (e) {
-      const reason = aiFailure(using.ai, "reading recipe photos", e);
-      if (e instanceof AiNoImages) {
-        return c.json({ error: "Your household's AI model can't read pictures. Pick one that can in Household › AI.", code: "ai_no_images" }, 422);
-      }
-      if (e instanceof AiLimitReached) return c.json({ error: reason, code: "ai_failed" }, 429);
-      return c.json({ error: "Couldn't reach the AI to read your photos. Try again in a moment.", code: "ai_failed" }, 502);
+      const { status, ...failure } = photosFailure(using.ai, "reading recipe photos", e);
+      return c.json(failure, status);
     }
     if (!read) {
       return c.json({ error: "No recipe found in these photos. Check they show the recipe's pages, in good light.", code: "no_recipe" }, 422);

@@ -192,6 +192,8 @@ function Root() {
             <Stack.Screen name="visitors/ip" options={{ title: 'Activity from an address' }} />
             <Stack.Screen name="events/edit" options={{ title: 'Family calendar' }} />
             <Stack.Screen name="chores/edit" options={{ title: 'Chore' }} />
+            <Stack.Screen name="chores/letter" options={{ title: 'From a letter' }} />
+            <Stack.Screen name="chores/letter-check" options={{ title: 'Check what it found' }} />
             <Stack.Screen name="chores/day" options={{ title: 'Chore' }} />
             <Stack.Screen name="s/[token]" options={{ title: 'Shared' }} />
             <Stack.Screen name="invite/[id]" options={{ title: 'Join household' }} />

@@ -27,6 +27,10 @@ Today an adult picks who does each chore by hand. Let each household choose how 
 
 The server already answers with an assignee for each time a chore comes up, not only for the chore, so rotations can give each time its own person without changing the app's screens. Google Calendar would then get one event per time instead of one repeating event, for the next few weeks, topped up when the app is opened.
 
+### Letters by email
+
+A photo of a letter can already become chores and calendar events. Let people forward an email from school the same way. The reading (`apps/server/src/ai/letter.ts`) already takes plain text, and the check screen doesn't mind where the letter came from; what's missing is a way for a server to receive mail, and somewhere for a letter to wait until someone checks it.
+
 ### More from chores
 
 - Show "Done" in Google Calendar too, by changing that one time of the repeating event.

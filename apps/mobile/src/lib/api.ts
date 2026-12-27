@@ -53,6 +53,7 @@ import type {
   WaitingInvitations,
   IngredientCategoryEntry,
   StaplesToConfirm,
+  LetterReading,
   ListItem,
   Me,
   Meal,
@@ -198,6 +199,33 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   // 202 and 204 replies (like the test notification) have no body to parse.
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Sends photos of pages, in order, to be read. */
+async function sendPages<T>(path: string, pages: { uri: string }[], fields: Record<string, string> = {}): Promise<T> {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  for (const [n, page] of pages.entries()) {
+    const name = `page-${n + 1}.jpg`;
+    if (Platform.OS === 'web') form.append('page', new File([await (await fetch(page.uri)).blob()], name, { type: 'image/jpeg' }));
+    // React Native's FormData takes a file by its uri.
+    else form.append('page', { uri: page.uri, name, type: 'image/jpeg' } as unknown as Blob);
+  }
+  const res = await fetch(`${serverUrl()}${path}`, {
+    method: 'POST',
+    headers: await authHeaders(),
+    body: form,
+    credentials: Platform.OS === 'web' ? 'include' : 'omit',
+  });
+  const body = (await res.json().catch(() => ({}))) as T & { error?: unknown; code?: unknown };
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      typeof body.error === 'string' ? body.error : `Upload failed (${res.status})`,
+      typeof body.code === 'string' ? body.code : undefined,
+    );
+  }
+  return body;
 }
 
 export interface AssistantTurn {
@@ -346,30 +374,9 @@ export const api = {
     return body;
   },
   /** Reads a recipe from photos of its pages, in order. The photos aren't kept on the server. */
-  importRecipePhotos: async (pages: { uri: string }[]): Promise<ImportedDraft> => {
-    const form = new FormData();
-    for (const [n, page] of pages.entries()) {
-      const name = `page-${n + 1}.jpg`;
-      if (Platform.OS === 'web') form.append('page', new File([await (await fetch(page.uri)).blob()], name, { type: 'image/jpeg' }));
-      // React Native's FormData takes a file by its uri.
-      else form.append('page', { uri: page.uri, name, type: 'image/jpeg' } as unknown as Blob);
-    }
-    const res = await fetch(`${serverUrl()}/api/recipes/import/photos`, {
-      method: 'POST',
-      headers: await authHeaders(),
-      body: form,
-      credentials: Platform.OS === 'web' ? 'include' : 'omit',
-    });
-    const body = (await res.json().catch(() => ({}))) as ImportedDraft & { error?: unknown; code?: unknown };
-    if (!res.ok) {
-      throw new ApiError(
-        res.status,
-        typeof body.error === 'string' ? body.error : `Upload failed (${res.status})`,
-        typeof body.code === 'string' ? body.code : undefined,
-      );
-    }
-    return body;
-  },
+  importRecipePhotos: (pages: { uri: string }[]) => sendPages<ImportedDraft>('/api/recipes/import/photos', pages),
+  /** Reads a letter into chores and events to check. Nothing is saved, and the photos aren't kept on the server. */
+  readLetterPhotos: (pages: { uri: string }[], today: string) => sendPages<LetterReading>('/api/letters/read/photos', pages, { today }),
   /** "Let's build a recipe": the cook's next question, or its ideas. Nothing is saved. */
   buildTurn: (body: BuildTurnInput) => request<BuildTurn>('/api/recipe-builder/turn', { method: 'POST', body }),
   /** The recipe for the dish picked, or the same one with a change made. Not saved until createRecipe. */
