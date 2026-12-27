@@ -56,6 +56,9 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   under it, on the list and in the shop. Amounts that don't add up share a
   line ("300 g + 2"). What was left off because it's at home is named at the
   end.
+- **Fixed: ticking something off no longer shuffles the rest of the list.**
+  Groceries added together keep their order, by name. "In the basket" shows the
+  last thing ticked off first.
 - **Typed items join the line that's already there**: type "2 onions" when
   recipes need 3 and the app offers "Make it 5".
 - **Change how much to buy**: tap an item and type the amount. Your change
@@ -94,6 +97,15 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   changes, and add the recipe to your collection. It points out clashes with
   the household's dietary needs, which are sent to the AI as one list without
   names.
+
+### Weekly menu
+
+- **Food for thought** no longer remarks on things nearly every recipe has,
+  such as garlic, onions, oil and herbs, and doesn't count them as fruit and
+  veg. An ingredient has to be in three meals to be called a favourite.
+- **A planned meal's details list its ingredients**, in amounts for the number
+  of people it's planned for.
+- **Tap a meal's name** in the weekly menu to open its recipe.
 
 ### Privacy
 

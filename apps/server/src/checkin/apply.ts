@@ -4,6 +4,7 @@ import { and, asc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { Db } from "../db";
 import { listItem, listItemContribution } from "../db/schema";
 import { addIngredientsToList, recomputeItems } from "../lists/add-ingredients";
+import { itemOrder } from "../lists/order";
 import type { MyItem, Reply } from "./converse";
 import type { WantedItem } from "./extract";
 
@@ -61,7 +62,7 @@ export async function otherItems(db: Db, listId: string, skip: Set<string>): Pro
     .select({ id: listItem.id, text: listItem.text, quantity: listItem.quantity, unit: listItem.unit })
     .from(listItem)
     .where(and(eq(listItem.listId, listId), eq(listItem.checked, false)))
-    .orderBy(asc(listItem.createdAt));
+    .orderBy(...itemOrder);
   return rows.filter((r) => !skip.has(r.id)).map((r) => describe([r]));
 }
 

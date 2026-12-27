@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
+import { db } from "../src/db";
+import { listItem } from "../src/db/schema";
 import { household, signUp, type TestUser } from "./helpers";
 
 let alice: TestUser, bob: TestUser, kid: TestUser, outsider: TestUser, home: string;
@@ -47,6 +49,23 @@ describe("shopping lists", () => {
     expect(add.status).toBe(201);
     expect((await kid.request(`/api/lists/${list.id}`, { method: "DELETE" })).status).toBe(403);
     expect((await bob.request(`/api/lists/${list.id}`, { method: "DELETE" })).status).toBe(204);
+  });
+
+  it("keeps lines added together in place when some are ticked and unticked", async () => {
+    const list = await createList(alice, { name: "One recipe", householdId: home });
+    // One insert, so they all share a time, as a recipe's groceries do.
+    await db.insert(listItem).values(["Onion", "carrot", "Leek", "Apple", "beetroot"].map((text) => ({ listId: list.id, text, addedBy: alice.id })));
+    const items = async () => ((await (await alice.request(`/api/lists/${list.id}`)).json()) as { items: { id: string; text: string; checked: boolean }[] }).items;
+    const tick = (id: string, checked: boolean) => alice.request(`/api/lists/${list.id}/items/${id}`, { method: "PATCH", body: { checked } });
+
+    const before = await items();
+    expect(before.map((i) => i.text)).toEqual(["Apple", "beetroot", "carrot", "Leek", "Onion"]);
+    await tick(before[1]!.id, true);
+    expect((await items()).filter((i) => !i.checked).map((i) => i.text)).toEqual(["Apple", "carrot", "Leek", "Onion"]);
+    await tick(before[0]!.id, true);
+    await tick(before[0]!.id, false);
+    await tick(before[1]!.id, false);
+    expect((await items()).map((i) => i.text)).toEqual(before.map((i) => i.text));
   });
 
   it("shares with picked members only", async () => {
