@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { sql } from "drizzle-orm";
 
-import { db, type Db } from "./index";
+import { db, systemDb, type Db } from "./index";
 
 /**
  * Runs a signed-in request's database work in one transaction as the
@@ -37,5 +37,10 @@ export function afterCommit(fn: () => void): void {
   else fn();
 }
 
-/** The server's own connection, not limited by row-level security. For background work only. */
-export const systemDb = db;
+/**
+ * The server's own connections, not limited by row-level security. They're
+ * apart from the ones requests hold, so a request may use this inside its
+ * transaction (see ./index.ts). Inside `systemDb.transaction`, use only the
+ * transaction it gives you: asking for a second one there could get stuck.
+ */
+export { systemDb };

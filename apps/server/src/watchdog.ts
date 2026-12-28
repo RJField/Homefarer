@@ -7,7 +7,7 @@
 import { Worker } from "node:worker_threads";
 import postgres from "postgres";
 
-import { sql } from "./db";
+import { sql, systemSql } from "./db";
 import { env } from "./env";
 
 const CHECK_EVERY_MS = 30_000;
@@ -25,9 +25,9 @@ function within<T>(ms: number, work: Promise<T>): Promise<T> {
   return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
-/** Whether a query through the server's own connections answers within a few seconds. */
+/** Whether queries through both sets of the server's connections answer within a few seconds. */
 export async function databaseAnswers(): Promise<boolean> {
-  return within(DATABASE_WAIT_MS, sql`select 1`).then(
+  return within(DATABASE_WAIT_MS, Promise.all([sql`select 1`, systemSql`select 1`])).then(
     () => true,
     () => false,
   );
@@ -82,7 +82,7 @@ export function startWatchdog() {
     failures++;
     console.warn(`Watchdog: the server's database connections aren't answering (${failures} of ${FAILURES_ALLOWED}).`);
     if (failures >= FAILURES_ALLOWED) {
-      console.error(`Watchdog: all ${env.DB_POOL_MAX} database connections are stuck, so the server is restarting. They were:\n${await describeConnections()}`);
+      console.error(`Watchdog: the database connections are stuck, so the server is restarting. They were:\n${await describeConnections()}`);
       process.exit(1);
     }
   }, CHECK_EVERY_MS).unref();
