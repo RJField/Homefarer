@@ -133,6 +133,10 @@ Releases are tagged `vX.Y.Z` and published as `ghcr.io/rjfield/homefarer:X.Y.Z`
   and Docker starts it again. Postgres also ends any query or idle transaction
   of the server's that runs over a minute, `/api/health` answers 503 within 5
   seconds instead of hanging, and requests over 20 seconds are logged.
+- **Fixed: the whole app could freeze for up to a minute** when about ten
+  requests for the plan or chores arrived at once, such as several devices
+  refreshing together. Each held a database connection while waiting for a
+  second one from the same few. The server's own lookups now have their own.
 - Opening the plan or calendar with Google Calendar on no longer ties up a
   database connection while Google answers. Several devices opening the plan
   at once could use up all of them for up to a minute, and `/api/health`
